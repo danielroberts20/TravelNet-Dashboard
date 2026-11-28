@@ -15,6 +15,7 @@ import Trevor           from './pages/Trevor'
 import Codex           from './pages/Codex'
 import ML              from './pages/ML'
 import Places          from './pages/Places'
+import Journal         from './pages/Journal'
 
 export default function App() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/codex"           element={<Codex />} />
           <Route path="/ml"              element={<ML />} />
           <Route path="/places"          element={<Places />} />
+          <Route path="/journal"         element={<Journal />} />
         </Route>
       </Routes>
     </BrowserRouter>

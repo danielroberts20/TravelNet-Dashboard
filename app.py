@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 import requests
+from urllib.parse import quote
 from flask import ( #type: ignore
     Flask, render_template, request, redirect, make_response,
     url_for, session, flash, jsonify, Response, stream_with_context,
@@ -2176,6 +2177,80 @@ def trevor_chat():
             f"{TREVOR_URL}/chat",
             headers=trevor_headers(),
             json=body,
+            timeout=110,  # LLM inference can be slow; stay under gunicorn's 120s worker timeout
+        )
+        return jsonify(resp.json()), resp.status_code
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+# ── Journal (proxies to TravelNet's /upload/journal/* and Trevor's /journal/draft) ──
+
+def _journal_proxy(method, path, json_body=None, timeout=20):
+    """Forward to FastAPI /upload/journal<path>, passing the query string and body through."""
+    try:
+        resp = requests.request(
+            method, f"{FASTAPI_URL}/upload/journal{path}",
+            headers=fastapi_headers(), params=request.args, json=json_body, timeout=timeout,
+        )
+        headers = {"Content-Type": resp.headers.get("Content-Type", "application/json")}
+        if resp.headers.get("Content-Disposition"):
+            headers["Content-Disposition"] = resp.headers["Content-Disposition"]
+        return (resp.content, resp.status_code, headers)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+@app.route("/api/journal/days")
+@login_required
+def journal_days():
+    return _journal_proxy("GET", "/days")
+
+
+@app.route("/api/journal/days/<day>")
+@login_required
+def journal_day(day):
+    return _journal_proxy("GET", f"/days/{quote(day, safe='')}", timeout=30)
+
+
+@app.route("/api/journal/entries")
+@login_required
+def journal_entries():
+    return _journal_proxy("GET", "/entries")
+
+
+@app.route("/api/journal/entries/<path:entry_id>", methods=["PATCH", "DELETE"])
+@login_required
+def journal_entry(entry_id):
+    body = request.get_json(silent=True) if request.method == "PATCH" else None
+    return _journal_proxy(request.method, f"/entries/{quote(entry_id, safe='')}", json_body=body)
+
+
+@app.route("/api/journal/entry", methods=["POST"])
+@login_required
+def journal_entry_create():
+    return _journal_proxy("POST", "/quick", json_body=request.get_json(silent=True) or {})
+
+
+@app.route("/api/journal/sync", methods=["POST"])
+@login_required
+def journal_sync():
+    return _journal_proxy("POST", "/sync")
+
+
+@app.route("/api/journal/export")
+@login_required
+def journal_export():
+    return _journal_proxy("GET", "/export", timeout=60)
+
+
+@app.route("/api/journal/draft", methods=["POST"])
+@login_required
+def journal_draft():
+    body = request.get_json(silent=True) or {}
+    try:
+        resp = requests.post(
+            f"{TREVOR_URL}/journal/draft", headers=trevor_headers(), json=body,
             timeout=110,  # LLM inference can be slow; stay under gunicorn's 120s worker timeout
         )
         return jsonify(resp.json()), resp.status_code
