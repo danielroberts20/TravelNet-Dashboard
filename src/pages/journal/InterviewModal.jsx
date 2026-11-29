@@ -89,10 +89,37 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
     } finally { setBusy(false) }
   }
 
+  // The chat survives closing the window (and the day modal): it is kept per day in sessionStorage
+  // and only cleared by "Start over" or when the browser tab closes.
+  const key = `trevor-chat:${label}`
+  const restored = useRef(null)
+
+  function startOver() {
+    sessionStorage.removeItem(key)
+    started.current = false; autoDrafted.current = false
+    setHistory([]); setLookups([]); setPlan(null); setNotes([]); setInput(''); setError(null)
+    started.current = true; turn([], null)
+  }
+
   useEffect(() => {
-    if (!open) { started.current = false; autoDrafted.current = false; setHistory([]); setLookups([]); setPlan(null); setNotes([]); setInput(''); setError(null); return }
+    if (!open) return
+    if (restored.current !== key) {
+      restored.current = key
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
+        if (saved?.history?.length) {
+          started.current = true; autoDrafted.current = true   // a restored chat never re-drafts by itself
+          setHistory(saved.history); setLookups(saved.lookups || []); setPlan(saved.plan || null); setNotes(saved.notes || [])
+          return
+        }
+      } catch { /* ignore a corrupt save */ }
+    }
     if (!started.current) { started.current = true; turn([], null) }
-  }, [open])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, key])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (history.length) sessionStorage.setItem(key, JSON.stringify({ history, lookups, plan, notes }))
+  }, [history, lookups, plan, notes])   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [history, busy, notes])
 
@@ -176,6 +203,7 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
           <span className="dim" style={{ fontSize: 11 }}>
             {finished ? 'Got everything. Drafting…' : 'Trevor only asks; nothing is saved until you confirm a draft.'}
           </span>
+          <button className="btn btn-ghost" disabled={busy || shown.length === 0} onClick={startOver}>Start over</button>
           <button className={`btn ${finished ? 'btn-primary' : 'btn-ghost'}`} disabled={!answered || busy}
             onClick={() => onDraft(shown.map(m => ({ role: m.role, content: m.clean })))}>Draft from this chat</button>
         </div>
