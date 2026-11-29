@@ -30,12 +30,14 @@ const hhmm = (iso, tz) => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour
 /** Enlarged day card: the day's data, a map, and the form to write about it. */
 export function DayModal({ day, onClose, onSaved, showToast }) {
   const [detail, setDetail] = useState(null)
+  const [brief,  setBrief]  = useState(null)
   const [error,  setError]  = useState(null)
 
   useEffect(() => {
     if (!day) return
-    setDetail(null); setError(null)
+    setDetail(null); setBrief(null); setError(null)
     apiJson(`/api/journal/days/${day.date}`).then(setDetail).catch(e => setError(e.message))
+    apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => setBrief(null))   // interview falls back if this fails
   }, [day?.date])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!day) return null
@@ -104,7 +106,7 @@ export function DayModal({ day, onClose, onSaved, showToast }) {
       )}
 
       <Section title="Write about this day">
-        <WriteForm days={[day.date]} factsText={factsText(s, detail)} showToast={showToast}
+        <WriteForm days={[day.date]} factsText={brief?.text ?? factsText(s, detail)} briefs={brief ? [brief] : []} showToast={showToast}
           onSaved={(r) => { onSaved?.(r); onClose() }} />
       </Section>
     </Modal>

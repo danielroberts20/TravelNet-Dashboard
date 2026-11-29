@@ -9,7 +9,7 @@ const MOODS = [['', 'Mood: skip'], ['1', '1 · low'], ['2', '2'], ['3', '3 · ne
  * Write one entry covering `days` (sorted ISO dates). Saved as a retro entry through
  * TravelNet's quick endpoint. `factsText` is the plain-text data for the draft/interview.
  */
-export function WriteForm({ days, factsText, onSaved, showToast }) {
+export function WriteForm({ days, factsText, briefs = [], onSaved, showToast }) {
   const [text,    setText]    = useState('')
   const [mood,    setMood]    = useState('')
   const [tags,    setTags]    = useState('')
@@ -65,7 +65,8 @@ export function WriteForm({ days, factsText, onSaved, showToast }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn btn-ghost" disabled={!!busy} onClick={() => setChat(true)}>Ask Trevor about {days.length > 1 ? 'these days' : 'this day'}</button>
+        <button className="btn btn-ghost" disabled={!!busy || briefs.length === 0} onClick={() => setChat(true)}
+          title={briefs.length === 0 ? 'Loading the day brief…' : ''}>Ask Trevor about {days.length > 1 ? 'these days' : 'this day'}</button>
         <button className="btn btn-ghost" disabled={!!busy} onClick={() => draft(null)}>
           {busy === 'draft' ? 'Drafting…' : 'Draft from the data'}
         </button>
@@ -92,7 +93,7 @@ export function WriteForm({ days, factsText, onSaved, showToast }) {
           {busy === 'save' ? 'Saving…' : 'Save entry'}
         </button>
       </div>
-      <InterviewModal open={chat} onClose={() => setChat(false)} label={label} facts={factsText}
+      <InterviewModal open={chat} onClose={() => setChat(false)} label={label} briefs={briefs} showToast={showToast}
         onDraft={(turns) => { setChat(false); draft(turns) }} />
     </div>
   )

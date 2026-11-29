@@ -2207,6 +2207,12 @@ def journal_days():
     return _journal_proxy("GET", "/days")
 
 
+@app.route("/api/journal/days/<day>/brief")
+@login_required
+def journal_day_brief(day):
+    return _journal_proxy("GET", f"/days/{quote(day, safe='')}/brief", timeout=30)
+
+
 @app.route("/api/journal/days/<day>")
 @login_required
 def journal_day(day):
@@ -2242,6 +2248,21 @@ def journal_sync():
 @login_required
 def journal_export():
     return _journal_proxy("GET", "/export", timeout=60)
+
+
+@app.route("/api/journal/interview", methods=["POST"])
+@login_required
+def journal_interview():
+    """One turn of the journal interview. Trevor investigates with its tools, so allow for several LLM calls."""
+    body = request.get_json(silent=True) or {}
+    try:
+        resp = requests.post(
+            f"{TREVOR_URL}/journal/interview", headers=trevor_headers(), json=body,
+            timeout=110,  # stay under gunicorn's 120s worker timeout
+        )
+        return jsonify(resp.json()), resp.status_code
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
 
 
 @app.route("/api/journal/draft", methods=["POST"])

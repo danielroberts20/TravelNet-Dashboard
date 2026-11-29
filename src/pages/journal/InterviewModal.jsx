@@ -1,89 +1,165 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { apiFetch } from '../../api'
-import { inputStyle } from './journalUtils'
+import { combineBriefs, inputStyle, parseReply } from './journalUtils'
 
-const seedMessage = (label, facts) =>
-  `I'm trying to remember ${label} so I can fill in my journal. Here is what TravelNet recorded:\n\n${facts}\n\n` +
-  `Interview me about it: ask ONE short question at a time (at most 5 in total), starting with the most ` +
-  `interesting thing in the data. Don't guess or fill in gaps yourself and don't call tools unless you need a fact. ` +
-  `Ask your first question now.`
+const DONE = /^That's enough to draft from/i
+
+function Checked({ briefs, plan, lookups }) {
+  const flags = briefs.flatMap(b => b.flags)
+  return (
+    <details style={{ fontSize: 12, border: '1px solid var(--border2)', borderRadius: 6, padding: '6px 10px' }}>
+      <summary style={{ cursor: 'pointer', color: 'var(--text-dim)' }}>
+        What Trevor checked ({flags.length} stand-out, {lookups.length} lookup{lookups.length === 1 ? '' : 's'})
+      </summary>
+      <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <div className="dim" style={{ fontSize: 10, textTransform: 'uppercase' }}>Stand-out in the data</div>
+          {flags.length ? flags.map((f, i) => <div key={i}>• {f}</div>) : <div className="dim">Nothing unusual flagged.</div>}
+        </div>
+        {plan && <div>
+          <div className="dim" style={{ fontSize: 10, textTransform: 'uppercase' }}>Its plan</div>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{plan}</div>
+        </div>}
+        <div>
+          <div className="dim" style={{ fontSize: 10, textTransform: 'uppercase' }}>Lookups</div>
+          {lookups.length ? lookups.map((c, i) => (
+            <div key={i} style={{ marginBottom: 4 }}>
+              <span className="mono" style={{ color: 'var(--accent)' }}>{c.tool}</span> → {c.result}
+              <div className="dim mono" style={{ fontSize: 11, wordBreak: 'break-word' }}>{c.what}</div>
+            </div>
+          )) : <div className="dim">None yet.</div>}
+        </div>
+        <details>
+          <summary style={{ cursor: 'pointer', color: 'var(--text-dim)' }}>The full day brief it started from</summary>
+          {briefs.flatMap(b => b.sections).map((s, i) => (
+            <div key={i} style={{ marginTop: 6 }}>
+              <div className="dim" style={{ fontSize: 10, textTransform: 'uppercase' }}>{s.title}</div>
+              {s.lines.map((l, j) => <div key={j} className="mono" style={{ fontSize: 11, whiteSpace: 'pre-wrap' }}>{l}</div>)}
+            </div>
+          ))}
+        </details>
+      </div>
+    </details>
+  )
+}
 
 /**
- * Short chat with Trevor about one day. The first message (the data + instructions) is sent
- * automatically and hidden; "Draft from this chat" hands the answers back to the writing form.
+ * Interview about one or more days. Trevor investigates (visit history, spending, your earlier
+ * entries) before it asks anything, then asks one question at a time. Nothing is saved from here
+ * except a place note you explicitly confirm; "Draft from this chat" hands the answers back.
  */
-export function InterviewModal({ open, onClose, label, facts, onDraft }) {
-  const [history, setHistory] = useState([])   // [{role, content}], index 0 is the hidden seed
+export function InterviewModal({ open, onClose, label, briefs, onDraft, showToast }) {
+  const [history, setHistory] = useState([])      // raw turns; assistant turns keep their tags
+  const [lookups, setLookups] = useState([])
+  const [plan,    setPlan]    = useState(null)
+  const [notes,   setNotes]   = useState([])      // proposed place notes {placeId, text, status}
   const [input,   setInput]   = useState('')
   const [busy,    setBusy]    = useState(false)
   const [error,   setError]   = useState(null)
   const started = useRef(false)
   const endRef  = useRef(null)
 
-  async function send(message, current) {
+  async function turn(before, answer) {
+    const hist = answer ? [...before, { role: 'user', content: answer }] : before
+    if (answer) setHistory(hist)
     setBusy(true); setError(null)
     try {
-      const resp = await apiFetch('/api/trevor/chat', {
+      const resp = await apiFetch('/api/journal/interview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, history: current, reasoning_freedom: 3 }),
+        body: JSON.stringify({ date: label, brief: combineBriefs(briefs), history: hist }),
       })
       const data = await resp.json()
       if (!resp.ok) {
         const warming = data?.detail?.error === 'compute_warming_up'
         setError(warming ? "Trevor's compute is warming up. Try again in a minute." : (data?.detail || data?.error || `Error ${resp.status}`))
-        return false
+        return
       }
-      setHistory(data.history)
-      return true
+      const parsed = parseReply(data.response)
+      setHistory([...hist, { role: 'assistant', content: data.response }])
+      setLookups(l => [...l, ...(data.checked || [])])
+      if (parsed.plan) setPlan(parsed.plan)
+      if (parsed.notes.length) setNotes(n => [...n, ...parsed.notes
+        .filter(x => !n.some(y => y.placeId === x.placeId && y.text === x.text))
+        .map(x => ({ ...x, status: 'proposed' }))])
     } catch (e) {
-      setError(String(e.message || e)); return false
+      setError(String(e.message || e))
     } finally { setBusy(false) }
   }
 
   useEffect(() => {
-    if (!open) { started.current = false; setHistory([]); setInput(''); setError(null); return }
-    if (!started.current) { started.current = true; send(seedMessage(label, facts), []) }
+    if (!open) { started.current = false; setHistory([]); setLookups([]); setPlan(null); setNotes([]); setInput(''); setError(null); return }
+    if (!started.current) { started.current = true; turn([], null) }
   }, [open])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [history, busy])
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [history, busy, notes])
 
-  const shown = history.slice(1)                      // hide the seed
+  const shown = history.map(m => ({ ...m, clean: m.role === 'assistant' ? parseReply(m.content).clean : m.content }))
   const answered = shown.some(m => m.role === 'user')
+  const finished = shown.length > 0 && DONE.test(shown[shown.length - 1].clean)
+  const places = Object.fromEntries(briefs.flatMap(b => b.places).map(p => [p.id, p]))
 
   async function submit(e) {
     e.preventDefault()
     const text = input.trim()
     if (!text || busy) return
     setInput('')
-    await send(text, history)
+    await turn(history, text)
+  }
+
+  async function saveNote(n, idx) {
+    const place = places[n.placeId]
+    const merged = place?.notes ? `${place.notes}\n${n.text}` : n.text
+    try {
+      const resp = await apiFetch(`/api/places/${n.placeId}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: merged }),
+      })
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+      if (place) place.notes = merged
+      setNotes(list => list.map((x, i) => i === idx ? { ...x, status: 'saved' } : x))
+      showToast(`Saved a note on ${place?.label || 'the place'}.`, 'var(--green)')
+    } catch (e) { showToast(`Could not save the note: ${e.message}`, 'var(--red)') }
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={`Ask Trevor · ${label}`} width="620px">
+    <Modal open={open} onClose={onClose} title={`Ask Trevor · ${label}`} width="660px">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ minHeight: 160, maxHeight: '38vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {shown.length === 0 && !error && <div className="dim" style={{ fontSize: 12 }}>Trevor is reading the day's data…</div>}
+        <Checked briefs={briefs} plan={plan} lookups={lookups} />
+        <div style={{ minHeight: 140, maxHeight: '36vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {shown.length === 0 && !error && <div className="dim" style={{ fontSize: 12 }}>Trevor is checking the day's data and your history first…</div>}
           {shown.map((m, i) => (
             <div key={i} style={{
               alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '85%', whiteSpace: 'pre-wrap',
               background: m.role === 'user' ? 'var(--accent-lo)' : 'var(--bg)', border: '1px solid var(--border2)',
               borderRadius: 8, padding: '8px 12px', fontSize: 13, color: 'var(--text-hi)',
-            }}>{m.content}</div>
+            }}>{m.clean}</div>
           ))}
-          {busy && shown.length > 0 && <div className="dim" style={{ fontSize: 12 }}>Trevor is typing…</div>}
+          {busy && shown.length > 0 && <div className="dim" style={{ fontSize: 12 }}>Trevor is thinking…</div>}
+          {notes.map((n, i) => n.status === 'dismissed' ? null : (
+            <div key={`n${i}`} style={{ border: '1px dashed var(--yellow)', borderRadius: 6, padding: '8px 10px', fontSize: 12 }}>
+              {n.status === 'saved'
+                ? <span style={{ color: 'var(--green)' }}>Saved to {places[n.placeId]?.label}: “{n.text}”</span>
+                : <>
+                    <div>Save this note to <b>{places[n.placeId]?.label || `place ${n.placeId}`}</b> so it isn't asked again?</div>
+                    <div style={{ margin: '4px 0 6px' }}>“{n.text}”</div>
+                    <button className="btn btn-primary" style={{ fontSize: 11 }} onClick={() => saveNote(n, i)}>Save note</button>{' '}
+                    <button className="btn btn-ghost" style={{ fontSize: 11 }}
+                      onClick={() => setNotes(l => l.map((x, j) => j === i ? { ...x, status: 'dismissed' } : x))}>Dismiss</button>
+                  </>}
+            </div>
+          ))}
           <div ref={endRef} />
         </div>
         {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{String(error)}</div>}
         <form onSubmit={submit} style={{ display: 'flex', gap: 8 }}>
           <input style={inputStyle} value={input} onChange={e => setInput(e.target.value)}
-            placeholder="Answer, or write 'skip'…" disabled={busy || shown.length === 0} />
-          <button className="btn btn-primary" disabled={busy || !input.trim()}>Send</button>
+            placeholder="Answer, or write 'skip'…" disabled={busy || shown.length === 0 || finished} />
+          <button className="btn btn-primary" disabled={busy || !input.trim() || finished}>Send</button>
         </form>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <span className="dim" style={{ fontSize: 11 }}>Trevor only asks; nothing is saved until you confirm a draft.</span>
-          <button className="btn btn-ghost" disabled={!answered || busy}
-            onClick={() => onDraft(shown)}>Draft from this chat</button>
+          <button className={`btn ${finished ? 'btn-primary' : 'btn-ghost'}`} disabled={!answered || busy}
+            onClick={() => onDraft(shown.map(m => ({ role: m.role, content: m.clean })))}>Draft from this chat</button>
         </div>
       </div>
     </Modal>
