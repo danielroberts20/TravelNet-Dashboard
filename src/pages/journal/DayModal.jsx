@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { Badge } from '../../components/Badge'
 import { apiJson } from '../../api'
 import { DayMap } from './DayMap'
+import { PhotoGallery } from './PhotoGallery'
 import { WriteForm } from './WriteForm'
 import { factsText, fmtDay, fmtSpan, moneyBoth, placeLine, spendText, weatherText } from './journalUtils'
 
@@ -28,17 +29,25 @@ function Section({ title, children }) {
 const hhmm = (iso, tz) => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }) : ''
 
 /** Enlarged day card: the day's data, a map, and the form to write about it. */
-export function DayModal({ day, onClose, onSaved, showToast }) {
+export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) {
   const [detail, setDetail] = useState(null)
   const [brief,  setBrief]  = useState(null)
   const [error,  setError]  = useState(null)
 
+  const loadDetail = useCallback(() => {
+    if (!day) return
+    apiJson(`/api/journal/days/${day.date}`).then(setDetail).catch(e => setError(e.message))
+  }, [day?.date])   // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!day) return
     setDetail(null); setBrief(null); setError(null)
-    apiJson(`/api/journal/days/${day.date}`).then(setDetail).catch(e => setError(e.message))
+    loadDetail()
     apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => setBrief(null))   // interview falls back if this fails
   }, [day?.date])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // After hiding or deleting a photo: refresh this day's gallery and the card strip behind the modal.
+  function photosChanged() { loadDetail(); apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => {}); onPhotosChanged?.() }
 
   if (!day) return null
   const s = detail?.summary ?? day
@@ -58,6 +67,12 @@ export function DayModal({ day, onClose, onSaved, showToast }) {
         <Stat label="Sleep" value={s.sleep_hours != null ? `${s.sleep_hours.toFixed(1)} h` : null} />
         {s.was_in_transit ? <Badge variant="yellow">travelling</Badge> : null}
       </div>
+
+      {detail && detail.photos.length > 0 && (
+        <Section title={`Photos (${detail.photos.filter(p => p.has_file).length})`}>
+          <PhotoGallery photos={detail.photos} tz={tz} onChanged={photosChanged} showToast={showToast} />
+        </Section>
+      )}
 
       {detail ? <DayMap detail={detail} timeZone={tz} /> : !error && <div className="dim" style={{ fontSize: 12 }}>Loading the day…</div>}
 

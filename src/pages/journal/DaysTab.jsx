@@ -5,6 +5,7 @@ import { apiJson } from '../../api'
 import { DayModal } from './DayModal'
 import { WriteForm } from './WriteForm'
 import { factsText, fmtDay, placeLine, spendText, weatherText } from './journalUtils'
+import { thumbUrl } from './PhotoGallery'
 
 function DayCard({ day, selected, onToggle, onOpen }) {
   const w = weatherText(day.weathercode)
@@ -30,6 +31,15 @@ function DayCard({ day, selected, onToggle, onOpen }) {
         {day.temp_max_c != null && <span>{Math.round(day.temp_max_c)}°C{w ? ` ${w}` : ''}</span>}
         {day.sleep_hours != null && <span>{day.sleep_hours.toFixed(1)} h sleep</span>}
       </div>
+      {day.photos?.length > 0 && (
+        <div style={{ display: 'flex', gap: 4, marginTop: 10, alignItems: 'center' }}>
+          {day.photos.map(id => (
+            <img key={id} src={thumbUrl(id)} alt="" loading="lazy"
+              style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }} />
+          ))}
+          {day.photos_total > day.photos.length && <span className="dim" style={{ fontSize: 11 }}>+{day.photos_total - day.photos.length}</span>}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
         {day.was_in_transit ? <Badge variant="yellow">travelling</Badge> : null}
         {day.counted && <Badge variant="green">written</Badge>}
@@ -104,7 +114,7 @@ export function DaysTab({ showToast }) {
         ))}
       </div>
 
-      <DayModal day={open} onClose={() => setOpen(null)} onSaved={load} showToast={showToast} />
+      <DayModal day={open} onClose={() => setOpen(null)} onSaved={load} onPhotosChanged={load} showToast={showToast} />
 
       <Modal open={multi} onClose={() => setMulti(false)} title={`Write about ${chosen.length} days`} width="720px">
         {multi && <WriteForm days={chosen} factsText={briefs.length ? briefs.map(b => b.text).join('\n\n=====\n\n') : multiFacts}

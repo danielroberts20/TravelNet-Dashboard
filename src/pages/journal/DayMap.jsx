@@ -37,7 +37,8 @@ export function DayMap({ detail, timeZone }) {
       map.addLayer({ id: 'track-line', type: 'line', source: 'track', layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-width': 3.5, 'line-color': '#3d8ef0' } })
 
-      const photos = (detail.photos || []).map(p => ({ type: 'Feature', properties: { taken_at: p.taken_at }, geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] } }))
+      const located = (detail.photos || []).filter(p => p.latitude != null && p.longitude != null)
+      const photos = located.map(p => ({ type: 'Feature', properties: { taken_at: p.taken_at }, geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] } }))
       map.addSource('photos', { type: 'geojson', data: { type: 'FeatureCollection', features: photos } })
       map.addLayer({ id: 'photos', type: 'circle', source: 'photos',
         paint: { 'circle-radius': 4, 'circle-color': '#f0b83d', 'circle-stroke-width': 1, 'circle-stroke-color': '#fff' } })
@@ -82,7 +83,7 @@ export function DayMap({ detail, timeZone }) {
 
       const b = new maplibregl.LngLatBounds()
       detail.track.forEach(c => b.extend(c))
-      ;(detail.photos || []).forEach(p => b.extend([p.longitude, p.latitude]))
+      located.forEach(p => b.extend([p.longitude, p.latitude]))
       map.fitBounds(b, { padding: 40, maxZoom: 15, duration: 0 })
     })
 
