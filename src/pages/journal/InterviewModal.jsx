@@ -58,6 +58,7 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
   const [busy,    setBusy]    = useState(false)
   const [error,   setError]   = useState(null)
   const started = useRef(false)
+  const autoDrafted = useRef(false)
   const endRef  = useRef(null)
 
   async function turn(before, answer) {
@@ -88,7 +89,7 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
   }
 
   useEffect(() => {
-    if (!open) { started.current = false; setHistory([]); setLookups([]); setPlan(null); setNotes([]); setInput(''); setError(null); return }
+    if (!open) { started.current = false; autoDrafted.current = false; setHistory([]); setLookups([]); setPlan(null); setNotes([]); setInput(''); setError(null); return }
     if (!started.current) { started.current = true; turn([], null) }
   }, [open])   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -98,6 +99,14 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
   const answered = shown.some(m => m.role === 'user')
   const finished = shown.length > 0 && DONE.test(shown[shown.length - 1].clean)
   const places = Object.fromEntries(briefs.flatMap(b => b.places).map(p => [p.id, p]))
+
+  // Once Trevor says it has everything, draft straight away instead of waiting for a button press.
+  useEffect(() => {
+    if (finished && answered && !busy && !autoDrafted.current) {
+      autoDrafted.current = true
+      onDraft(shown.map(m => ({ role: m.role, content: m.clean })))
+    }
+  }, [finished, answered, busy])   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e) {
     e.preventDefault()
@@ -157,7 +166,9 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
           <button className="btn btn-primary" disabled={busy || !input.trim() || finished}>Send</button>
         </form>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <span className="dim" style={{ fontSize: 11 }}>Trevor only asks; nothing is saved until you confirm a draft.</span>
+          <span className="dim" style={{ fontSize: 11 }}>
+            {finished ? 'Got everything. Drafting…' : 'Trevor only asks; nothing is saved until you confirm a draft.'}
+          </span>
           <button className={`btn ${finished ? 'btn-primary' : 'btn-ghost'}`} disabled={!answered || busy}
             onClick={() => onDraft(shown.map(m => ({ role: m.role, content: m.clean })))}>Draft from this chat</button>
         </div>

@@ -2269,6 +2269,13 @@ def journal_interview():
 @login_required
 def journal_draft():
     body = request.get_json(silent=True) or {}
+    # Style rules learned from how the user edits drafts. Only recurring phrase corrections and
+    # habit summaries are ever sent on; the saved texts never are. Drafting works without them.
+    try:
+        rules = requests.get(f"{FASTAPI_URL}/upload/journal/style", headers=fastapi_headers(), timeout=5).json()
+        body.setdefault("style_rules", rules.get("rules", []))
+    except Exception:
+        pass
     try:
         resp = requests.post(
             f"{TREVOR_URL}/journal/draft", headers=trevor_headers(), json=body,
