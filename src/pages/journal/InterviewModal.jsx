@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { apiFetch } from '../../api'
 import { combineBriefs, inputStyle, parseReply } from './journalUtils'
+import { PhotoStrip } from './PhotoGallery'
 
 const DONE = /^That's enough to draft from/i
 
@@ -133,6 +134,12 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
   return (
     <Modal open={open} onClose={onClose} title={`Ask Trevor · ${label}`} width="660px">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {briefs.some(b => b.photos?.length) && (
+          <div>
+            <div className="dim" style={{ fontSize: 11, marginBottom: 4 }}>Photos from {briefs.length > 1 ? 'these days' : 'this day'}</div>
+            <PhotoStrip photos={briefs.flatMap(b => b.photos || [])} tz={briefs[0]?.timezone} />
+          </div>
+        )}
         <Checked briefs={briefs} plan={plan} lookups={lookups} />
         <div style={{ minHeight: 140, maxHeight: '36vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {shown.length === 0 && !error && <div className="dim" style={{ fontSize: 12 }}>Trevor is checking the day's data and your history first…</div>}

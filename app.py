@@ -2265,6 +2265,58 @@ def journal_interview():
         return jsonify({"error": str(e)}), 503
 
 
+# ── Stored photos ────────────────────────────────────────────────────────────
+# Compressed copies and thumbnails live on the HDD (mounted read-only at PHOTOS_DIR). They are served only
+# through the dashboard login, never the public API. Paths come from the database, never from the request.
+
+PHOTOS_DIR = os.environ.get("PHOTOS_DIR", "/data/photos")
+
+
+@app.route("/api/photos/<int:photo_id>/<kind>")
+@login_required
+def photo_file(photo_id, kind):
+    if kind not in ("thumb", "full"):
+        abort(404)
+    column = "thumb_path" if kind == "thumb" else "path"
+    try:
+        conn = get_db(5)
+        try:
+            row = conn.execute(f"SELECT {column} AS rel FROM photo_files WHERE photo_id = ? AND deleted_at IS NULL",
+                               (photo_id,)).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        abort(503)
+    if not row or not row["rel"]:
+        abort(404)
+    # Content-addressed files never change, so the browser may keep them. (send_from_directory also refuses
+    # any path that escapes PHOTOS_DIR.)
+    resp = send_from_directory(PHOTOS_DIR, row["rel"], max_age=31536000)
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    return resp
+
+
+def _photos_proxy(method, photo_id, suffix="", json_body=None):
+    try:
+        resp = requests.request(method, f"{FASTAPI_URL}/upload/photos/{int(photo_id)}{suffix}",
+                                headers=fastapi_headers(), json=json_body, timeout=15)
+        return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+@app.route("/api/photos/<int:photo_id>/hide", methods=["POST"])
+@login_required
+def photo_hide(photo_id):
+    return _photos_proxy("POST", photo_id, "/hide", request.get_json(silent=True) or {"hidden": True})
+
+
+@app.route("/api/photos/<int:photo_id>", methods=["DELETE"])
+@login_required
+def photo_delete(photo_id):
+    return _photos_proxy("DELETE", photo_id)
+
+
 @app.route("/api/journal/draft", methods=["POST"])
 @login_required
 def journal_draft():
