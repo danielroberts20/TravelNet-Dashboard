@@ -51,6 +51,7 @@ export function DaysTab({ showToast }) {
   const [selected, setSelected] = useState(() => new Set())
   const [open,     setOpen]     = useState(null)
   const [multi,    setMulti]    = useState(false)
+  const [briefs,   setBriefs]   = useState([])     // day briefs for the multi-day write, loaded when it opens
 
   const load = useCallback(() => {
     setDays(null); setError(null)
@@ -63,6 +64,11 @@ export function DaysTab({ showToast }) {
   const toggle = (date) => setSelected(prev => { const n = new Set(prev); n.has(date) ? n.delete(date) : n.add(date); return n })
 
   function saved() { setSelected(new Set()); setMulti(false); load() }
+
+  function openMulti() {
+    setBriefs([]); setMulti(true)
+    Promise.all(chosen.map(d => apiJson(`/api/journal/days/${d}/brief`))).then(setBriefs).catch(() => setBriefs([]))
+  }
 
   const multiFacts = useMemo(() =>
     (days || []).filter(d => selected.has(d.date)).sort((a, b) => a.date < b.date ? -1 : 1)
@@ -83,7 +89,7 @@ export function DaysTab({ showToast }) {
         <div style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12,
           padding: '8px 12px', background: 'var(--surface)', border: '1px solid var(--accent)', borderRadius: 6 }}>
           <span style={{ fontSize: 12 }}>{selected.size} selected</span>
-          <button className="btn btn-primary" onClick={() => setMulti(true)}>Write one entry for these days</button>
+          <button className="btn btn-primary" onClick={openMulti}>Write one entry for these days</button>
           <button className="btn btn-ghost" onClick={() => setSelected(new Set())}>Clear</button>
         </div>
       )}
@@ -101,7 +107,8 @@ export function DaysTab({ showToast }) {
       <DayModal day={open} onClose={() => setOpen(null)} onSaved={load} showToast={showToast} />
 
       <Modal open={multi} onClose={() => setMulti(false)} title={`Write about ${chosen.length} days`} width="720px">
-        {multi && <WriteForm days={chosen} factsText={multiFacts} showToast={showToast} onSaved={saved} />}
+        {multi && <WriteForm days={chosen} factsText={briefs.length ? briefs.map(b => b.text).join('\n\n=====\n\n') : multiFacts}
+          briefs={briefs} showToast={showToast} onSaved={saved} />}
       </Modal>
     </>
   )

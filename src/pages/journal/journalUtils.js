@@ -86,3 +86,17 @@ export function factsText(summary, detail) {
   }
   return L.join('\n')
 }
+
+// ---- interview protocol -------------------------------------------------------
+// Trevor's replies may carry <PLAN>...</PLAN> (private question plan, shown in the checked panel)
+// and <NOTE place_id="N">...</NOTE> (a lasting fact about a known place, saved only if confirmed).
+
+export function parseReply(text) {
+  const plan = (text.match(/<PLAN>([\s\S]*?)<\/PLAN>/) || [])[1]?.trim() ?? null
+  const notes = [...text.matchAll(/<NOTE\s+place_id="(\d+)">([\s\S]*?)<\/NOTE>/g)]
+    .map(m => ({ placeId: Number(m[1]), text: m[2].trim() }))
+  const clean = text.replace(/<PLAN>[\s\S]*?<\/PLAN>/g, '').replace(/<NOTE[\s\S]*?<\/NOTE>/g, '').trim()
+  return { plan, notes, clean }
+}
+
+export const combineBriefs = (briefs) => briefs.map(b => b.text).join('\n\n=====\n\n')

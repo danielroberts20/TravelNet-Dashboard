@@ -2207,6 +2207,12 @@ def journal_days():
     return _journal_proxy("GET", "/days")
 
 
+@app.route("/api/journal/days/<day>/brief")
+@login_required
+def journal_day_brief(day):
+    return _journal_proxy("GET", f"/days/{quote(day, safe='')}/brief", timeout=30)
+
+
 @app.route("/api/journal/days/<day>")
 @login_required
 def journal_day(day):
@@ -2244,10 +2250,32 @@ def journal_export():
     return _journal_proxy("GET", "/export", timeout=60)
 
 
+@app.route("/api/journal/interview", methods=["POST"])
+@login_required
+def journal_interview():
+    """One turn of the journal interview. Trevor investigates with its tools, so allow for several LLM calls."""
+    body = request.get_json(silent=True) or {}
+    try:
+        resp = requests.post(
+            f"{TREVOR_URL}/journal/interview", headers=trevor_headers(), json=body,
+            timeout=110,  # stay under gunicorn's 120s worker timeout
+        )
+        return jsonify(resp.json()), resp.status_code
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/journal/draft", methods=["POST"])
 @login_required
 def journal_draft():
     body = request.get_json(silent=True) or {}
+    # Style rules learned from how the user edits drafts. Only recurring phrase corrections and
+    # habit summaries are ever sent on; the saved texts never are. Drafting works without them.
+    try:
+        rules = requests.get(f"{FASTAPI_URL}/upload/journal/style", headers=fastapi_headers(), timeout=5).json()
+        body.setdefault("style_rules", rules.get("rules", []))
+    except Exception:
+        pass
     try:
         resp = requests.post(
             f"{TREVOR_URL}/journal/draft", headers=trevor_headers(), json=body,

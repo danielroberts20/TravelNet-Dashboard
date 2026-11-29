@@ -1,33 +1,42 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { apiFetch } from '../../api'
 import { InterviewModal } from './InterviewModal'
 import { MAX_ENTRY_DAYS, dayCount, fmtSpan, inputStyle } from './journalUtils'
 
+const STYLES = [['voice', 'Your voice'], ['notes', 'Short notes'], ['prose', 'Clean prose']]
 const MOODS = [['', 'Mood: skip'], ['1', '1 · low'], ['2', '2'], ['3', '3 · neutral'], ['4', '4'], ['5', '5 · great']]
 
 /**
  * Write one entry covering `days` (sorted ISO dates). Saved as a retro entry through
  * TravelNet's quick endpoint. `factsText` is the plain-text data for the draft/interview.
  */
-export function WriteForm({ days, factsText, onSaved, showToast }) {
+export function WriteForm({ days, factsText, briefs = [], onSaved, showToast }) {
   const [text,    setText]    = useState('')
   const [mood,    setMood]    = useState('')
   const [tags,    setTags]    = useState('')
   const [drafted, setDrafted] = useState(false)
   const [busy,    setBusy]    = useState(null)      // 'draft' | 'save' | null
   const [chat,    setChat]    = useState(false)
+  const [style,   setStyle]   = useState('voice')
+  const [original, setOriginal] = useState('')      // the draft exactly as generated, to learn from the edits
+  const [missing, setMissing] = useState([])      // things only the user can add, from Trevor
+  const [rules,   setRules]   = useState(0)
+  const lastConv = useRef(null)                     // so Redraft reuses the same interview
 
   const start = days[0], end = days[days.length - 1]
   const span  = dayCount(start, end)
   const gaps  = span - days.length                   // unselected days inside the range
   const label = fmtSpan(start, end)
 
-  async function draft(conversation) {
+  async function draft(conversation, { redraft = false } = {}) {
     setBusy('draft')
+    if (!redraft) lastConv.current = conversation
     try {
       const resp = await apiFetch('/api/journal/draft', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: label, facts: factsText, conversation, existing_text: text }),
+        // A redraft starts from the data again; it must not treat the previous draft as the user's own words.
+        body: JSON.stringify({ date: label, facts: factsText, conversation: redraft ? lastConv.current : conversation,
+          existing_text: redraft ? '' : text, style }),
       })
       const data = await resp.json()
       if (!resp.ok) {
@@ -35,8 +44,9 @@ export function WriteForm({ days, factsText, onSaved, showToast }) {
         showToast(warming ? "Trevor's compute is warming up. Try again in a minute." : `Draft failed: ${data?.detail || data?.error || resp.status}`, 'var(--red)')
         return
       }
-      setText(data.draft); setDrafted(true)
-      showToast('Draft ready. Read it, fix it, fill in the [?] gaps.', 'var(--green)')
+      setText(data.draft); setDrafted(true); setOriginal(data.draft)
+      setMissing(data.gaps || []); setRules(data.rules_used || 0)
+      showToast('Draft ready. Read it and change anything that is not how you would say it.', 'var(--green)')
     } catch (e) { showToast(`Draft failed: ${e.message}`, 'var(--red)') }
     finally { setBusy(null) }
   }
@@ -48,7 +58,7 @@ export function WriteForm({ days, factsText, onSaved, showToast }) {
     const body = { text: text.trim(), covers_start: start, covers_end: end }
     if (mood) body.mood = Number(mood)
     if (tags.trim()) body.tags = tags.trim()
-    if (drafted) body.drafted = true
+    if (drafted) { body.drafted = true; if (original) body.draft_original = original }
     try {
       const resp = await apiFetch('/api/journal/entry', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -65,15 +75,26 @@ export function WriteForm({ days, factsText, onSaved, showToast }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn btn-ghost" disabled={!!busy} onClick={() => setChat(true)}>Ask Trevor about {days.length > 1 ? 'these days' : 'this day'}</button>
+        <button className="btn btn-ghost" disabled={!!busy || briefs.length === 0} onClick={() => setChat(true)}
+          title={briefs.length === 0 ? 'Loading the day brief…' : ''}>Ask Trevor about {days.length > 1 ? 'these days' : 'this day'}</button>
         <button className="btn btn-ghost" disabled={!!busy} onClick={() => draft(null)}>
           {busy === 'draft' ? 'Drafting…' : 'Draft from the data'}
         </button>
+        <select value={style} onChange={e => setStyle(e.target.value)} style={{ maxWidth: 140 }} title="Writing style for drafts">
+          {STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        {drafted && <button className="btn btn-ghost" disabled={!!busy} onClick={() => draft(null, { redraft: true })}
+          title="Generate a fresh draft in the chosen style (your current text is replaced)">Redraft</button>}
       </div>
       <textarea style={{ ...inputStyle, minHeight: 130, resize: 'vertical', lineHeight: 1.5 }} value={text}
         onChange={e => setText(e.target.value)} placeholder={`What do you remember about ${label}?`} />
-      {drafted && <div style={{ fontSize: 11, color: 'var(--yellow)' }}>
-        Started from an AI draft. It will be saved as your entry (marked "drafted") only when you press Save.
+      {missing.length > 0 && <div style={{ fontSize: 12, color: 'var(--yellow)' }}>
+        Still to fill in: {missing.join(' · ')}
+      </div>}
+      {drafted && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+        Started from an AI draft; it is saved as your entry (marked "drafted") only when you press Save.
+        {rules > 0 ? ` Using ${rules} style rule${rules === 1 ? '' : 's'} learned from your edits.` : ''}
+        {' '}What you change is learned (word-level corrections only; the texts themselves are never kept or sent).
       </div>}
       <div style={{ display: 'flex', gap: 8 }}>
         <select value={mood} onChange={e => setMood(e.target.value)} style={{ maxWidth: 160 }}>
@@ -92,7 +113,7 @@ export function WriteForm({ days, factsText, onSaved, showToast }) {
           {busy === 'save' ? 'Saving…' : 'Save entry'}
         </button>
       </div>
-      <InterviewModal open={chat} onClose={() => setChat(false)} label={label} facts={factsText}
+      <InterviewModal open={chat} onClose={() => setChat(false)} label={label} briefs={briefs} showToast={showToast}
         onDraft={(turns) => { setChat(false); draft(turns) }} />
     </div>
   )
