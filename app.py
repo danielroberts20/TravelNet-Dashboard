@@ -1639,6 +1639,33 @@ def fastapi_health():
 # ── Location map ──────────────────────────────────────────────────────────────
 
 
+# Map points: every Overland point plus the Shortcuts points that no Overland point duplicates (within +/-3 minutes).
+# Both stored tables are untouched; this only chooses what the map draws. Timestamps are stored as T...Z, so the window
+# is built with strftime in the same format (datetime() returns "YYYY-MM-DD HH:MM:SS", which never compared correctly).
+LOCATION_POINTS_SQL = """
+            SELECT timestamp, latitude, longitude, source, activity, speed, battery, accuracy
+            FROM (
+                SELECT 'overland' AS source, o.timestamp, o.latitude, o.longitude,
+                       o.motion AS activity, o.speed,
+                       o.battery_level AS battery, o.horizontal_accuracy AS accuracy
+                FROM location_overland o
+                WHERE o.timestamp >= ? AND o.timestamp <= ?
+                UNION ALL
+                SELECT 'shortcuts', s.timestamp, s.latitude, s.longitude,
+                       NULL, NULL, CAST(s.battery AS REAL) / 100.0, NULL
+                FROM location_shortcuts s
+                WHERE s.timestamp >= ? AND s.timestamp <= ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM location_overland o2
+                    WHERE o2.timestamp BETWEEN
+                        strftime('%Y-%m-%dT%H:%M:%SZ', s.timestamp, '-3 minutes') AND
+                        strftime('%Y-%m-%dT%H:%M:%SZ', s.timestamp, '+3 minutes')
+                  )
+            )
+            ORDER BY timestamp ASC
+"""
+
+
 @app.route("/api/location-points")
 @login_required
 def location_points():
@@ -1686,28 +1713,7 @@ def location_points():
         # point exists within +/-3 minutes.
         ts_start = window_start.strftime("%Y-%m-%dT%H:%M:%SZ")
         ts_end   = window_end.strftime("%Y-%m-%dT%H:%M:%SZ")
-        rows = conn.execute("""
-            SELECT timestamp, latitude, longitude, source, activity, speed, battery, accuracy
-            FROM (
-                SELECT 'overland' AS source, o.timestamp, o.latitude, o.longitude,
-                       o.motion AS activity, o.speed,
-                       o.battery_level AS battery, o.horizontal_accuracy AS accuracy
-                FROM location_overland o
-                WHERE o.timestamp >= ? AND o.timestamp <= ?
-                UNION ALL
-                SELECT 'shortcuts', s.timestamp, s.latitude, s.longitude,
-                       NULL, NULL, CAST(s.battery AS REAL) / 100.0, NULL
-                FROM location_shortcuts s
-                WHERE s.timestamp >= ? AND s.timestamp <= ?
-                  AND NOT EXISTS (
-                    SELECT 1 FROM location_overland o2
-                    WHERE o2.timestamp BETWEEN
-                        datetime(s.timestamp, '-3 minutes') AND
-                        datetime(s.timestamp, '+3 minutes')
-                  )
-            )
-            ORDER BY timestamp ASC
-        """, (ts_start, ts_end, ts_start, ts_end)).fetchall()
+        rows = conn.execute(LOCATION_POINTS_SQL, (ts_start, ts_end, ts_start, ts_end)).fetchall()
 
         visits_raw = []
         if table_exists(conn, "place_visits") and table_exists(conn, "known_places"):
