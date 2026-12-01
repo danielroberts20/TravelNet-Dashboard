@@ -53,6 +53,8 @@ DOCKER_CONTAINER   = os.environ.get("DOCKER_CONTAINER_NAME", "travelnet-api")
 TREVOR_CONTAINER   = os.environ.get("TREVOR_CONTAINER_NAME", "trevor")
 TREVOR_URL         = os.environ.get("TREVOR_URL", "http://trevor:8300")
 WATCHDOG_IP        = os.environ.get("WATCHDOG_IP", "")
+# Bearer token for the Watchdog's log routes (its WATCHDOG_ADMIN_TOKEN). Without it the log panel shows "unavailable".
+WATCHDOG_ADMIN_TOKEN = os.environ.get("WATCHDOG_ADMIN_TOKEN", "")
 TREVOR_API_KEY     = os.environ.get("TREVOR_API_KEY", "")
 PREFECT_API_URL    = os.environ.get("PREFECT_API_URL", "http://travelnet.tail186ff8.ts.net:4200/api")
 # Browser-facing Prefect UI base. Separate from PREFECT_API_URL, which is the
@@ -1250,8 +1252,11 @@ def watchdog_logs():
         resp = requests.get(
             f"http://{WATCHDOG_IP}:9001/logs/watchdog",
             params={"lines": lines},
+            headers={"Authorization": f"Bearer {WATCHDOG_ADMIN_TOKEN}"} if WATCHDOG_ADMIN_TOKEN else {},
             timeout=5,
         )
+        if not resp.ok:
+            return jsonify({"error": f"Watchdog refused the request ({resp.status_code})", "lines": []})
         return jsonify(resp.json())
     except Exception:
         return jsonify({"error": "Watchdog unavailable", "lines": []})
