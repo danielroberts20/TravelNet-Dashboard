@@ -57,7 +57,11 @@ export default function DatabaseTable() {
     if (resetInput !== table) return
     setResetStatus({ loading: true })
     try {
-      const resp = await apiFetch(`/api/db/reset/${table}`, { method: 'POST' })
+      const resp = await apiFetch(`/api/db/reset/${table}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: resetInput }),
+      })
       const d    = await resp.json()
       if (resp.ok) {
         setResetStatus({ ok: true, msg: d.message })

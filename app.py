@@ -49,6 +49,8 @@ COOKIE_MAX_AGE     = 60 * 60 * 24 * 365  # 1 year
 DB_PATH            = os.environ.get("DB_PATH", "/data/travel.db")
 FASTAPI_URL        = os.environ.get("FASTAPI_URL", "http://fastapi:8000")
 FASTAPI_API_KEY    = os.environ.get("FASTAPI_API_KEY", "")
+# Separate admin token for the destructive table-reset route on TravelNet (not the upload token). Unset = resets disabled.
+ADMIN_TOKEN        = os.environ.get("ADMIN_TOKEN", "")
 DOCKER_CONTAINER   = os.environ.get("DOCKER_CONTAINER_NAME", "travelnet-api")
 TREVOR_CONTAINER   = os.environ.get("TREVOR_CONTAINER_NAME", "trevor")
 TREVOR_URL         = os.environ.get("TREVOR_URL", "http://trevor:8300")
@@ -468,39 +470,31 @@ def db_table_api(table):
 @app.route("/api/db/reset/<table>", methods=["POST"])
 @login_required
 def db_reset_api(table):
-    """JSON version of db_reset() — used by the React DatabaseTable page."""
+    """Clear one resettable table via TravelNet. Needs the admin token and a typed confirmation (the table name)."""
     if table not in _get_resettable_tables():
         return jsonify({"error": f"Table '{table}' is not in the reset safelist"}), 400
-    try:
-        resp = requests.get(
-            f"{FASTAPI_URL}/database/reset",
-            headers=fastapi_headers(),
-            params={"table": table},
-            timeout=10,
-        )
-        if resp.ok:
-            return jsonify({"ok": True, "message": f"Table '{table}' cleared successfully"})
-        return jsonify({"error": f"Reset failed: {resp.status_code} {resp.text}"}), 502
-    except Exception as e:
-        return jsonify({"error": str(e)}), 503
-
-
-
-@app.route("/api/db/truncate-all", methods=["POST"])
-@login_required
-def db_truncate_all():
-    """Truncate all resettable tables via the ingest API."""
+    body = request.get_json(silent=True) or {}
+    if body.get("confirm") != table:
+        return jsonify({"error": "Type the table name to confirm"}), 400
+    if not ADMIN_TOKEN:
+        return jsonify({"error": "Resets are disabled: ADMIN_TOKEN is not set on the Dashboard"}), 503
     try:
         resp = requests.post(
-            f"{FASTAPI_URL}/database/truncate-resettable",
-            headers=fastapi_headers(),
-            timeout=30,
+            f"{FASTAPI_URL}/database/reset",
+            headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
+            params={"table": table, "confirm": table},
+            timeout=120,   # a backup is taken first
         )
         if resp.ok:
-            return jsonify(resp.json())
-        return jsonify({"error": f"Truncate failed: {resp.status_code} {resp.text}"}), 502
-    except Exception as e:
-        return jsonify({"error": str(e)}), 503
+            return jsonify({"ok": True, "message": f"Table '{table}' cleared (backup taken first)"})
+        try:
+            detail = resp.json().get("detail", "")
+        except ValueError:
+            detail = ""
+        return jsonify({"error": f"Reset refused ({resp.status_code}): {detail}"}), 502
+    except Exception:
+        app.logger.exception("Table reset request failed")
+        return jsonify({"error": "Could not reach the ingest API"}), 503
 
 
 @app.route("/db/table/<table>/download")
