@@ -639,16 +639,22 @@ def prune_preview_proxy():
 @login_required
 def prune_execute_proxy():
     data = request.get_json(silent=True) or {}
+    if not ADMIN_TOKEN:
+        return jsonify({"error": "Pruning is disabled: ADMIN_TOKEN is not set on the Dashboard"}), 503
     try:
         resp = requests.post(
             f"{FASTAPI_URL}/database/prune/execute",
-            headers=fastapi_headers(),
+            headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
             json=data,
             timeout=600,
         )
+        if resp.status_code in (401, 403):
+            # Not a Dashboard-session problem: do not pass the 401 through (the frontend would bounce to /login).
+            return jsonify({"error": "TravelNet refused the admin token; check ADMIN_TOKEN on both sides"}), 502
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 503
+    except Exception:
+        app.logger.exception("Prune request failed")
+        return jsonify({"error": "Could not reach the ingest API"}), 503
 
 
 # ── ML section ────────────────────────────────────────────────────────────────
