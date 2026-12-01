@@ -1,3 +1,4 @@
+import hmac
 import json
 import os
 import sqlite3
@@ -10,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 import requests
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from flask import ( #type: ignore
     Flask, render_template, request, redirect, make_response,
     url_for, session, flash, jsonify, Response, stream_with_context,
@@ -44,6 +45,11 @@ ANSI_ESCAPE = re.compile(r'\x1b\[[0-9;]*m')
 
 # ── Config ────────────────────────────────────────────────────────────────────
 DASHBOARD_TOKEN    = os.environ.get("DASHBOARD_TOKEN", "")
+# Fail closed: an empty token would make an empty cookie count as "logged in", and the default Flask secret is public.
+if not DASHBOARD_TOKEN:
+    raise RuntimeError("DASHBOARD_TOKEN is not set; refusing to start (an empty token would let anyone in)")
+if app.secret_key == "change-me-in-production":
+    raise RuntimeError("FLASK_SECRET_KEY is not set (still the public default); refusing to start")
 COOKIE_NAME        = "tn_auth"
 COOKIE_MAX_AGE     = 60 * 60 * 24 * 365  # 1 year
 DB_PATH            = os.environ.get("DB_PATH", "/data/travel.db")
@@ -140,10 +146,43 @@ def service_worker():
     return resp
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
+def _token_ok(candidate) -> bool:
+    """Constant-time comparison with the dashboard token (an empty/missing candidate never matches)."""
+    return bool(candidate) and hmac.compare_digest(candidate.encode(), DASHBOARD_TOKEN.encode())
+
+
+# ── Cross-site request protection ─────────────────────────────────────────────
+# A page on another site can make the browser send a form POST to the Dashboard, cookie attached. So every write must
+# (1) come from our own origin if the browser says where it came from, and (2) carry a custom header, which a
+# cross-site form cannot set and a cross-site fetch cannot send without a CORS preflight (not allowed here).
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+@app.before_request
+def refuse_cross_site_writes():
+    if request.method in _SAFE_METHODS:
+        return None
+    origin = request.headers.get("Origin")
+    if origin and origin != _dashboard_origin and urlparse(origin).netloc != request.host:
+        return jsonify({"error": "Cross-site request refused"}), 403
+    if request.path != "/login" and request.headers.get("X-Requested-With") != "XMLHttpRequest":
+        return jsonify({"error": "Missing X-Requested-With header"}), 403
+    return None
+
+
+@app.after_request
+def add_security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")   # full CSP: see the map-popup fix
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    return resp
+
+
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if request.cookies.get(COOKIE_NAME) != DASHBOARD_TOKEN:
+        if not _token_ok(request.cookies.get(COOKIE_NAME)):
             # API routes return 401 JSON; the SPA handles the redirect to /login
             if request.path.startswith("/api/") or request.path.startswith("/logs/stream"):
                 return jsonify({"error": "Unauthorized"}), 401
@@ -154,14 +193,14 @@ def login_required(f):
 @app.route("/login", methods=["POST"])
 def login():
     token = (request.get_json(silent=True) or {}).get("token") or request.form.get("token")
-    if token == DASHBOARD_TOKEN:
+    if _token_ok(token):
         resp = make_response(jsonify({"ok": True}))
         resp.set_cookie(
             COOKIE_NAME,
             DASHBOARD_TOKEN,
             max_age=COOKIE_MAX_AGE,
             httponly=True,
-            samesite="None",
+            samesite="Lax",          # was None for a cross-origin deployment that is not in use (audit SEC-001)
             secure=True,
         )
         return resp
