@@ -7,7 +7,7 @@ A Flask-based admin dashboard for TravelNet, intended to run inside Tailscale on
 | Section | What it does |
 |---|---|
 | **Overview** | CPU, RAM, disk, temperature + DB row counts + API usage + recent log events |
-| **Database** | Browse all tables with last-5-rows preview, reset resettable tables (with typed confirmation) |
+| **Database** | Browse all tables with last-5-rows preview, reset resettable tables (typed confirmation, `ADMIN_TOKEN`, automatic backup first) |
 | **Cron Jobs** | Schedule reference + FX API usage + log digest history |
 | **Logs** | Live SSE stream of `docker logs --follow` with level colouring and auto-scroll |
 | **Upload** | Revolut CSV and Wise ZIP upload forms, forwarded to FastAPI endpoints |
