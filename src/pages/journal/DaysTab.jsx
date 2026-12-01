@@ -7,12 +7,13 @@ import { WriteForm } from './WriteForm'
 import { factsText, fmtDay, placeLine, spendText, weatherText } from './journalUtils'
 import { thumbUrl } from './PhotoGallery'
 
-function DayCard({ day, selected, onToggle, onOpen }) {
+function DayCard({ day, selected, flash, onToggle, onOpen }) {
   const w = weatherText(day.weathercode)
   const weak = day.entries.length > 0 && !day.counted
   return (
-    <div className="card" onClick={onOpen} style={{
-      cursor: 'pointer', padding: 14, borderColor: selected ? 'var(--accent)' : undefined,
+    <div className="card" id={`day-${day.date}`} onClick={onOpen} style={{
+      cursor: 'pointer', padding: 14, borderColor: selected || flash ? 'var(--accent)' : undefined,
+      boxShadow: flash ? '0 0 0 2px var(--accent)' : undefined, transition: 'box-shadow .3s',
       background: selected ? 'var(--accent-lo)' : undefined,
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
@@ -62,6 +63,8 @@ export function DaysTab({ showToast }) {
   const [open,     setOpen]     = useState(null)
   const [multi,    setMulti]    = useState(false)
   const [briefs,   setBriefs]   = useState([])     // day briefs for the multi-day write, loaded when it opens
+  const [withPhotos, setWithPhotos] = useState(false)   // only days that have stored photos
+  const [flash,    setFlash]    = useState(null)      // card just jumped to
 
   const load = useCallback(() => {
     setDays(null); setError(null)
@@ -69,6 +72,18 @@ export function DaysTab({ showToast }) {
   }, [mode])
   useEffect(load, [load])
   useEffect(() => { setSelected(new Set()) }, [mode])
+
+  const shown = useMemo(() => withPhotos ? (days || []).filter(d => d.photos_total > 0) : (days || []), [days, withPhotos])
+
+  /** Scroll to the card for a date, or the nearest listed one (the list can be filtered). */
+  function jumpTo(date) {
+    if (!date || !shown.length) return
+    const t = Date.parse(date)
+    const best = shown.reduce((a, b) => Math.abs(Date.parse(b.date) - t) < Math.abs(Date.parse(a.date) - t) ? b : a)
+    if (best.date !== date) showToast(`No card for ${date} in this view; showing ${best.date}.`, 'var(--yellow)')
+    document.getElementById(`day-${best.date}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setFlash(best.date); setTimeout(() => setFlash(null), 1800)
+  }
 
   const chosen = useMemo(() => (days || []).filter(d => selected.has(d.date)).map(d => d.date).sort(), [days, selected])
   const toggle = (date) => setSelected(prev => { const n = new Set(prev); n.has(date) ? n.delete(date) : n.add(date); return n })
@@ -89,8 +104,16 @@ export function DaysTab({ showToast }) {
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
         <button className={`btn ${mode === 'gaps' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('gaps')}>Missing entries</button>
         <button className={`btn ${mode === 'all' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('all')}>Every day</button>
+        <label style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={withPhotos} onChange={e => setWithPhotos(e.target.checked)} /> With photos
+        </label>
+        <label style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
+          Jump to <input type="date" onChange={e => jumpTo(e.target.value)}
+            min={shown.length ? shown[shown.length - 1].date : undefined} max={shown.length ? shown[0].date : undefined}
+            style={{ background: 'var(--bg)', color: 'var(--text-hi)', border: '1px solid var(--border2)', borderRadius: 4, padding: '2px 6px' }} />
+        </label>
         <span className="dim" style={{ fontSize: 12 }}>
-          {days ? `${days.length} day${days.length === 1 ? '' : 's'}` : ''}
+          {days ? `${shown.length} day${shown.length === 1 ? '' : 's'}` : ''}
           {mode === 'gaps' ? ' · a day counts once an entry covers it (single-day retro entries only if written within 3 days)' : ''}
         </span>
       </div>
@@ -107,9 +130,10 @@ export function DaysTab({ showToast }) {
       {error && <div style={{ color: 'var(--red)', fontSize: 13 }}>Could not load days: {error}</div>}
       {!days && !error && <div className="dim">Loading…</div>}
       {days && days.length === 0 && <div className="dim">Nothing missing. Every day has an entry that counts.</div>}
+      {days && days.length > 0 && shown.length === 0 && <div className="dim">No days with photos in this view yet.</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 12 }}>
-        {(days || []).map(d => (
-          <DayCard key={d.date} day={d} selected={selected.has(d.date)}
+        {shown.map(d => (
+          <DayCard key={d.date} day={d} selected={selected.has(d.date)} flash={flash === d.date}
             onToggle={() => toggle(d.date)} onOpen={() => setOpen(d)} />
         ))}
       </div>
