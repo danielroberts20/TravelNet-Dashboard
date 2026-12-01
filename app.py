@@ -2086,8 +2086,8 @@ def restore_list_proxy():
 @app.route("/api/database/restore/stream")
 @login_required
 def restore_stream_proxy():
+    """Restore DRY RUN stream (download, decrypt, verify, row counts). Never changes the database."""
     filename = request.args.get("filename", "")
-    live     = request.args.get("live", "false")
 
     def generate():
         resp = None
@@ -2095,7 +2095,7 @@ def restore_stream_proxy():
             resp = requests.get(
                 f"{FASTAPI_URL}/database/restore/stream",
                 headers=fastapi_headers(),
-                params={"filename": filename, "live": live},
+                params={"filename": filename},
                 stream=True,
                 timeout=300,
             )
@@ -2114,6 +2114,90 @@ def restore_stream_proxy():
         mimetype="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def _admin_call(method, path, **kwargs):
+    """Call a TravelNet admin route with the admin token. Returns (response, None) or (None, flask_error_response).
+
+    A 401/403 from TravelNet is turned into a 502 here: passing it through would make the frontend redirect to /login.
+    """
+    if not ADMIN_TOKEN:
+        return None, (jsonify({"error": "Restore is disabled: ADMIN_TOKEN is not set on the Dashboard"}), 503)
+    try:
+        resp = requests.request(
+            method, f"{FASTAPI_URL}{path}",
+            headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
+            timeout=kwargs.pop("timeout", 30), **kwargs,
+        )
+    except Exception:
+        app.logger.exception("Restore request to TravelNet failed")
+        return None, (jsonify({"error": "Could not reach the ingest API"}), 503)
+    if resp.status_code in (401, 403):
+        resp.close()
+        return None, (jsonify({"error": "TravelNet refused the admin token; check ADMIN_TOKEN on both sides"}), 502)
+    return resp, None
+
+
+@app.route("/api/database/restore/stage", methods=["POST"])
+@login_required
+def restore_stage_proxy():
+    """Download, verify and STAGE a backup (nothing is replaced). Streams progress; POST because it changes state."""
+    filename = request.args.get("filename", "")
+    resp, err = _admin_call("POST", "/database/restore/stage", params={"filename": filename}, stream=True, timeout=300)
+    if err:
+        return err
+
+    def generate():
+        try:
+            for chunk in resp.iter_content(chunk_size=None):
+                if chunk:
+                    yield chunk
+        except Exception:
+            app.logger.exception("Staging stream failed")
+            yield b"data: error|The connection to the ingest API dropped\n\n"
+        finally:
+            resp.close()
+
+    return Response(
+        stream_with_context(generate()),
+        status=resp.status_code,
+        mimetype="text/event-stream" if resp.ok else "application/json",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.route("/api/database/restore/staged", methods=["GET", "DELETE"])
+@login_required
+def restore_staged_proxy():
+    """GET: the staged backup compared with the live database. DELETE: discard it."""
+    resp, err = _admin_call(request.method, "/database/restore/staged")
+    if err:
+        return err
+    return (resp.content, resp.status_code, {"Content-Type": "application/json"})
+
+
+@app.route("/api/database/restore/request", methods=["POST"])
+@login_required
+def restore_request_proxy():
+    """Ask the Pi's restore helper to swap the staged backup in. The body must carry confirm == "RESTORE"."""
+    body = request.get_json(silent=True) or {}
+    if body.get("confirm") != "RESTORE":
+        return jsonify({"error": "Type RESTORE to confirm"}), 400
+    resp, err = _admin_call("POST", "/database/restore/request", json={"confirm": "RESTORE"})
+    if err:
+        return err
+    return (resp.content, resp.status_code, {"Content-Type": "application/json"})
+
+
+@app.route("/api/database/restore/status")
+@login_required
+def restore_status_proxy():
+    """Outcome of the host-side restore. 503 while the ingest API is down for the swap (expected)."""
+    try:
+        resp = requests.get(f"{FASTAPI_URL}/database/restore/status", headers=fastapi_headers(), timeout=5)
+        return (resp.content, resp.status_code, {"Content-Type": "application/json"})
+    except Exception:
+        return jsonify({"error": "ingest API unreachable"}), 503
 
 
 # ── Codex ────────────────────────────────────────────────────────────────────
