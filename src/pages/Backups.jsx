@@ -87,6 +87,10 @@ function Section({ title, cards, depId, triggering, trigResult, onRun }) {
 }
 
 // ── Restore modal ─────────────────────────────────────────────────────────────
+//
+// Flow: pick a backup → (optional dry run) → STAGE it (downloaded, decrypted, verified, saved next to the live
+// database; nothing is replaced) → review the comparison with the live database → type RESTORE → a helper on the Pi
+// stops the services, keeps the old database whole, swaps, restarts and rolls back if the API does not return.
 
 function lineColor(level, text) {
   if (level === 'error')   return 'var(--red)'
@@ -103,48 +107,62 @@ function formatSize(bytes) {
   return bytes + ' B'
 }
 
+const fmt = n => (n == null ? '—' : n.toLocaleString())
+const HELPER_SLOW_S = 30   // a request not picked up after this long suggests the Pi helper is not installed
+
+// Parse one SSE block ("data: level|text") into {level, text}.
+function parseSse(block) {
+  if (!block.startsWith('data: ')) return null
+  const data = block.slice(6)
+  const sep  = data.indexOf('|')
+  return { level: sep >= 0 ? data.slice(0, sep).trim() : 'info', text: sep >= 0 ? data.slice(sep + 1) : data }
+}
+
 function RestoreModal({ open, onClose }) {
-  const [phase, setPhase]           = useState('configure') // configure | confirm | stream
+  // configure | stream | review | waiting
+  const [phase, setPhase]           = useState('configure')
   const [backups, setBackups]       = useState(null)
   const [listError, setListError]   = useState('')
   const [listLoading, setLoading]   = useState(false)
   const [selected, setSelected]     = useState(null)
-  const [isLive, setIsLive]         = useState(false)
-  const [confirmText, setConfirm]   = useState('')
+  const [mode, setMode]             = useState('dry')      // dry | stage
   const [lines, setLines]           = useState([])
-  const [streamDone, setStreamDone] = useState(null) // null | 'done' | 'restarting'
+  const [streamDone, setStreamDone] = useState(null)       // null | 'done' | 'staged' | 'failed'
+  const [staged, setStaged]         = useState(null)       // {staged, comparison, warnings, pending, status}
+  const [showAll, setShowAll]       = useState(false)
+  const [confirmText, setConfirm]   = useState('')
+  const [reviewErr, setReviewErr]   = useState('')
+  const [busy, setBusy]             = useState(false)
+  const [progress, setProgress]     = useState(null)       // waiting phase: {kind, text}
   const esRef     = useRef(null)
   const outputRef = useRef(null)
+  const pollRef   = useRef(null)
+  const startedAt = useRef(0)
 
   useEffect(() => {
     if (!open) return
     resetConfigure()
     loadBackups()
+    loadStaged()
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (outputRef.current) {
-      outputRef.current.scrollTop = outputRef.current.scrollHeight
-    }
+    if (outputRef.current) outputRef.current.scrollTop = outputRef.current.scrollHeight
   }, [lines])
 
-  useEffect(() => {
-    return () => { if (esRef.current) { esRef.current.close(); esRef.current = null } }
-  }, [])
+  useEffect(() => () => { stopStreams(); stopPolling() }, [])
+
+  function stopStreams() { if (esRef.current) { esRef.current.close(); esRef.current = null } }
+  function stopPolling() { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }
 
   function resetConfigure() {
-    setPhase('configure')
-    setSelected(null)
-    setConfirm('')
-    setLines([])
-    setStreamDone(null)
-    setIsLive(false)
-    if (esRef.current) { esRef.current.close(); esRef.current = null }
+    setPhase('configure'); setSelected(null); setConfirm(''); setLines([]); setStreamDone(null)
+    setStaged(null); setReviewErr(''); setProgress(null); setShowAll(false)
+    stopStreams(); stopPolling()
   }
 
   async function loadBackups() {
-    setLoading(true)
-    setListError('')
+    setLoading(true); setListError('')
     try {
       const d = await apiJson('/api/database/restore/list')
       if (d.error) throw new Error(d.error)
@@ -156,41 +174,150 @@ function RestoreModal({ open, onClose }) {
     }
   }
 
-  function startStream(live) {
-    setLines([])
-    setStreamDone(null)
-    setIsLive(live)
-    setPhase('stream')
+  // A backup staged earlier (modal closed before confirming) can be picked up again.
+  async function loadStaged() {
+    try {
+      const resp = await apiFetch('/api/database/restore/staged')
+      const d = await resp.json()
+      if (resp.ok) setStaged(d)
+    } catch { /* optional: the configure screen works without it */ }
+  }
 
-    const params = new URLSearchParams({ filename: selected, live: String(live) })
-    const es = new EventSource(`/api/database/restore/stream?${params}`)
+  function startDryRun() {
+    setMode('dry'); setLines([]); setStreamDone(null); setPhase('stream')
+    const es = new EventSource(`/api/database/restore/stream?${new URLSearchParams({ filename: selected })}`)
     esRef.current = es
-
     es.onmessage = (event) => {
-      const sep   = event.data.indexOf('|')
-      const level = sep >= 0 ? event.data.slice(0, sep).trim() : 'info'
-      const text  = sep >= 0 ? event.data.slice(sep + 1) : event.data
-      setLines(prev => [...prev, { level, text }])
+      const line = parseSse('data: ' + event.data)
+      if (line) setLines(prev => [...prev, line])
     }
+    es.onerror = () => { es.close(); esRef.current = null; setStreamDone('done') }
+  }
 
-    es.onerror = () => {
-      es.close()
-      esRef.current = null
-      setStreamDone(live ? 'restarting' : 'done')
-      if (live) {
-        setTimeout(() => window.location.reload(), 60000)
+  // Staging changes state on the server, so it is a POST (read with fetch, not EventSource).
+  async function startStage() {
+    setMode('stage'); setLines([]); setStreamDone(null); setPhase('stream')
+    let sawStaged = false
+    try {
+      const resp = await apiFetch(`/api/database/restore/stage?${new URLSearchParams({ filename: selected })}`, { method: 'POST' })
+      if (!resp.ok || !resp.body) {
+        const d = await resp.json().catch(() => ({}))
+        setLines([{ level: 'error', text: '✗ ' + (d.error || d.detail || `Staging failed (${resp.status})`) }])
+        setStreamDone('failed')
+        return
       }
+      const reader = resp.body.getReader()
+      const dec = new TextDecoder()
+      let buf = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        let idx
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          const line = parseSse(buf.slice(0, idx))
+          buf = buf.slice(idx + 2)
+          if (!line) continue
+          if (line.text.includes('Staged.')) sawStaged = true
+          setLines(prev => [...prev, line])
+        }
+      }
+    } catch (e) {
+      setLines(prev => [...prev, { level: 'error', text: '✗ ' + e.message }])
+    }
+    setStreamDone(sawStaged ? 'staged' : 'failed')
+  }
+
+  async function openReview() {
+    setReviewErr(''); setConfirm(''); setShowAll(false)
+    try {
+      const resp = await apiFetch('/api/database/restore/staged')
+      const d = await resp.json()
+      if (!resp.ok || !d.staged) { setReviewErr(d.error || d.detail || 'Nothing is staged.'); setStaged(null); return }
+      setStaged(d)
+      setPhase('review')
+    } catch (e) {
+      setReviewErr(e.message)
+    }
+  }
+
+  async function discardStaged() {
+    setBusy(true)
+    try { await apiFetch('/api/database/restore/staged', { method: 'DELETE' }) } catch { /* ignore */ }
+    setStaged(null); setBusy(false); setPhase('configure')
+  }
+
+  async function confirmRestore() {
+    setBusy(true); setReviewErr('')
+    try {
+      const resp = await apiFetch('/api/database/restore/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: confirmText }),
+      })
+      const d = await resp.json()
+      if (!resp.ok) { setReviewErr(d.error || d.detail || 'The restore request was refused.'); return }
+      startedAt.current = Date.now()
+      setProgress({ kind: 'queued', text: 'Waiting for the restore helper on the Pi to pick the request up…' })
+      setPhase('waiting')
+      stopPolling()
+      pollRef.current = setInterval(pollStatus, 3000)
+    } catch (e) {
+      setReviewErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Plain fetch: while the services restart the Dashboard itself is down, which must not trigger the global
+  // "backend offline" banner or a login redirect. An unreadable answer simply means "still restarting".
+  async function pollStatus() {
+    const elapsed = Math.round((Date.now() - startedAt.current) / 1000)
+    let d = null
+    try {
+      const resp = await fetch('/api/database/restore/status', { credentials: 'include' })
+      if (resp.status === 401) {
+        stopPolling()
+        setProgress({ kind: 'relogin', text: 'The Dashboard restarted and needs you to log in again. Reload to see the result; the previous database is kept on the Pi either way.' })
+        return
+      }
+      if (resp.ok) d = await resp.json()
+    } catch { /* services are down for the swap */ }
+
+    if (!d) {
+      setProgress({ kind: 'restarting', text: 'The services are restarting for the swap. This takes 1–2 minutes…' })
+      return
+    }
+    const st = d.status
+    if (st && ['ok', 'rolled_back', 'failed', 'rejected'].includes(st.state)) {
+      stopPolling()
+      setProgress({ kind: st.state, text: st.message, snapshot: st.snapshot })
+    } else if (st && st.state === 'running') {
+      setProgress({ kind: 'running', text: 'Swapping the database…' })
+    } else if (d.pending) {
+      setProgress({
+        kind: elapsed > HELPER_SLOW_S ? 'slow' : 'queued',
+        text: elapsed > HELPER_SLOW_S
+          ? 'The request has not been picked up. The restore helper may not be installed on the Pi (restore-db.path); see the restore runbook.'
+          : 'Waiting for the restore helper on the Pi to pick the request up…',
+      })
+    } else {
+      setProgress({ kind: 'running', text: 'Starting the swap…' })
     }
   }
 
   function handleClose() {
-    if (esRef.current) { esRef.current.close(); esRef.current = null }
-    if (streamDone === 'restarting') {
-      window.location.reload()
-    } else {
-      onClose()
-    }
+    stopStreams(); stopPolling()
+    if (phase === 'waiting' && progress && ['ok', 'rolled_back', 'relogin'].includes(progress.kind)) window.location.reload()
+    else onClose()
   }
+
+  const mono = { fontFamily: 'var(--mono)', fontSize: '12px' }
+  const rows = staged?.comparison || []
+  const changed = rows.filter(r => r.staged !== r.live)
+  const shown = showAll ? rows : changed
+  const canConfirm = confirmText === 'RESTORE' && !busy
+  const finalKinds = ['ok', 'rolled_back', 'failed', 'rejected', 'relogin']
 
   return (
     <Modal open={open} onClose={handleClose} title="⚠ Restore from Backup" width="min(700px, 94vw)">
@@ -199,35 +326,37 @@ function RestoreModal({ open, onClose }) {
       {phase === 'configure' && (
         <div>
           <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '20px' }}>
-            Select a backup from Cloudflare R2 to inspect or restore. A dry run is safe — it shows
-            what the backup contains without touching the live database.
+            Select a backup from Cloudflare R2. A dry run only inspects it. Staging verifies it and lets you compare it
+            with the live database before anything is replaced.
           </p>
+
+          {staged?.staged && (
+            <div style={{ border: '1px solid var(--accent)', borderRadius: 'var(--radius)', padding: '10px 14px', marginBottom: '16px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text)', marginBottom: '8px' }}>
+                A backup is already staged: <code style={mono}>{staged.staged.filename}</code>
+                {' '}({Math.ceil(staged.staged.expires_in_s / 60)} min left)
+              </div>
+              <button className="btn btn-ghost" style={{ fontSize: '11px', padding: '3px 10px' }} onClick={openReview}>
+                Review staged backup…
+              </button>
+            </div>
+          )}
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
             <label className="field-label" style={{ margin: 0 }}>Available backups</label>
-            <button
-              className="btn btn-ghost"
-              style={{ fontSize: '11px', padding: '3px 10px' }}
-              onClick={loadBackups}
-              disabled={listLoading}
-            >
+            <button className="btn btn-ghost" style={{ fontSize: '11px', padding: '3px 10px' }} onClick={loadBackups} disabled={listLoading}>
               {listLoading ? 'Loading…' : '↺ Refresh'}
             </button>
           </div>
 
-          {listLoading && !backups && (
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-dim)', marginBottom: '16px' }}>Loading…</div>
-          )}
-          {listError && (
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--red)', marginBottom: '16px' }}>{listError}</div>
-          )}
+          {listLoading && !backups && <div style={{ ...mono, color: 'var(--text-dim)', marginBottom: '16px' }}>Loading…</div>}
+          {listError && <div style={{ ...mono, color: 'var(--red)', marginBottom: '16px' }}>{listError}</div>}
+          {reviewErr && <div style={{ ...mono, color: 'var(--red)', marginBottom: '16px' }}>{reviewErr}</div>}
 
           {backups && (
             <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', marginBottom: '20px' }}>
               {backups.length === 0 ? (
-                <div style={{ padding: '16px', fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-dim)' }}>
-                  No backups found.
-                </div>
+                <div style={{ padding: '16px', ...mono, color: 'var(--text-dim)' }}>No backups found.</div>
               ) : backups.map((b, i) => (
                 <div
                   key={b.filename}
@@ -241,13 +370,10 @@ function RestoreModal({ open, onClose }) {
                   }}
                 >
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-hi)',
-                                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.filename}</div>
+                    <div style={{ ...mono, color: 'var(--text-hi)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.filename}</div>
                     <div style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>{formatSize(b.size_bytes)}</div>
                   </div>
-                  {selected === b.filename && (
-                    <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--red)', flexShrink: 0 }}>Selected</span>
-                  )}
+                  {selected === b.filename && <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--red)', flexShrink: 0 }}>Selected</span>}
                 </div>
               ))}
             </div>
@@ -255,120 +381,153 @@ function RestoreModal({ open, onClose }) {
 
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={handleClose}>Cancel</button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => startStream(false)}
-              disabled={!selected}
-              style={{ opacity: selected ? 1 : 0.4, cursor: selected ? 'pointer' : 'not-allowed' }}
-            >
+            <button className="btn btn-ghost" onClick={startDryRun} disabled={!selected}
+                    style={{ opacity: selected ? 1 : 0.4, cursor: selected ? 'pointer' : 'not-allowed' }}>
               Dry Run
             </button>
-            <button
-              className="btn btn-danger"
-              onClick={() => { setConfirm(''); setPhase('confirm') }}
-              disabled={!selected}
-              style={{ opacity: selected ? 1 : 0.4, cursor: selected ? 'pointer' : 'not-allowed' }}
-            >
-              Restore Live Database…
+            <button className="btn btn-danger" onClick={startStage} disabled={!selected}
+                    style={{ opacity: selected ? 1 : 0.4, cursor: selected ? 'pointer' : 'not-allowed' }}>
+              Stage for Restore…
             </button>
           </div>
         </div>
       )}
 
-      {/* ── Phase: confirm ── */}
-      {phase === 'confirm' && (
+      {/* ── Phase: stream (dry run or staging) ── */}
+      {phase === 'stream' && (
         <div>
-          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '16px' }}>
-            Restoring:{' '}
+          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '12px' }}>
+            {mode === 'stage' ? 'Staging' : 'Dry run'}:{' '}
             <code style={{ fontFamily: 'var(--mono)', color: 'var(--text-hi)' }}>{selected}</code>
           </p>
 
+          <div ref={outputRef} style={{
+            background: '#0d0f14', border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+            padding: '12px 14px', ...mono, height: '320px', overflowY: 'auto', marginBottom: '16px', lineHeight: 1.6,
+          }}>
+            {lines.length === 0 && !streamDone && <span style={{ color: 'var(--text-dim)' }}>Connecting…</span>}
+            {lines.map((line, i) => <div key={i} style={{ color: lineColor(line.level, line.text) }}>{line.text}</div>)}
+          </div>
+
+          {streamDone === 'done' && <div style={{ ...mono, color: 'var(--green)', marginBottom: '12px' }}>✓ Done.</div>}
+          {streamDone === 'failed' && <div style={{ ...mono, color: 'var(--red)', marginBottom: '12px' }}>✗ Staging did not complete. Nothing was changed.</div>}
+
+          <div className="modal-actions">
+            <button className="btn btn-ghost" onClick={() => { stopStreams(); setPhase('configure'); loadStaged() }}>← Back</button>
+            {streamDone === 'done' && mode === 'dry' && (
+              <button className="btn btn-danger" onClick={startStage}>Stage for Restore…</button>
+            )}
+            {streamDone === 'staged' && (
+              <button className="btn btn-danger" onClick={openReview}>Review &amp; Restore…</button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Phase: review (compare, then confirm) ── */}
+      {phase === 'review' && staged?.staged && (
+        <div>
+          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '12px' }}>
+            Staged backup: <code style={{ fontFamily: 'var(--mono)', color: 'var(--text-hi)' }}>{staged.staged.filename}</code>
+            {' '}· valid for {Math.ceil(staged.staged.expires_in_s / 60)} more min
+          </p>
+
+          {staged.warnings?.length > 0 && (
+            <div style={{ background: 'var(--red-lo)', border: '1px solid var(--red)', borderRadius: 'var(--radius)', padding: '10px 14px', marginBottom: '14px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--red)', fontWeight: 600, marginBottom: '6px' }}>
+                This backup has noticeably less data than the live database:
+              </div>
+              {staged.warnings.map(w => <div key={w} style={{ ...mono, color: 'var(--red)' }}>• {w}</div>)}
+            </div>
+          )}
+
+          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', maxHeight: '240px', overflowY: 'auto', marginBottom: '8px' }}>
+            <table style={{ margin: 0, width: '100%' }}>
+              <thead>
+                <tr><th>Table</th><th style={{ textAlign: 'right' }}>Live now</th><th style={{ textAlign: 'right' }}>Backup</th><th style={{ textAlign: 'right' }}>Change</th></tr>
+              </thead>
+              <tbody>
+                {shown.length === 0 && (
+                  <tr><td colSpan={4} style={{ ...mono, color: 'var(--text-dim)' }}>Row counts are identical in every table.</td></tr>
+                )}
+                {shown.map(r => (
+                  <tr key={r.table}>
+                    <td style={mono}>{r.table}</td>
+                    <td style={{ ...mono, textAlign: 'right' }}>{fmt(r.live)}</td>
+                    <td style={{ ...mono, textAlign: 'right' }}>{fmt(r.staged)}</td>
+                    <td style={{ ...mono, textAlign: 'right', color: r.delta < 0 || r.delta == null ? 'var(--red)' : 'var(--text-dim)' }}>
+                      {r.delta == null ? 'missing' : (r.delta > 0 ? '+' : '') + r.delta.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label style={{ fontSize: '11px', color: 'var(--text-dim)', display: 'block', marginBottom: '14px' }}>
+            <input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> Show unchanged tables too
+            {' '}({rows.length - changed.length} identical)
+          </label>
+
           <div style={{ background: 'var(--red-lo)', border: '1px solid var(--red)', borderRadius: 'var(--radius)', padding: '12px 14px', marginBottom: '16px' }}>
             <p style={{ fontSize: '12px', color: 'var(--red)', marginBottom: '10px' }}>
-              This will stop the ingest service, replace the live database, and restart. The Dashboard
-              will remain available but the API will be offline for ~1 minute.{' '}
-              <strong>ALL DATA collected since this backup will be permanently lost.</strong>
+              The ingest API, the worker and the Dashboard will stop for about 1–2 minutes. Uploads during that time fail.
+              The current database is kept whole on the Pi and put back automatically if the new one does not come up, but
+              <strong> data collected since this backup will not be in the restored database.</strong>
             </p>
             <p style={{ fontSize: '12px', color: 'var(--red)', marginBottom: '10px' }}>
-              Type{' '}
-              <code style={{ fontFamily: 'var(--mono)', background: 'rgba(0,0,0,.3)', padding: '1px 5px', borderRadius: '3px' }}>RESTORE</code>
-              {' '}to confirm.
+              Type <code style={{ fontFamily: 'var(--mono)', background: 'rgba(0,0,0,.3)', padding: '1px 5px', borderRadius: '3px' }}>RESTORE</code> to confirm.
             </p>
             <input
-              type="text"
-              value={confirmText}
-              placeholder="RESTORE"
+              type="text" value={confirmText} placeholder="RESTORE"
               onChange={e => setConfirm(e.target.value)}
               style={{
-                background: 'var(--bg)', border: '1px solid var(--border2)',
-                color: 'var(--text-hi)', borderRadius: 'var(--radius)',
-                padding: '7px 12px', fontFamily: 'var(--mono)', fontSize: '13px',
+                background: 'var(--bg)', border: '1px solid var(--border2)', color: 'var(--text-hi)',
+                borderRadius: 'var(--radius)', padding: '7px 12px', fontFamily: 'var(--mono)', fontSize: '13px',
                 width: '100%', outline: 'none',
               }}
             />
           </div>
 
+          {reviewErr && <div style={{ ...mono, color: 'var(--red)', marginBottom: '14px' }}>{reviewErr}</div>}
+
           <div className="modal-actions">
-            <button className="btn btn-ghost" onClick={() => setPhase('configure')}>← Back</button>
-            <button
-              className="btn btn-danger"
-              onClick={() => startStream(true)}
-              disabled={confirmText !== 'RESTORE'}
-              style={{ opacity: confirmText !== 'RESTORE' ? 0.4 : 1, cursor: confirmText !== 'RESTORE' ? 'not-allowed' : 'pointer' }}
-            >
-              Confirm Restore
+            <button className="btn btn-ghost" onClick={discardStaged} disabled={busy}>Discard staged backup</button>
+            <button className="btn btn-ghost" onClick={() => setPhase('configure')} disabled={busy}>← Back</button>
+            <button className="btn btn-danger" onClick={confirmRestore} disabled={!canConfirm}
+                    style={{ opacity: canConfirm ? 1 : 0.4, cursor: canConfirm ? 'pointer' : 'not-allowed' }}>
+              {busy ? 'Requesting…' : 'Restore now'}
             </button>
           </div>
         </div>
       )}
 
-      {/* ── Phase: stream ── */}
-      {phase === 'stream' && (
+      {/* ── Phase: waiting for the host helper ── */}
+      {phase === 'waiting' && progress && (
         <div>
-          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '12px' }}>
-            {isLive ? 'Live restore' : 'Dry run'}:{' '}
-            <code style={{ fontFamily: 'var(--mono)', color: 'var(--text-hi)' }}>{selected}</code>
+          <p style={{ fontSize: '13px', color: 'var(--text-dim)', marginBottom: '16px' }}>
+            Restoring <code style={{ fontFamily: 'var(--mono)', color: 'var(--text-hi)' }}>{staged?.staged?.filename || selected}</code>
           </p>
-
-          <div
-            ref={outputRef}
-            style={{
-              background: '#0d0f14', border: '1px solid var(--border)', borderRadius: 'var(--radius)',
-              padding: '12px 14px', fontFamily: 'var(--mono)', fontSize: '12px',
-              height: '320px', overflowY: 'auto', marginBottom: '16px', lineHeight: 1.6,
-            }}
-          >
-            {lines.length === 0 && !streamDone && (
-              <span style={{ color: 'var(--text-dim)' }}>Connecting…</span>
+          <div style={{
+            ...mono, lineHeight: 1.7, marginBottom: '16px', padding: '14px',
+            border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+            color: progress.kind === 'ok' ? 'var(--green)' : ['failed', 'rejected', 'rolled_back', 'slow'].includes(progress.kind) ? 'var(--red)' : 'var(--text)',
+          }}>
+            {progress.kind === 'ok' && '✓ '}
+            {['failed', 'rejected', 'rolled_back'].includes(progress.kind) && '✗ '}
+            {progress.text}
+            {progress.kind === 'rolled_back' && <div style={{ color: 'var(--text-dim)', marginTop: '6px' }}>Your previous database is back in place.</div>}
+            {progress.kind === 'ok' && progress.snapshot && (
+              <div style={{ color: 'var(--text-dim)', marginTop: '6px' }}>The previous database is kept on the Pi in {progress.snapshot}.</div>
             )}
-            {lines.map((line, i) => (
-              <div key={i} style={{ color: lineColor(line.level, line.text) }}>{line.text}</div>
-            ))}
+            {['failed', 'rejected'].includes(progress.kind) && <div style={{ color: 'var(--text-dim)', marginTop: '6px' }}>The live database was not replaced.</div>}
+            {!finalKinds.includes(progress.kind) && progress.kind !== 'slow' && (
+              <div style={{ color: 'var(--text-dim)', marginTop: '6px' }}>You can leave this open; it checks every few seconds.</div>
+            )}
           </div>
-
-          {streamDone === 'done' && (
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--green)', marginBottom: '12px' }}>
-              ✓ Done.
-            </div>
-          )}
-          {streamDone === 'restarting' && (
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-dim)', marginBottom: '12px' }}>
-              Ingest service is restarting. This page will attempt to reconnect in 1 minute.
-            </div>
-          )}
-
           <div className="modal-actions">
             <button className="btn btn-ghost" onClick={handleClose}>
-              {streamDone === 'restarting' ? 'Reload Now' : 'Close'}
+              {['ok', 'rolled_back', 'relogin'].includes(progress.kind) ? 'Reload Dashboard' : 'Close'}
             </button>
-            {streamDone === 'done' && !isLive && (
-              <button
-                className="btn btn-danger"
-                onClick={() => { setConfirm(''); setPhase('confirm') }}
-              >
-                Restore Live Database…
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -489,7 +648,7 @@ export default function Backups() {
             <div>
               <div style={{ fontSize: '13px', color: 'var(--text-hi)', marginBottom: '3px' }}>Restore from Backup</div>
               <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-                Replace the live database with a backup from Cloudflare R2. Supports dry run and live restore.
+                Restore the database from a Cloudflare R2 backup: dry run, stage and compare, then a safe swap with automatic rollback.
               </div>
             </div>
             <button className="btn btn-danger" style={{ flexShrink: 0 }} onClick={() => setRestore(true)}>Restore…</button>
