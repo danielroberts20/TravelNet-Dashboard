@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { apiJson } from '../api'
-import { timeSince, appleMapsUrl } from '../utils'
+import { timeSince } from '../utils'
+import { buildPlacePopup, formatTs, fmtDuration } from './placePopup'
 
 const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/bright'
 const MAPTILER_STYLE = (key) => `https://api.maptiler.com/maps/dataviz/style.json?key=${key}`
@@ -47,27 +48,10 @@ const INJECTED_CSS = `
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-// `timeZone` should be the IANA zone of the place the timestamp represents
-// (place.timezone) — without it these fall back to the viewer's browser
-// timezone, which is wrong for a place visit timestamp.
-function formatTs(ts, timeZone) {
-  const d = typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts)
-  const tzOpt = timeZone ? { timeZone } : {}
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, ...tzOpt })
-       + ' ' + d.toLocaleDateString([], { day: '2-digit', month: 'short', ...tzOpt })
-}
-
 function fmtDate(iso) {
   try {
     return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' })
   } catch { return iso?.slice(0, 10) ?? '—' }
-}
-
-function fmtDuration(mins) {
-  if (mins < 60) return `${mins}m`
-  const h = Math.floor(mins / 60)
-  const m = mins % 60
-  return m > 0 ? `${h}h ${m}m` : `${h}h`
 }
 
 function createPulseMarker() {
@@ -96,34 +80,6 @@ function createPlaceChip(place, placeVisits) {
   el.title = place.label || ''
   el.textContent = text
   return el
-}
-
-function placePopupHtml(place, placeVisits) {
-  const label    = place.label || 'Unlabelled place'
-  const lastSeen = place.last_visited ? timeSince(place.last_visited) : 'never'
-  const lat      = Number(place.latitude).toFixed(4)
-  const lon      = Number(place.longitude).toFixed(4)
-  const dispLine = place.display_name
-    ? `<div style="color:#888;font-size:10px;margin-bottom:4px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${place.display_name}</div>`
-    : ''
-  let visitLines = ''
-  if (placeVisits && placeVisits.length > 0) {
-    visitLines = '<div style="margin-top:4px;border-top:1px solid #eee;padding-top:4px">'
-    visitLines += placeVisits.map(v => {
-      const arr = formatTs(v.arrived_at, place.timezone)
-      const dep = v.departed_at ? formatTs(v.departed_at, place.timezone) : 'ongoing'
-      return `<div style="color:#555;font-size:10px;margin-bottom:1px">${arr} → ${dep} (${fmtDuration(v.duration_mins)})</div>`
-    }).join('')
-    visitLines += '</div>'
-  }
-  return `<div style="font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-size:12px">
-    <div style="font-weight:600;color:#111;margin-bottom:2px">${label}</div>
-    ${dispLine}
-    <div style="color:#666;margin-bottom:2px">Visits: ${place.visit_count ?? 0}</div>
-    <div style="color:#666;margin-bottom:2px">Last: ${lastSeen}</div>
-    <div style="font-size:10px"><a href="${appleMapsUrl(place.latitude, place.longitude, place.label)}" target="_blank" rel="noopener noreferrer" title="Open in Apple Maps" style="color:#999;text-decoration:underline dotted">${lat}, ${lon}</a></div>
-    ${visitLines}
-  </div>`
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -289,7 +245,7 @@ export default function Location() {
       const placeVisits = visitsByPlaceId[place.id] || null
       const el    = createPlaceChip(place, placeVisits)
       const popup = new maplibregl.Popup({ offset: 10, closeButton: false, maxWidth: '240px' })
-        .setHTML(placePopupHtml(place, placeVisits))
+        .setDOMContent(buildPlacePopup(place, placeVisits))
         .setLngLat([place.longitude, place.latitude])
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([place.longitude, place.latitude])

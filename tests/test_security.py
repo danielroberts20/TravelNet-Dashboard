@@ -104,7 +104,7 @@ def test_security_headers_are_on_every_response(client):
         h = resp.headers
         assert h["X-Content-Type-Options"] == "nosniff"
         assert h["X-Frame-Options"] == "DENY"
-        assert h["Content-Security-Policy"] == "frame-ancestors 'none'"
+        assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
         assert h["Referrer-Policy"] == "same-origin"
 
 
@@ -125,3 +125,37 @@ class TestFailClosed:
     def test_proper_secrets_start(self):
         r = self._import(DASHBOARD_TOKEN="t" * 64, FLASK_SECRET_KEY="s" * 32)
         assert r.returncode == 0, r.stderr
+
+
+class TestContentSecurityPolicy:
+    def _headers(self, client, mode):
+        with patch.object(dashboard, "CSP_MODE", mode):
+            return client.get("/logout").headers
+
+    def test_default_is_report_only_with_frame_ancestors_enforced(self, client):
+        h = self._headers(client, "report-only")
+        assert h["Content-Security-Policy"] == "frame-ancestors 'none'"
+        assert h["Content-Security-Policy-Report-Only"] == dashboard.CSP_POLICY
+
+    def test_enforce_mode_enforces_the_whole_policy(self, client):
+        h = self._headers(client, "enforce")
+        assert h["Content-Security-Policy"] == f"{dashboard.CSP_POLICY}; frame-ancestors 'none'"
+        assert "Content-Security-Policy-Report-Only" not in h
+
+    def test_off_still_blocks_framing_but_sets_no_policy(self, client):
+        h = self._headers(client, "off")
+        assert h["Content-Security-Policy"] == "frame-ancestors 'none'"
+        assert "Content-Security-Policy-Report-Only" not in h
+
+    def test_a_typo_falls_back_to_report_only(self, client):
+        assert "Content-Security-Policy-Report-Only" in self._headers(client, "enfroce")
+
+    def test_the_policy_allows_only_what_the_app_uses(self):
+        policy = dashboard.CSP_POLICY
+        assert "script-src 'self'" in policy and "'unsafe-eval'" not in policy
+        assert "script-src 'self' 'unsafe-inline'" not in policy          # no inline script
+        assert "object-src 'none'" in policy and "base-uri 'self'" in policy
+        for host in ("tiles.openfreemap.org", "api.maptiler.com", "fonts.googleapis.com", "fonts.gstatic.com"):
+            assert host in policy
+        assert "worker-src 'self' blob:" in policy                         # MapLibre workers
+        assert "*" not in policy.replace("'self'", "")                     # no wildcard sources

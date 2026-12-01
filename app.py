@@ -170,12 +170,37 @@ def refuse_cross_site_writes():
     return None
 
 
+# Content-Security-Policy: the browser runs only our own scripts and loads fonts and map data only from the hosts the
+# app already uses. CSP_MODE: "enforce" | "report-only" (default: violations are only logged in the browser console,
+# so a missing allow-list entry cannot break the map) | "off". frame-ancestors is always enforced.
+CSP_MODE = os.environ.get("CSP_MODE", "report-only").strip().lower()
+_MAP_HOSTS = "https://tiles.openfreemap.org https://api.maptiler.com"
+CSP_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",      # React sets inline style attributes
+    "font-src 'self' https://fonts.gstatic.com data:",
+    f"img-src 'self' data: blob: {_MAP_HOSTS}",
+    f"connect-src 'self' {_MAP_HOSTS}",
+    "worker-src 'self' blob:",                                            # MapLibre runs its tile workers from a blob
+    "child-src blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+])
+
+
 @app.after_request
 def add_security_headers(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
-    resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")   # full CSP: see the map-popup fix
     resp.headers.setdefault("Referrer-Policy", "same-origin")
+    if CSP_MODE == "enforce":
+        resp.headers.setdefault("Content-Security-Policy", f"{CSP_POLICY}; frame-ancestors 'none'")
+    else:
+        resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+        if CSP_MODE != "off":           # anything else (including a typo) falls back to report-only, the safe default
+            resp.headers.setdefault("Content-Security-Policy-Report-Only", CSP_POLICY)
     return resp
 
 
