@@ -22,6 +22,11 @@ const NAV_LINKS = [
   { to: '/journal', icon: '✎', label: 'Journal' },
 ]
 
+// Internal documentation (runbooks), hosted outside the Pi so it stays readable when the Pi is down.
+// Set VITE_DOCS_URL in .env.local (git-ignored) before `npm run build`; without it the link is hidden.
+// The address is kept out of this public repository on purpose.
+const DOCS_URL = import.meta.env.VITE_DOCS_URL ?? ''
+
 export function Layout() {
   const [navOpen, setNavOpen] = useState(false)
   const [time, setTime]       = useState('')
@@ -86,6 +91,13 @@ export function Layout() {
               <span className="icon">🐕</span> Watchdog
             </a>
           </li>
+          {DOCS_URL && (
+            <li>
+              <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">
+                <span className="icon">📖</span> Docs
+              </a>
+            </li>
+          )}
         </ul>
 
         <div className="nav-footer">
