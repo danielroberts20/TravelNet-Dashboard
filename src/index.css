@@ -98,7 +98,7 @@ nav {
   color: var(--accent);
   border-right: 2px solid var(--accent);
 }
-.nav-links li a .icon { font-size: 15px; width: 18px; text-align: center; }
+.nav-links li a .icon { font-size: 15px; width: 18px; text-align: center; line-height: 1; }
 
 .nav-footer {
   padding: 16px 20px;

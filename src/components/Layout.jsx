@@ -7,24 +7,24 @@ import { useBackend } from '../contexts/BackendContext'
 import { BackendOffline } from './BackendOffline'
 
 const NAV_LINKS = [
-  { to: '/',        icon: '◈', label: 'Overview',  end: true },
-  { to: '/db',      icon: '⊞', label: 'Database' },
-  { to: '/crons',   icon: '◷', label: 'Schedule' },
-  { to: '/logs',    icon: '≡', label: 'Logs' },
-  { to: '/backups', icon: '⊙', label: 'Backups' },
-  { to: '/location',icon: '◎', label: 'Location' },
-  { to: '/tools',   icon: '↑', label: 'Tools' },
-  { to: '/config',  icon: '⚙', label: 'Config' },
-  { to: '/trevor',  icon: '◉', label: 'Trevor' },
-  { to: '/codex',   icon: '◧', label: 'Codex' },
-  { to: '/ml',      icon: '◆', label: 'Machine Learning' },
-  { to: '/places',  icon: '◎', label: 'Places' },
-  { to: '/journal', icon: '✎', label: 'Journal' },
+  { to: '/',        icon: '🏠', label: 'Overview',  end: true },
+  { to: '/db',      icon: '🗄️', label: 'Database' },
+  { to: '/crons',   icon: '🗓️', label: 'Schedule' },
+  { to: '/logs',    icon: '📜', label: 'Logs' },
+  { to: '/backups', icon: '💾', label: 'Backups' },
+  { to: '/location',icon: '📍', label: 'Location' },
+  { to: '/tools',   icon: '🧰', label: 'Tools' },
+  { to: '/config',  icon: '⚙️', label: 'Config' },
+  { to: '/trevor',  icon: '🤖', label: 'Trevor' },
+  { to: '/codex',   icon: '📚', label: 'Codex' },
+  { to: '/ml',      icon: '🧠', label: 'Machine Learning' },
+  { to: '/places',  icon: '🏷️', label: 'Places' },
+  { to: '/journal', icon: '📓', label: 'Journal' },
 ]
 
-// Internal documentation (runbooks), hosted outside the Pi so it stays readable when the Pi is down.
-// Set VITE_DOCS_URL in .env.local (git-ignored) before `npm run build`; without it the link is hidden.
-// The address is kept out of this public repository on purpose.
+// Internal documentation (runbooks), hosted outside the Pi so it stays readable when the Pi is down. It replaces
+// the Codex page: when VITE_DOCS_URL is set (in .env.local, git-ignored, before `npm run build`) the sidebar shows
+// Docs in Codex's place; without it, Codex stays. The address is kept out of this public repository on purpose.
 const DOCS_URL = import.meta.env.VITE_DOCS_URL ?? ''
 
 export function Layout() {
@@ -75,29 +75,30 @@ export function Layout() {
 
         <ul className="nav-links">
           {NAV_LINKS.map(({ to, icon, label, end }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                end={end}
-                className={({ isActive }) => isActive ? 'active' : ''}
-                onClick={closeNav}
-              >
-                <span className="icon">{icon}</span> {label}
-              </NavLink>
-            </li>
+            to === '/codex' && DOCS_URL ? (
+              <li key="docs">
+                <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" onClick={closeNav}>
+                  <span className="icon">📖</span> Docs
+                </a>
+              </li>
+            ) : (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  end={end}
+                  className={({ isActive }) => isActive ? 'active' : ''}
+                  onClick={closeNav}
+                >
+                  <span className="icon">{icon}</span> {label}
+                </NavLink>
+              </li>
+            )
           ))}
           <li>
             <a href="http://watchdog.tail186ff8.ts.net:9001" target="_blank" rel="noopener noreferrer">
               <span className="icon">🐕</span> Watchdog
             </a>
           </li>
-          {DOCS_URL && (
-            <li>
-              <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">
-                <span className="icon">📖</span> Docs
-              </a>
-            </li>
-          )}
         </ul>
 
         <div className="nav-footer">
