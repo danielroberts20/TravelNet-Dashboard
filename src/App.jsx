@@ -1,4 +1,6 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { DEMO } from './demo'
+import DemoGate from './components/DemoGate'
 import { BackendProvider } from './contexts/BackendContext'
 import { Layout }       from './components/Layout'
 import Login            from './pages/Login'
@@ -17,12 +19,16 @@ import ML              from './pages/ML'
 import Places          from './pages/Places'
 import Journal         from './pages/Journal'
 
+// The real build renders the routes directly; the demo build puts its start screen and session banner around them.
+const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
+
 export default function App() {
   return (
     <BackendProvider>
     <BrowserRouter>
+      <Gate>
       <Routes>
-        <Route path="/login" element={<Login />} />
+        <Route path="/login" element={DEMO ? <Navigate to="/" replace /> : <Login />} />
         <Route element={<Layout />}>
           <Route path="/"                element={<Overview />} />
           <Route path="/db"              element={<Database />} />
@@ -40,6 +46,7 @@ export default function App() {
           <Route path="/journal"         element={<Journal />} />
         </Route>
       </Routes>
+      </Gate>
     </BrowserRouter>
     </BackendProvider>
   )

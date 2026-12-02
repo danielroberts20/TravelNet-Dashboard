@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { apiFetch, apiJson } from '../api'
+import { apiFetch, apiJson, apiUrl, openEventSource } from '../api'
 import { Modal } from '../components/Modal'
 import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
 
@@ -550,7 +550,7 @@ export default function Database() {
       setRowCounts(initial)
       setLoadMsg('Loading row counts…')
 
-      const es = new EventSource('/api/db/count')
+      const es = openEventSource('/api/db/count')
       esRef.current = es
 
       es.onmessage = (event) => {
@@ -625,7 +625,7 @@ export default function Database() {
       )}
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
-        <a href="/db/download" className="btn btn-primary">↓ Download travel.db</a>
+        <a href={apiUrl('/db/download')} className="btn btn-primary">↓ Download travel.db</a>
       </div>
 
       <div style={{ marginBottom: '16px' }}>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useSearchParams, Link } from 'react-router-dom'
-import { apiJson, apiFetch } from '../api'
+import { apiJson, apiFetch, apiUrl } from '../api'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 
@@ -100,7 +100,7 @@ export default function DatabaseTable() {
             <p>{total} rows · {cols.length} columns</p>
           </div>
           <div style={{ display:'flex', gap:'8px' }}>
-            <a href={`/db/table/${table}/download`} className="btn btn-ghost">↓ Download CSV</a>
+            <a href={apiUrl(`/db/table/${table}/download`)} className="btn btn-ghost">↓ Download CSV</a>
             {data?.resettable && (
               <button className="btn btn-danger" onClick={() => { setResetInput(''); setResetStatus(null); setResetOpen(true) }}
                       style={{ fontSize:'11px' }}>

@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useSidebarStats } from '../hooks/useSidebarStats'
 import { useRestartContainer } from '../hooks/useRestartContainer'
 import { API_BASE } from '../api'
+import { DEMO, WATCHDOG_URL } from '../demo'
 import { useBackend } from '../contexts/BackendContext'
 import { BackendOffline } from './BackendOffline'
 
@@ -95,14 +96,14 @@ export function Layout() {
             )
           ))}
           <li>
-            <a href="http://watchdog.tail186ff8.ts.net:9001" target="_blank" rel="noopener noreferrer">
+            <a href={WATCHDOG_URL} target="_blank" rel="noopener noreferrer">
               <span className="icon">🐕</span> Watchdog
             </a>
           </li>
         </ul>
 
         <div className="nav-footer">
-          <button
+          {!DEMO && <button
             onClick={handleLogout}
             style={{ background: 'none', border: 'none', padding: '10px 4px',
                      cursor: 'pointer', color: 'var(--text-dim)',
@@ -110,8 +111,8 @@ export function Layout() {
                      minHeight: '44px' }}
           >
             logout
-          </button>
-          &nbsp;·&nbsp; {time}
+          </button>}
+          {!DEMO && <>&nbsp;·&nbsp;</>} {time}
 
           {/* Mobile-only restart buttons */}
           <div className="mobile-restart" style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>

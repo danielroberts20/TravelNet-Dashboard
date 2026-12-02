@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { openEventSource } from '../api'
 
 /**
  * Opens an SSE connection to `url` and appends each message to a lines array.
@@ -22,7 +23,7 @@ export function useEventSource(url) {
     setLines([])
     setConnected(false)
 
-    const es = new EventSource(url)
+    const es = openEventSource(url)
     esRef.current = es
 
     es.onopen = () => setConnected(true)
