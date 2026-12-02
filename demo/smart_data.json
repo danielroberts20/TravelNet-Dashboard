@@ -1,0 +1,2 @@
+{"ssd": {"health": "PASSED", "temperature_c": 34, "power_on_hours": 1200, "reallocated_sectors": 0, "wear_leveling_count": 98, "total_host_writes_gb": 820},
+ "hdd": {"health": "PASSED", "temperature_c": 38, "power_on_hours": 2400, "reallocated_sectors": 0}}
