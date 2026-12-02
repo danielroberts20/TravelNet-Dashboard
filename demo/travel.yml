@@ -1,0 +1,9 @@
+# Demo configuration: every value here is invented.
+trip:
+  name: Demo Trip
+  start_date: 2030-01-01
+  route:
+    - Example City
+    - Midway Point
+    - Sample Harbour
+currencies: [GBP, USD]

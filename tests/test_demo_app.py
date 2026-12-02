@@ -1,0 +1,181 @@
+"""The demo server: session gate, read-only guarantee, no network, no real hosts in any answer."""
+import os
+import re
+import socket
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory):
+    """Import demo.demo_app in isolation: it patches app.py in place, so other test modules must not see that."""
+    saved_env = dict(os.environ)
+    saved_mods = {k: v for k, v in sys.modules.items() if k in ("app", "upstream", "build_demo_db", "fixtures", "demo_app")}
+    for k in saved_mods:
+        del sys.modules[k]
+    os.environ.update({"DEMO_DB_PATH": str(tmp_path_factory.mktemp("demo") / "d.db"), "DEMO_ALLOW_NO_CAPTCHA": "1",
+                       "DEMO_INSECURE_COOKIE": "1", "DEMO_ORIGIN": "https://demo.example"})
+    sys.path.insert(0, str(ROOT / "demo"))
+    import demo_app
+    yield demo_app
+    sys.path.remove(str(ROOT / "demo"))
+    for k in ("app", "upstream", "build_demo_db", "fixtures", "demo_app"):
+        sys.modules.pop(k, None)
+    sys.modules.update(saved_mods)
+    os.environ.clear()
+    os.environ.update(saved_env)
+
+
+HDR = {"X-Requested-With": "XMLHttpRequest", "Origin": "https://demo.example"}
+
+
+@pytest.fixture
+def client(demo):
+    demo._sessions.clear()
+    demo._ip_hits.clear()
+    demo._ip_starts.clear()
+    return demo.app.test_client()
+
+
+def start(client):
+    r = client.post("/demo/start", json={"turnstile": "x"}, headers=HDR)
+    assert r.status_code == 200, r.get_data(as_text=True)
+    return r
+
+
+def sample_url(rule):
+    subs = {"table": "known_places", "deployment_id": "x", "flow_run_id": "22222222-0000-4000-8000-000000000000",
+            "day": time.strftime("%Y-%m-%d"), "slug": "x", "kind": "thumb"}
+    url = re.sub(r"<(?:int:|path:)?(\w+)>", lambda m: subs.get(m.group(1), "1"), rule)
+    return url
+
+
+def allowed_get_rules(demo):
+    return [(r.endpoint, sample_url(r.rule)) for r in demo.app.url_map.iter_rules()
+            if r.endpoint in demo.ALLOWED_GET and "GET" in r.methods]
+
+
+def test_no_session_is_refused_and_healthz_is_open(client):
+    assert client.get("/api/overview").status_code == 401
+    assert client.get("/api/overview").get_json()["demo"] == "no_session"
+    r = client.get("/healthz")
+    assert r.status_code == 200 and r.headers["Cache-Control"] == "no-store"
+    assert client.get("/demo/session").get_json() == {"active": False}
+
+
+def test_tampered_cookie_is_refused(client):
+    start(client)
+    client.set_cookie("tn_demo", "forged.value.here")
+    assert client.get("/api/overview").status_code == 401
+
+
+def test_captcha_fails_closed_without_secret(client, monkeypatch):
+    monkeypatch.delenv("DEMO_ALLOW_NO_CAPTCHA")
+    monkeypatch.delenv("TURNSTILE_SECRET", raising=False)
+    assert client.post("/demo/start", json={}, headers=HDR).status_code == 403
+
+
+def test_every_allowed_read_works_without_touching_the_network(client, demo, monkeypatch):
+    def no_socket(*a, **k):
+        raise AssertionError("the demo tried to open a network connection")
+    monkeypatch.setattr(socket.socket, "connect", no_socket)
+    start(client)
+    bad = []
+    for endpoint, url in allowed_get_rules(demo):
+        r = client.get(url, headers=HDR, buffered=False) if endpoint == "logs_stream" else client.get(url, headers=HDR)
+        ok = r.status_code == 200 or (endpoint in ("codex_file", "photo_file") and r.status_code in (200, 404)) \
+            or (endpoint == "db_download" and r.status_code == 403)       # downloading the (demo) DB is refused on purpose
+        if not ok:
+            bad.append((endpoint, url, r.status_code, r.get_data(as_text=True)[:120] if endpoint != "logs_stream" else ""))
+        if endpoint == "logs_stream":
+            next(iter(r.response)); r.close()
+    assert not bad, bad
+
+
+FORBIDDEN = ("ts.net", "travelnet.dev", "pushcut", "hc-ping", "healthchecks.io")
+
+
+def test_no_real_hostnames_in_any_answer(client, demo):
+    start(client)
+    for endpoint, url in allowed_get_rules(demo):
+        if endpoint in ("logs_stream", "db_tables_counts"):
+            continue
+        body = client.get(url, headers=HDR).get_data(as_text=True).lower()
+        for bad in FORBIDDEN:
+            assert bad not in body, (endpoint, bad)
+
+
+def test_every_write_is_refused_and_counted(client, demo):
+    start(client)
+    writes = [(r.endpoint, sample_url(r.rule), m) for r in demo.app.url_map.iter_rules()
+              for m in sorted(r.methods & {"POST", "PUT", "PATCH", "DELETE"}) if r.endpoint not in demo.ALLOWED_POST | {"demo_start"}]
+    assert len(writes) > 20
+    seen = 0
+    for endpoint, url, method in writes:
+        demo._sessions[next(iter(demo._sessions))]["blocked"] = 0     # keep the session alive while sweeping
+        r = client.open(url, method=method, json={}, headers=HDR)
+        assert r.status_code == 403 and r.get_json()["demo"] == "read_only", (endpoint, method, r.status_code)
+        seen += 1
+    assert seen == len(writes)
+
+
+def test_fifth_blocked_write_ends_the_session(client):
+    start(client)
+    for _ in range(demo_limit(client)):
+        client.post("/api/restart", json={}, headers=HDR)
+    r = client.get("/api/overview", headers=HDR)
+    assert r.status_code == 429 and r.get_json()["reason"] == "blocked_writes"
+    assert client.get("/demo/session").get_json()["active"] is False
+
+
+def demo_limit(client):
+    return 5
+
+
+def test_request_cap_and_time_cap(client, demo, monkeypatch):
+    monkeypatch.setattr(demo, "MAX_REQUESTS", 3)
+    start(client)
+    codes = [client.get("/api/crons", headers=HDR).status_code for _ in range(5)]
+    assert codes == [200, 200, 200, 429, 429]
+    monkeypatch.setattr(demo, "MAX_REQUESTS", 600)
+    client2 = demo.app.test_client()
+    start(client2)
+    sid = list(demo._sessions)[-1]
+    demo._sessions[sid]["t0"] -= demo.MAX_SECONDS + 1
+    r = client2.get("/api/crons", headers=HDR)
+    assert r.status_code == 429 and r.get_json()["reason"] == "time"
+
+
+def test_per_ip_rate_limit(client, demo, monkeypatch):
+    monkeypatch.setattr(demo, "IP_PER_MINUTE", 4)
+    start(client)
+    codes = [client.get("/api/crons", headers=HDR).status_code for _ in range(6)]
+    assert codes[-1] == 429 and client.get("/api/crons", headers=HDR).get_json()["demo"] == "rate_limited"
+
+
+def test_every_route_is_classified(demo):
+    """A route added to app.py later must be placed on purpose: this fails until it is."""
+    static = {"manifest", "service_worker", "serve_assets", "healthz", "spa", "login", "logout", "demo_start", "demo_session",
+              "static"}
+    for r in demo.app.url_map.iter_rules():
+        if "GET" in r.methods and r.endpoint not in demo.ALLOWED_GET | demo.ALLOWED_POST | static:
+            pytest.fail(f"GET route {r.rule} ({r.endpoint}) is not on the demo allow-list")
+    names = {r.endpoint for r in demo.app.url_map.iter_rules()}
+    assert (demo.ALLOWED_GET | demo.ALLOWED_POST) <= names
+
+
+def test_trevor_answers_are_canned(client):
+    start(client)
+    r = client.post("/api/trevor/chat", json={"message": "How much did I spend?"}, headers=HDR)
+    assert r.status_code == 200 and "Demo" in r.get_json()["response"]
+
+
+def test_no_real_credentials_are_loaded(demo):
+    for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_ADMIN_TOKEN", "PREFECT_API_AUTH_STRING"):
+        assert k not in os.environ
+    assert demo.dash.ADMIN_TOKEN == "" and demo.dash.FASTAPI_API_KEY == ""

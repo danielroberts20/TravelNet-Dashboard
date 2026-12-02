@@ -1,0 +1,314 @@
+"""Stand-in for every service the real Dashboard talks to (TravelNet API, Prefect, Trevor, Watchdog).
+
+demo_app.py replaces the `requests` module inside app.py with FakeRequests, so the real route code runs unchanged
+but its upstream calls are answered here, from invented data or from the demo database. Any URL that is not
+recognised raises ConnectionError, so nothing can reach the network even by accident.
+"""
+import json
+import re
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import unquote, urlparse
+
+import requests as _real  # only for its exception classes
+
+NOW = lambda: datetime.now(timezone.utc)  # noqa: E731
+ISO = lambda d: d.strftime("%Y-%m-%dT%H:%M:%S.000000+00:00")  # noqa: E731
+
+
+class FakeResponse:
+    def __init__(self, body, status=200, headers=None, raw=None):
+        self.status_code = status
+        self.ok = status < 400
+        self.headers = {"Content-Type": "application/json", **(headers or {})}
+        self.content = raw if raw is not None else json.dumps(body).encode()
+        self.text = self.content.decode()
+        self._body = body
+
+    def json(self):
+        if self._body is None:
+            raise ValueError("no JSON")
+        return self._body
+
+    def raise_for_status(self):
+        if not self.ok:
+            raise _real.HTTPError(f"{self.status_code}", response=self)
+
+    def iter_content(self, chunk_size=8192):
+        yield self.content
+
+
+# ------------------------------------------------------------------ Prefect
+_DEPLOYMENTS = [
+    ("11111111-0000-4000-8000-000000000001", "daily-summary", "Daily summary", "Build the daily summary rows", "0 3 * * *"),
+    ("11111111-0000-4000-8000-000000000002", "fx-update", "FX update", "Fetch exchange rates", "30 6 * * *"),
+    ("11111111-0000-4000-8000-000000000003", "weather-fetch", "Weather fetch", "Fetch weather for the day", "0 4 * * *"),
+    ("11111111-0000-4000-8000-000000000004", "backup", "Backup", "Back up the database", "0 2 * * *"),
+    ("11111111-0000-4000-8000-000000000005", "restore-test", "Restore test", "Monthly restore check", "0 4 5 * *"),
+]
+
+
+def _prefect_deployments():
+    return [{"id": i, "name": n, "flow_name": f, "description": d, "paused": False, "status": "READY",
+             "schedules": [{"active": True, "schedule": {"cron": c, "timezone": "UTC"}}]}
+            for i, n, f, d, c in _DEPLOYMENTS]
+
+
+def _prefect_runs():
+    base = NOW().replace(hour=3, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    return [{"id": f"22222222-0000-4000-8000-{k:012d}", "name": f"demo-run-{k}", "deployment_id": i,
+             "auto_scheduled": True, "start_time": ISO(base + timedelta(minutes=k)), "end_time": ISO(base + timedelta(minutes=k, seconds=9)),
+             "total_run_time": 9.0 + k, "state": {"type": "COMPLETED", "name": "Completed"}}
+            for k, (i, *_rest) in enumerate(_DEPLOYMENTS)]
+
+
+# ------------------------------------------------------------------ TravelNet API (FastAPI)
+CONFIG = {
+    "LOCATION_CHANGE_RADIUS_M": (150, 150, "Radius before a move counts as a new place", "Location", "int"),
+    "STALE_DAYS": (3, 3, "Days before a backup is flagged stale", "Backups", "int"),
+    "JOURNAL_RETRO_COUNT_DAYS": (3, 3, "Days a retro entry still counts", "Journal", "int"),
+    "WEATHER_ENABLED": (True, True, "Fetch weather daily", "Weather", "bool"),
+    "FX_BASE_CURRENCY": ("GBP", "GBP", "Base currency for spending", "Finance", "str"),
+    "LOG_DIGEST_HOUR": (7, 7, "Hour the daily error digest is sent", "Notifications", "int"),
+}
+
+
+def _config():
+    return {k: {"value": v, "default": d, "overridden": False, "description": desc, "group": g, "type": t,
+                "module": "demo"} for k, (v, d, desc, g, t) in CONFIG.items()}
+
+
+def _backup(name, mb, hours_ago, count=5):
+    t = NOW() - timedelta(hours=hours_ago)
+    return {"filename": name, "size_mb": mb, "modified_ts": int(t.timestamp()),
+            "modified": t.strftime("%Y-%m-%d %H:%M UTC"), "stale": False, "count": count}
+
+
+def _backups():
+    return {"local": {"db": _backup("demo-backup.db.zst", 12.5, 6), "fx": _backup("demo-fx.json", 0.1, 5),
+                      "health": _backup("demo-health.jsonl", 0.4, 5), "workouts": _backup("demo-workouts.jsonl", 0.1, 30),
+                      "location": {"shortcut": _backup("demo-shortcuts.csv", 0.2, 5), "overland": _backup("demo-overland.jsonl", 0.3, 5)},
+                      "revolut": _backup("demo-revolut.csv", 0.1, 48), "wise": _backup("demo-wise.zip", 0.1, 48),
+                      "commbank": None},
+            "remote": _backup("demo-backup.db.zst.age", 12.5, 6, 14), "stale_days": 3}
+
+
+def _status(db):
+    rows = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("location_overland", "health_quantity", "transactions")}
+    last = lambda q: (db.execute(q).fetchone() or [None])[0]  # noqa: E731
+    return {"uptime": {"pi": "12d 4h 31m", "app": "3d 9h 12m"},
+            "db": {"size_mb": 1.2, "free_space_mb": 250000.0, "query_latency_ms": 0.4},
+            "last_upload": {"location_shortcuts": last("SELECT MAX(timestamp) FROM location_shortcuts"),
+                            "location_overland": last("SELECT MAX(timestamp) FROM location_overland"),
+                            "health": last("SELECT MAX(timestamp) FROM health_quantity"),
+                            "transactions": last("SELECT MAX(timestamp) FROM transactions"),
+                            "fx_rates": last("SELECT MAX(date) FROM fx_rates"), "workouts": None},
+            "last_watchdog_heartbeat": last("SELECT MAX(received_at) FROM watchdog_heartbeat"),
+            "row_counts": rows, "fx_latest_date": last("SELECT MAX(date) FROM fx_rates"),
+            "fx_api_usage": {"service": "exchangerate.host", "count": 3, "month": NOW().strftime("%Y-%m")},
+            "pending_digest_records": 1, "generated_at": NOW().strftime("%Y-%m-%d %H:%M:%S UTC")}
+
+
+def _places(db):
+    rows = db.execute("""SELECT kp.id, kp.label, kp.notes, kp.latitude, kp.longitude, kp.first_seen, kp.last_visited,
+        kp.visit_count, kp.total_time_mins, p.display_name, p.geocoded_at, p.timezone FROM known_places kp
+        LEFT JOIN places p ON p.id = kp.place_id WHERE kp.deleted_at IS NULL ORDER BY kp.first_seen""").fetchall()
+    return {"places": [dict(r) for r in rows]}
+
+
+CARD_COLUMNS = ("date", "timezone", "country", "city", "steps", "distance_km", "spend_gbp", "transaction_count",
+                "photo_count", "temp_max_c", "temp_min_c", "weathercode", "sleep_hours", "was_in_transit",
+                "distinct_places", "new_places_visited", "avg_valence", "mood_entries", "travel_phase", "day_label")
+
+
+def _entry_brief(r):
+    return {k: r[k] for k in ("id", "provenance", "source", "lag_days", "covers_start", "covers_end", "text")}
+
+
+def _journal_days(db, mode):
+    days = []
+    for s in db.execute(f"SELECT {', '.join(CARD_COLUMNS)} FROM daily_summary ORDER BY date DESC"):
+        d = s["date"]
+        entries = [_entry_brief(r) for r in db.execute(
+            "SELECT * FROM journal_entries WHERE local_date = ? ORDER BY ts_utc", (d,))]
+        spend = [{"currency": r["currency"], "local": abs(r["l"]), "gbp": abs(r["g"]), "n": r["n"]} for r in db.execute(
+            "SELECT currency, SUM(amount) l, SUM(amount_gbp) g, COUNT(*) n FROM transactions WHERE substr(timestamp,1,10)=? AND amount < 0 GROUP BY currency", (d,))]
+        card = {**dict(s), "counted": bool(entries), "spend": spend, "photos": [], "photos_total": 0, "entries": entries}
+        if mode == "all" or not entries:
+            days.append(card)
+    return {"mode": mode, "count": len(days), "days": days}
+
+
+def _journal_day(db, day):
+    s = db.execute(f"SELECT {', '.join(CARD_COLUMNS)} FROM daily_summary WHERE date = ?", (day,)).fetchone()
+    lo, hi = f"{day}T00:00:00Z", f"{day}T23:59:59Z"
+    track = [[r["longitude"], r["latitude"]] for r in db.execute(
+        "SELECT longitude, latitude FROM location_unified WHERE timestamp >= ? AND timestamp <= ? ORDER BY timestamp", (lo, hi))]
+    visits = [dict(r) for r in db.execute("""SELECT v.arrived_at, v.departed_at, v.duration_mins, k.label, k.latitude, k.longitude,
+        p.city, p.locality FROM place_visits v JOIN known_places k ON k.id = v.known_place_id LEFT JOIN places p ON p.id = k.place_id
+        WHERE substr(v.arrived_at,1,10) = ? ORDER BY v.arrived_at""", (day,))]
+    tx = [dict(r) for r in db.execute("""SELECT timestamp, merchant, description, amount, currency, amount_gbp, category
+        FROM transactions WHERE substr(timestamp,1,10) = ? ORDER BY timestamp""", (day,))]
+    entries = [dict(r) for r in db.execute("""SELECT id, provenance, source, lag_days, covers_start, covers_end, text, mood_self, rating,
+        energy, tags FROM journal_entries WHERE local_date = ? ORDER BY ts_utc""", (day,))]
+    return {"date": day, "utc_start": lo, "utc_end": hi, "summary": dict(s) if s else {"date": day}, "track": track,
+            "visits": visits, "transactions": tx, "spend": [], "photos": [], "flights": [], "entries": entries}
+
+
+def _journal_brief(db, day):
+    sections = [{"title": "Day", "lines": [f"Date: {day}", "Local timezone: Etc/UTC"]},
+                {"title": "Timeline (local time)", "lines": ["Demo: invented visits only."]},
+                {"title": "Spending (local currency first)", "lines": ["Demo: invented spending only."]}]
+    return {"date": day, "sections": sections, "flags": [], "text": "\n\n".join(f"{s['title']}:\n" + "\n".join(s["lines"]) for s in sections)}
+
+
+def _journal_entries(db, qs):
+    q = (qs.get("q") or [""])[0]
+    rows = [dict(r) for r in db.execute("""SELECT id, ts_utc, local_date, covers_start, covers_end, source, provenance, lag_days, text,
+        rating, energy, tags, mood_self, valence_self, place_id, created_at FROM journal_entries
+        WHERE text LIKE ? ORDER BY local_date DESC, ts_utc DESC""", (f"%{q}%",))]
+    return {"total": len(rows), "entries": rows}
+
+
+# ------------------------------------------------------------------ Watchdog
+def _watchdog_status():
+    now = NOW().strftime("%Y-%m-%d %H:%M:%S")
+    return {"internet_ok": True, "lan_ok": True, "tailscale_ok": True, "api_ok": True, "shelly_ok": True,
+            "cloudflare_ok": True, "prefect_ok": True, "ssh_pc_ok": True, "last_check_at": now,
+            "consecutive_failures": 0, "prefect_failures": 0, "maintenance_mode": False, "checks": {}}
+
+
+def _watchdog_logs(lines):
+    base = NOW()
+    msgs = ["Demo: all checks passed", "Demo: internet ok", "Demo: API ok", "Demo: Prefect ok"]
+    return {"lines": [f"{(base - timedelta(minutes=i)).strftime('%Y-%m-%d %H:%M:%S')} INFO {msgs[i % 4]}" for i in range(min(int(lines), 50))]}
+
+
+# ------------------------------------------------------------------ Trevor
+CANNED_ANSWERS = [
+    (r"countr|where", "In this demo the trip is an invented route from Example City to Sample Harbour in Exampleland."),
+    (r"spen|cost|money", "Demo answer: spending on the demo trip was a few small invented purchases, about 35 GBP in total."),
+    (r"feel|mood|happy", "Demo answer: the invented mood check-ins were mostly pleasant."),
+]
+DEFAULT_ANSWER = "This is a demo. Trevor answers only a few canned questions here (try asking about places, spending or mood)."
+
+
+def _trevor_chat(body):
+    msg = str(body.get("message", "")).lower()
+    reply = next((a for p, a in CANNED_ANSWERS if re.search(p, msg)), DEFAULT_ANSWER)
+    return {"response": reply, "reply": reply, "sources": [], "demo": True}
+
+
+# ------------------------------------------------------------------ router
+class FakeRequests:
+    """Looks like the `requests` module to app.py, but answers from this file."""
+
+    HTTPError = _real.HTTPError
+    RequestException = _real.RequestException
+    ConnectionError = _real.ConnectionError
+    Timeout = _real.Timeout
+
+    def __init__(self, db_path, fastapi_url, prefect_url, trevor_url, watchdog_ip):
+        self.db_path = db_path
+        self.bases = {"fastapi": fastapi_url.rstrip("/"), "prefect": prefect_url.rstrip("/"), "trevor": trevor_url.rstrip("/"),
+                      "watchdog": f"http://{watchdog_ip}:9001" if watchdog_ip else None}
+        self.calls = []
+
+    def _db(self):
+        db = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def request(self, method, url, params=None, json=None, **_kw):
+        self.calls.append((method.upper(), url))
+        method = method.upper()
+        for service, base in self.bases.items():
+            if base and url.startswith(base):
+                path = unquote(urlparse(url).path[len(urlparse(base).path):])
+                qs = {k: [v] if not isinstance(v, list) else v for k, v in (dict(params) if params else {}).items()}
+                body = getattr(self, f"_{service}")(method, path, qs, json)
+                if body is not None:
+                    return body if isinstance(body, FakeResponse) else FakeResponse(body)
+                return FakeResponse({"error": "not available in the demo"}, 404)
+        raise _real.ConnectionError(f"demo: no network access ({url})")
+
+    def get(self, url, **kw):
+        return self.request("GET", url, **kw)
+
+    def post(self, url, **kw):
+        return self.request("POST", url, **kw)
+
+    # --- per service ---
+    def _fastapi(self, method, path, qs, body):
+        if method != "GET":
+            return None
+        db = self._db()
+        try:
+            if path == "/health":
+                return {"status": "ok"}
+            if path == "/metadata/config":
+                return _config()
+            if path == "/metadata/status":
+                return _status(db)
+            if path == "/metadata/backups":
+                return _backups()
+            if path == "/database/restore/list":
+                return {"backups": [{"filename": "demo-backup.db.zst.age", "size_bytes": 13107200}]}
+            if path == "/database/restore/status":
+                return {"pending": False, "status": None}
+            if path == "/database/prune/tables":
+                return {"tables": ["log_digest", "cron_results"], "cascade_only": [], "pre_delete": [], "cascade_parents": {}, "default": ["log_digest"]}
+            if path == "/upload/places/list":
+                return _places(db)
+            if path == "/upload/places/sub-place-types":
+                return {"types": [dict(r) for r in db.execute("SELECT id, name, category FROM sub_place_types")]}
+            if re.fullmatch(r"/upload/places/\d+/sub-places", path):
+                return {"sub_places": [], "parent_radius_m": 150}
+            if m := re.fullmatch(r"/upload/places/(\d+)/visits", path):
+                rows = db.execute("SELECT id, arrived_at, departed_at, duration_mins, notes FROM place_visits_cleaned "
+                                  "WHERE known_place_id = ? ORDER BY arrived_at DESC", (int(m[1]),)).fetchall()
+                return {"timezone": "Etc/UTC", "visits": [dict(r) for r in rows]}
+            if path == "/upload/journal/days":
+                return _journal_days(db, (qs.get("mode") or ["gaps"])[0])
+            if m := re.fullmatch(r"/upload/journal/days/([\d-]+)/brief", path):
+                return _journal_brief(db, m[1])
+            if m := re.fullmatch(r"/upload/journal/days/([\d-]+)", path):
+                return _journal_day(db, m[1])
+            if path == "/upload/journal/entries":
+                return _journal_entries(db, qs)
+            if path == "/upload/journal/style":
+                return {"rules": [], "drafts_analysed": 0}
+            if path == "/upload/journal/export":
+                rows = [dict(r) for r in db.execute("SELECT * FROM journal_entries ORDER BY local_date")]
+                return FakeResponse(rows, headers={"Content-Disposition": 'attachment; filename="journal_demo.json"'},
+                                    raw=json.dumps(rows, indent=2).encode())
+        finally:
+            db.close()
+        return None
+
+    def _prefect(self, method, path, qs, body):
+        if method == "POST" and path == "/deployments/filter":
+            return _prefect_deployments()
+        if method == "POST" and path == "/flow_runs/filter":
+            return _prefect_runs()
+        if method == "GET" and (m := re.fullmatch(r"/flow_runs/([\w-]+)", path)):
+            return next((r for r in _prefect_runs() if r["id"] == m[1]), None)
+        return None
+
+    def _trevor(self, method, path, qs, body):
+        if method == "GET" and path == "/health":
+            return {"status": "ok", "demo": True}
+        if method == "POST" and path == "/chat":
+            return _trevor_chat(body or {})
+        if method == "POST" and path == "/journal/interview":
+            return {"reply": "Demo: the journal interview is not available here.", "demo": True}
+        if method == "POST" and path == "/journal/draft":
+            return {"draft": "Demo: drafting is not available here.", "demo": True}
+        return None
+
+    def _watchdog(self, method, path, qs, body):
+        if method == "GET" and path == "/status":
+            return _watchdog_status()
+        if method == "GET" and path == "/logs/watchdog":
+            return _watchdog_logs((qs.get("lines") or [50])[0])
+        return None

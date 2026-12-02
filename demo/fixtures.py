@@ -227,6 +227,7 @@ OVERRIDES = {
     "health_gap_events": {"status": "open"},
     "location_noise": {"reason": "accuracy_threshold", "tier": 1},
     "ml_location_segments": {"source": "model"},
+    "photo_files": {"path": "placeholder.svg", "thumb_path": "placeholder.svg"},
 }
 
 
