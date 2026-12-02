@@ -5,3 +5,7 @@ certs/
 node_modules/
 static/dist/
 static/old icon.png
+
+# Local build settings (Vite reads them; never commit): e.g. VITE_DOCS_URL
+.env.local
+.env.*.local
