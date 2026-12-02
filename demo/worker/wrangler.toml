@@ -1,0 +1,13 @@
+# Deploy:  cd demo/worker && npx wrangler login && npx wrangler secret put HC_PING_URL && npx wrangler deploy
+name = "travelnet-demo-keepalive"
+main = "index.js"
+compatibility_date = "2026-01-01"
+workers_dev = false            # no public *.workers.dev address
+preview_urls = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+TARGET_URL = "https://dashboard-api.travelnet.dev/healthz"
+# HC_PING_URL (the Healthchecks.io ping address) is a secret: `wrangler secret put HC_PING_URL`. Never put it here.
