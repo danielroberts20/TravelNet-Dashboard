@@ -2,13 +2,17 @@
 
     python3 demo/build_demo_db.py demo/travel_demo.db
 
-The result has every real table and view but no rows yet; fixtures are loaded
-by a later step. check_no_leaks() is the safety net: it fails the build if the
+The result has every real table and view, filled with invented data from
+fixtures.py (one dummy row per table plus a small fake three-day trip). check_no_leaks() is the safety net: it fails the build if the
 output contains anything that looks like real data or real infrastructure.
 """
 import sqlite3
 import sys
+from datetime import date
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixtures  # noqa: E402
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 # Hosts, URLs and webhook endpoints that must never appear in the demo DB's schema
@@ -17,20 +21,22 @@ FORBIDDEN = ("ts.net", "travelnet.dev", "pushcut.io", "hc-ping.com", "healthchec
              "http://", "https://")
 
 
-def build(out_path: Path, schema: Path = SCHEMA) -> None:
+def build(out_path: Path, schema: Path = SCHEMA, anchor: date | None = None) -> None:
     out_path = Path(out_path)
     if out_path.exists():
         out_path.unlink()
     conn = sqlite3.connect(out_path)
     try:
         conn.executescript(schema.read_text())
-        conn.commit()
+        fixtures.populate(conn, anchor)
     finally:
         conn.close()
 
 
-def check_no_leaks(db_path: Path, max_rows_per_table: int = 0) -> list[str]:
+def check_no_leaks(db_path: Path, caps: dict | None = None) -> list[str]:
     """Return a list of problems (empty list = clean)."""
+    caps = fixtures.ROW_CAPS if caps is None else caps
+    lat_min, lat_max, lon_min, lon_max = fixtures.BOX
     problems = []
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
@@ -38,9 +44,18 @@ def check_no_leaks(db_path: Path, max_rows_per_table: int = 0) -> list[str]:
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
         for t in tables:
             n = conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
-            if n > max_rows_per_table:
-                problems.append(f"{t}: {n} rows (limit {max_rows_per_table})")
-            cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{t}")') if (r[2] or "").upper() in ("", "TEXT")]
+            limit = caps.get(t, 1)
+            if n > limit:
+                problems.append(f"{t}: {n} rows (limit {limit})")
+            info = conn.execute(f'PRAGMA table_info("{t}")').fetchall()
+            for _, c, decl, *_ in info:
+                toks = c.lower().split("_")
+                if (decl or "").upper() == "REAL" and ({"lat", "latitude"} & set(toks) or {"lon", "longitude"} & set(toks)):
+                    lo, hi = (lat_min, lat_max) if {"lat", "latitude"} & set(toks) else (lon_min, lon_max)
+                    out = conn.execute(f'SELECT COUNT(*) FROM "{t}" WHERE "{c}" IS NOT NULL AND ("{c}" < ? OR "{c}" > ?)', (lo, hi)).fetchone()[0]
+                    if out:
+                        problems.append(f"{t}.{c}: {out} value(s) outside the demo coordinate box")
+            cols = [r[1] for r in info if (r[2] or "").upper() in ("", "TEXT")]
             for c in cols:
                 for bad in FORBIDDEN:
                     hit = conn.execute(f'SELECT COUNT(*) FROM "{t}" WHERE lower("{c}") LIKE ?', (f"%{bad}%",)).fetchone()[0]
