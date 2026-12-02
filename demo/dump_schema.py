@@ -7,7 +7,12 @@ changes, then commit the result:
 
 Only sqlite_master is read: table, index and view definitions. No user table
 is ever queried, so no row of real data can end up in the output.
+
+To see whether the committed snapshot has drifted from the live schema (exit 1 and a list of differences if so):
+
+    python3 demo/dump_schema.py --check /data/travel.db
 """
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -16,15 +21,38 @@ OUT = Path(__file__).with_name("schema.sql")
 ORDER = {"table": 0, "index": 1, "view": 2}
 
 
-def dump(db_path: str) -> str:
+def read_objects(db_path: str) -> list[tuple[str, str, str]]:
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        rows = conn.execute(
+        return conn.execute(
             "SELECT type, name, sql FROM sqlite_master "
             "WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
     finally:
         conn.close()
+
+
+def _norm(sql: str) -> str:
+    """Ignore whitespace differences (including around punctuation) when comparing definitions."""
+    return re.sub(r"\s*([(),])\s*", r"\1", " ".join(sql.split()))
+
+
+def diff_against_snapshot(live: list[tuple[str, str, str]], snapshot_sql: str) -> list[str]:
+    """Differences between the live schema and the committed schema.sql (empty list = no drift)."""
+    mem = sqlite3.connect(":memory:")
+    mem.executescript(snapshot_sql)
+    snap = {n: _norm(s) for _, n, s in mem.execute(
+        "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'")}
+    mem.close()
+    cur = {n: _norm(s) for _, n, s in live}
+    out = [f"in the live database but not in schema.sql: {n}" for n in sorted(cur.keys() - snap.keys())]
+    out += [f"in schema.sql but gone from the live database: {n}" for n in sorted(snap.keys() - cur.keys())]
+    out += [f"definition changed: {n}" for n in sorted(cur.keys() & snap.keys()) if cur[n] != snap[n]]
+    return out
+
+
+def dump(db_path: str) -> str:
+    rows = read_objects(db_path)
     unknown = {t for t, _, _ in rows} - set(ORDER)
     if unknown:  # triggers / virtual tables: decide on purpose, don't ship silently
         raise SystemExit(f"Unhandled schema object types: {sorted(unknown)}")
@@ -35,6 +63,14 @@ def dump(db_path: str) -> str:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--check":
+        problems = diff_against_snapshot(read_objects(sys.argv[2]), OUT.read_text())
+        if problems:
+            print("demo/schema.sql has drifted from the live schema:\n  " + "\n  ".join(problems))
+            print("Re-run: python3 demo/dump_schema.py <db>  and commit demo/schema.sql")
+            raise SystemExit(1)
+        print("demo/schema.sql matches the live schema")
+        raise SystemExit(0)
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     OUT.write_text(dump(sys.argv[1]))
