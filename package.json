@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:demo": "vite build --mode demo --outDir dist-demo --emptyOutDir"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.2",

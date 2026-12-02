@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { apiJson, apiFetch } from '../api'
+import { apiJson, apiFetch, apiUrl, openEventSource } from '../api'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
 
@@ -185,7 +185,7 @@ function RestoreModal({ open, onClose }) {
 
   function startDryRun() {
     setMode('dry'); setLines([]); setStreamDone(null); setPhase('stream')
-    const es = new EventSource(`/api/database/restore/stream?${new URLSearchParams({ filename: selected })}`)
+    const es = openEventSource(`/api/database/restore/stream?${new URLSearchParams({ filename: selected })}`)
     esRef.current = es
     es.onmessage = (event) => {
       const line = parseSse('data: ' + event.data)
@@ -275,7 +275,7 @@ function RestoreModal({ open, onClose }) {
     const elapsed = Math.round((Date.now() - startedAt.current) / 1000)
     let d = null
     try {
-      const resp = await fetch('/api/database/restore/status', { credentials: 'include' })
+      const resp = await fetch(apiUrl('/api/database/restore/status'), { credentials: 'include' })
       if (resp.status === 401) {
         stopPolling()
         setProgress({ kind: 'relogin', text: 'The Dashboard restarted and needs you to log in again. Reload to see the result; the previous database is kept on the Pi either way.' })

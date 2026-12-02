@@ -8,7 +8,15 @@
  * external Flask backend, e.g. https://dashboard-api.example.com
  */
 
+import { DEMO } from './demo'
+import { classifyDemoResponse } from './demoErrors'
+
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
+
+// Every address the browser itself opens (event streams, downloads) must go through here so the demo build,
+// whose API lives on another host, reaches the right server.
+export const apiUrl = (path) => API_BASE + path
+export const openEventSource = (path) => new EventSource(apiUrl(path), { withCredentials: true })
 
 // Every write carries this header. The server refuses writes without it, which stops another website from
 // making the browser send a forged form POST with the login cookie attached (cross-site request forgery).
@@ -23,6 +31,15 @@ export async function apiFetch(url, options = {}) {
   } catch {
     window.dispatchEvent(new CustomEvent('backend:offline'))
     throw new Error('Backend unreachable')
+  }
+  if (DEMO && [401, 403, 429].includes(resp.status)) {
+    const body = await resp.clone().json().catch(() => null)
+    const found = classifyDemoResponse(resp.status, body)
+    if (found) {
+      window.dispatchEvent(new CustomEvent('demo:' + found.type, { detail: found }))
+      if (found.type !== 'read_only') throw new Error('Demo: ' + found.type)   // read_only: let the page show the server's message too
+      return resp
+    }
   }
   if (resp.status === 401) {
     window.location.href = '/login'

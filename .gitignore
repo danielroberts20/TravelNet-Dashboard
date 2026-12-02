@@ -12,3 +12,4 @@ static/old icon.png
 
 # Generated demo database (rebuilt from demo/schema.sql)
 demo/travel_demo.db
+dist-demo/

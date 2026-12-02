@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { apiJson } from '../api'
+import { apiJson, openEventSource } from '../api'
 
 const LEVEL_RANK = { debug: 10, info: 20, important: 25, warn: 30, err: 40, critical: 50 }
 const LEVEL_COLORS = {
@@ -169,7 +169,7 @@ export default function Logs() {
     setConnected(true)
 
     const url = `/logs/stream?lines=${linesCount}&container=${encodeURIComponent(activeContainer)}`
-    const es = new EventSource(url)
+    const es = openEventSource(url)
     esRef.current = es
 
     es.onopen = () => { setStatus('connected'); setConnected(true) }
