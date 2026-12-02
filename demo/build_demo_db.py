@@ -3,7 +3,7 @@
     python3 demo/build_demo_db.py demo/travel_demo.db
 
 The result has every real table and view, filled with invented data from
-fixtures.py (one dummy row per table plus a small fake three-day trip). check_no_leaks() is the safety net: it fails the build if the
+fixtures.py (one dummy row per table plus a small fake five-day trip). check_no_leaks() is the safety net: it fails the build if the
 output contains anything that looks like real data or real infrastructure.
 """
 import sqlite3
@@ -21,16 +21,30 @@ FORBIDDEN = ("ts.net", "travelnet.dev", "pushcut.io", "hc-ping.com", "healthchec
              "http://", "https://")
 
 
-def build(out_path: Path, schema: Path = SCHEMA, anchor: date | None = None) -> None:
+def build(out_path: Path, schema: Path = SCHEMA, anchor: date | None = None, now=None) -> None:
     out_path = Path(out_path)
     if out_path.exists():
         out_path.unlink()
     conn = sqlite3.connect(out_path)
     try:
         conn.executescript(schema.read_text())
-        fixtures.populate(conn, anchor)
+        fixtures.populate(conn, anchor, now)
     finally:
         conn.close()
+
+
+def rebuild_in_place(db_path: Path) -> list[str]:
+    """Rebuild the demo DB next to `db_path`, leak-check it, then swap it in atomically (readers open the file per
+    request, so they see either the old or the new one). Returns the leak problems; nothing is swapped if any."""
+    db_path = Path(db_path)
+    tmp = db_path.with_name(db_path.name + ".new")
+    build(tmp)
+    problems = check_no_leaks(tmp)
+    if problems:
+        tmp.unlink(missing_ok=True)
+        return problems
+    tmp.replace(db_path)
+    return []
 
 
 def check_no_leaks(db_path: Path, caps: dict | None = None) -> list[str]:

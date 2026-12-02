@@ -10,7 +10,8 @@ const card = {
   width: '440px', maxWidth: '92vw', background: 'var(--surface)', border: '1px solid var(--border)',
   borderRadius: '8px', padding: '32px',
 }
-const wrap = { background: 'var(--bg)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+// width: 100% because <body> is a flex row and #root is display: contents, so without it the wrapper shrinks to its card.
+const wrap = { background: 'var(--bg)', minHeight: '100vh', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }
 
 async function sessionInfo() {
   const r = await fetch(API_BASE + '/demo/session', { credentials: 'include', cache: 'no-store' })

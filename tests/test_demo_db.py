@@ -40,10 +40,42 @@ def test_foreign_keys_hold_and_views_return_rows(db):
         assert conn.execute(f"SELECT COUNT(*) FROM {view}").fetchone()[0] >= 1, view
 
 
-def test_trip_is_three_days_ending_at_anchor(db):
+def test_trip_is_five_days_ending_at_anchor(db):
     conn = sqlite3.connect(db)
     lo, hi = conn.execute("SELECT MIN(date), MAX(date) FROM daily_summary").fetchone()
-    assert (lo, hi) == ("2030-01-01", "2030-01-03")
+    assert (lo, hi) == ("2029-12-30", "2030-01-03")
+
+
+def test_journal_has_a_retro_entry_and_a_gap_day(db):
+    conn = sqlite3.connect(db)
+    assert conn.execute("SELECT COUNT(*) FROM journal_entries").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM journal_entries WHERE provenance = 'retro'").fetchone()[0] == 1
+    gaps = [r[0] for r in conn.execute(
+        "SELECT date FROM daily_summary WHERE date NOT IN (SELECT local_date FROM journal_entries)")]
+    assert gaps == ["2030-01-03"]
+
+
+def test_nothing_is_in_the_future_with_the_default_anchor(tmp_path):
+    from datetime import datetime, timezone
+    now = datetime(2031, 5, 5, 13, 14, tzinfo=timezone.utc)
+    out = tmp_path / "now.db"
+    demo.build(out, now=now)
+    conn = sqlite3.connect(out)
+    last = conn.execute("SELECT MAX(timestamp) FROM location_overland").fetchone()[0]
+    assert last == "2031-05-05T12:00:00Z"            # an hour before "now", on today's date
+    assert conn.execute("SELECT MAX(date) FROM daily_summary").fetchone()[0] == "2031-05-04"   # the trip ends yesterday
+    assert demo.check_no_leaks(out) == []
+    early = tmp_path / "early.db"
+    demo.build(early, now=datetime(2031, 5, 5, 0, 30, tzinfo=timezone.utc))
+    assert sqlite3.connect(early).execute("SELECT MAX(timestamp) FROM location_overland").fetchone()[0] == "2031-05-04T23:00:00Z"
+
+
+def test_rebuild_in_place_swaps_a_clean_database(tmp_path):
+    target = tmp_path / "live.db"
+    demo.build(target)
+    before = target.stat().st_ino
+    assert demo.rebuild_in_place(target) == []
+    assert target.stat().st_ino != before and not (tmp_path / "live.db.new").exists()
 
 
 def test_leak_check_flags_extra_rows_real_hosts_and_stray_coordinates(db):

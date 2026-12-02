@@ -34,7 +34,7 @@ export default function Login() {
 
   return (
     <div style={{
-      background: 'var(--bg)', minHeight: '100vh',
+      background: 'var(--bg)', minHeight: '100vh', width: '100%',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
       <div style={{

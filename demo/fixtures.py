@@ -1,9 +1,10 @@
 """Invented data for the demo database. Nothing here is copied from real data.
 
 Every table gets one dummy row built from its column types (auto_row), and a
-few tables get a small made-up three-day trip on top (TRIP_BUILDERS). The trip
+few tables get a small made-up five-day trip on top (TRIP_BUILDERS). The trip
 is generic: a fictional "Example City" -> "Sample Harbour" leg placed inside
-BOX. To move it, change BOX / START / END only; the leak check rejects any
+BOX. It ends yesterday; today's hourly location points are added up to an hour
+before the build time, so "last location" is never in the future. To move it, change BOX / START / END only; the leak check rejects any
 coordinate outside BOX.
 """
 import json
@@ -19,11 +20,11 @@ CC, COUNTRY, TZ = "XX", "Exampleland", "Etc/UTC"
 
 # Max rows allowed per table in the demo DB; tables not listed may hold 1 row.
 ROW_CAPS = {
-    "places": 3, "location_overland": 72, "location_shortcuts": 6, "known_places": 2,
-    "place_visits": 2, "journal_entries": 3, "daily_summary": 3, "transactions": 4,
-    "fx_rates": 3, "health_quantity": 3, "health_heart_rate": 6, "health_sleep": 3,
-    "state_of_mind": 3, "mood_labels": 3, "cron_results": 6, "log_digest": 6,
-    "watchdog_heartbeat": 6, "power_daily": 3, "weather_daily": 3, "upload_log": 2,
+    "places": 3, "location_overland": 144, "location_shortcuts": 6, "known_places": 2,
+    "place_visits": 2, "journal_entries": 4, "daily_summary": 5, "transactions": 4,
+    "fx_rates": 5, "health_quantity": 5, "health_heart_rate": 6, "health_sleep": 5,
+    "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
+    "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2,
 }
 
 
@@ -48,28 +49,42 @@ def _places(days):
     ]
 
 
-def _overland(days):
+def _overland(days, now=None):
+    """Hourly points for every trip day, plus today's hours up to an hour before `now` (staying at the harbour)."""
     rng, rows, n = random.Random(7), [], 0
+    last = len(days) - 1
     for di, d in enumerate(days):
         for h in range(24):
             t = (di * 24 + h) / (len(days) * 24 - 1)
-            if di == 0:
+            if di < 2:
                 lat, lon = START
             elif di == 2:
-                lat, lon = END
-            else:
                 lat, lon = _lerp(START, END, h / 23)
+            else:
+                lat, lon = END
             n += 1
             rows.append({"id": n, "device_id": "demo-device", "timestamp": _ts(d, h),
                          "latitude": round(lat + rng.uniform(-0.002, 0.002), 5),
                          "longitude": round(lon + rng.uniform(-0.002, 0.002), 5),
-                         "altitude": 5.0, "speed": 0.0 if di != 1 else 8.0, "horizontal_accuracy": 10.0,
-                         "motion": "stationary" if di != 1 else "driving", "battery_level": round(0.9 - t * 0.4, 2),
-                         "place_id": 1 if di == 0 else 2 if di == 2 else None, "inserted_at": _ts(d, h)})
+                         "altitude": 5.0, "speed": 0.0 if di != 2 else 8.0, "horizontal_accuracy": 10.0,
+                         "motion": "stationary" if di != 2 else "driving", "battery_level": round(0.9 - t * 0.4, 2),
+                         "place_id": 1 if di < 2 else 2 if di > 2 else None, "inserted_at": _ts(d, h)})
+    today = days[last] + timedelta(days=1)
+    if now is not None and now.date() == today:
+        for h in range(24):
+            if datetime(today.year, today.month, today.day, h, tzinfo=timezone.utc) > now - timedelta(hours=1):
+                break
+            n += 1
+            rows.append({"id": n, "device_id": "demo-device", "timestamp": _ts(today, h),
+                         "latitude": round(END[0] + rng.uniform(-0.002, 0.002), 5),
+                         "longitude": round(END[1] + rng.uniform(-0.002, 0.002), 5),
+                         "altitude": 5.0, "speed": 0.0, "horizontal_accuracy": 10.0, "motion": "stationary",
+                         "battery_level": 0.5, "place_id": 2, "inserted_at": _ts(today, h)})
     return rows
 
 
 def _shortcuts(days):
+    days = days[-3:]
     return [{"id": i + 1, "timestamp": _ts(days[i // 2], 9 + 6 * (i % 2)), "latitude": START[0] if i < 2 else END[0],
              "longitude": START[1] if i < 2 else END[1], "device": "demo-phone", "battery": 80, "place_id": 1 if i < 2 else 2,
              "created_at": _ts(days[i // 2], 9)} for i in range(6)]
@@ -77,44 +92,62 @@ def _shortcuts(days):
 
 def _known_places(days):
     return [{"id": 1, "label": "Demo Home Base", "latitude": START[0], "longitude": START[1], "place_id": 1,
-             "first_seen": _ts(days[0]), "visit_count": 1, "total_time_mins": 1440},
+             "first_seen": _ts(days[0]), "visit_count": 1, "total_time_mins": 2880},
             {"id": 2, "label": "Demo Harbour", "latitude": END[0], "longitude": END[1], "place_id": 2,
-             "first_seen": _ts(days[2]), "visit_count": 1, "total_time_mins": 600}]
+             "first_seen": _ts(days[-2]), "visit_count": 1, "total_time_mins": 1440}]
 
 
 def _place_visits(days):
-    return [{"id": 1, "known_place_id": 1, "arrived_at": _ts(days[0], 0), "departed_at": _ts(days[1], 0), "duration_mins": 1440},
-            {"id": 2, "known_place_id": 2, "arrived_at": _ts(days[2], 0), "duration_mins": 600}]
+    return [{"id": 1, "known_place_id": 1, "arrived_at": _ts(days[0], 0), "departed_at": _ts(days[2], 0), "duration_mins": 2880},
+            {"id": 2, "known_place_id": 2, "arrived_at": _ts(days[-2], 0), "duration_mins": 1440}]
+
+
+JOURNAL_TEXTS = [
+    "Settled into Example City. A slow morning, a long walk by the water and a very good coffee. Nothing was planned, "
+    "which was the plan. (Invented demo text.)",
+    "Spent the day sorting the route ahead: packed, repacked, and found a market with excellent fruit. Early night. "
+    "(Invented demo text.)",
+    "Left Example City by road. Stopped at Midway Point for lunch and watched the ferries for an hour. Tired but happy. "
+    "(Invented demo text.)",
+    "Written the morning after: we reached Sample Harbour in the evening. The harbour lights are what I remember most. "
+    "(Invented demo text.)",
+]
 
 
 def _journal(days):
-    texts = ["Demo entry: a quiet morning in Example City. Nothing here is real.",
-             "Demo entry: travelled to Midway Point and stopped for lunch.",
-             "Demo entry: arrived in Sample Harbour. This text is invented for the demo."]
-    return [{"id": f"demo-entry-{i + 1}", "ts_utc": _ts(d, 20), "local_date": d.isoformat(), "tz": TZ, "utc_offset": "+00:00",
-             "source": "quick", "provenance": "contemporaneous", "text": texts[i], "rating": 4, "energy": 3,
-             "latitude": (START, START, END)[i][0], "longitude": (START, START, END)[i][1], "place_id": (1, 3, 2)[i],
-             "created_at": _ts(d, 20)} for i, d in enumerate(days)]
+    where = [(START, 1), (START, 1), ((14.30, -149.70), 3), (END, 2)]
+    rows = []
+    for i, text in enumerate(JOURNAL_TEXTS):
+        d, retro = days[i], i == 3
+        (lat, lon), place = where[i]
+        rows.append({"id": f"demo-entry-{i + 1}", "ts_utc": _ts(days[i + 1], 9) if retro else _ts(d, 20),
+                     "local_date": d.isoformat(), "tz": TZ, "utc_offset": "+00:00",
+                     "covers_start": d.isoformat() if retro else None, "covers_end": d.isoformat() if retro else None,
+                     "lag_days": 1 if retro else 0, "source": "retro" if retro else "quick",
+                     "provenance": "retro" if retro else "contemporaneous", "text": text, "rating": 6 + i % 3,
+                     "energy": 3, "tags": "demo", "mood_self": 4, "latitude": lat, "longitude": lon, "place_id": place,
+                     "created_at": _ts(days[i + 1], 9) if retro else _ts(d, 20)})
+    return rows
 
 
 def _daily_summary(days):
     rows = []
     for i, d in enumerate(days):
         rows.append({"id": i + 1, "date": d.isoformat(), "timezone": TZ, "utc_offset": "+00:00", "country_code": CC,
-                     "country": COUNTRY, "city": ("Example City", "Midway Point", "Sample Harbour")[i],
-                     "dominant_place_id": (1, 3, 2)[i], "location_points": 24, "overland_points": 24, "distinct_places": 1,
-                     "was_in_transit": int(i == 1), "steps": 6000 + 1500 * i, "distance_km": 4.5 + i, "resting_hr": 58.0,
+                     "country": COUNTRY, "city": ("Example City", "Example City", "Midway Point", "Sample Harbour", "Sample Harbour")[i],
+                     "dominant_place_id": (1, 1, 3, 2, 2)[i], "location_points": 24, "overland_points": 24, "distinct_places": 1,
+                     "was_in_transit": int(i == 2), "steps": 6000 + 1500 * i, "distance_km": 4.5 + i, "resting_hr": 58.0,
                      "sleep_hours": 7.2, "avg_valence": 0.4, "mood_entries": 1, "mood_classification": "Pleasant",
                      "spend_gbp": 20.0 + 5 * i, "spend_currency": "GBP", "transaction_count": 1, "temp_max_c": 28.0,
-                     "temp_min_c": 22.0, "photo_count": 0, "journal_written": 1, "journal_entry_count": 1,
-                     "journal_complete": 1, "health_complete": 1, "location_complete": 1, "pi_complete": 1,
+                     "temp_min_c": 22.0, "photo_count": 0, "journal_written": int(i < 4), "journal_entry_count": int(i < 4),
+                     "journal_complete": int(i < 4), "health_complete": 1, "location_complete": 1, "pi_complete": 1,
                      "spend_complete": 1, "weather_complete": 1, "health_data_ok": 1, "computed_at": _ts(d, 23, 30)})
     return rows
 
 
 def _transactions(days):
     items = [("Demo Cafe", -4.5), ("Demo Market", -18.2), ("Demo Ferry", -12.0), ("Demo Top-up", 50.0)]
-    return [{"id": f"demo-tx-{i + 1}", "source": "demo", "bank": "Demo Bank", "timestamp": _ts(days[min(i, 2)], 10 + i),
+    return [{"id": f"demo-tx-{i + 1}", "source": "demo", "bank": "Demo Bank", "timestamp": _ts(days[-3:][min(i, 2)], 10 + i),
              "amount": a, "currency": "GBP", "amount_gbp": a, "description": name, "merchant": name,
              "transaction_type": "card", "state": "completed", "category": "Demo", "raw": "{}"}
             for i, (name, a) in enumerate(items)]
@@ -131,6 +164,7 @@ def _steps(days):
 
 
 def _heart_rate(days):
+    days = days[-3:]
     return [{"id": i + 1, "timestamp": _ts(days[i // 2], 8 + 8 * (i % 2)), "min_bpm": 52.0, "avg_bpm": 68.0, "max_bpm": 110.0,
              "source": "demo", "created_at": _ts(days[i // 2], 8)} for i in range(6)]
 
@@ -146,16 +180,18 @@ def _mood(days):
 
 
 def _mood_labels(days):
-    return [{"id": i + 1, "som_id": f"demo-som-{i + 1}", "label": "Content"} for i in range(3)]
+    return [{"id": i + 1, "som_id": f"demo-som-{i + 1}", "label": "Content"} for i in range(len(days))]
 
 
 def _crons(days):
+    days = days[-3:]
     jobs = ["demo_daily_summary", "demo_fx_update", "demo_backup"]
     return [{"id": i + 1, "job_name": jobs[i % 3], "ran_at": _ts(days[i // 2], 4), "date": days[i // 2].isoformat(),
              "success": 1, "duration_s": 3.2, "metrics": json.dumps({"rows": 1})} for i in range(6)]
 
 
 def _logs(days):
+    days = days[-3:]
     msgs = [("INFO", "Demo service started"), ("INFO", "Demo upload received"), ("WARNING", "Demo: slow response (invented)"),
             ("INFO", "Demo backup completed"), ("ERROR", "Demo: example error for display (invented)"), ("INFO", "Demo job finished")]
     return [{"id": i + 1, "ts": _ts(days[i // 2], 6 + i), "level": lv, "logger": "demo", "module": "demo", "lineno": 1,
@@ -163,6 +199,7 @@ def _logs(days):
 
 
 def _heartbeat(days):
+    days = days[-3:]
     return [{"id": i + 1, "received_at": _ts(days[i // 2], 6 + i), "timestamp": _ts(days[i // 2], 6 + i), "internet_ok": 1,
              "tailscale_ok": 1, "api_ok": 1, "prefect_ok": 1, "consecutive_failures": 0} for i in range(6)]
 
@@ -179,7 +216,7 @@ def _weather(days):
 
 def _upload_log(days):
     return [{"id": i + 1, "source": ("demo_bank", "demo_health")[i], "period_start": days[0].isoformat(),
-             "period_end": days[2].isoformat(), "row_count": 4, "inferred": 0, "uploaded_at": _ts(days[2], 9)} for i in range(2)]
+             "period_end": days[-1].isoformat(), "row_count": 4, "inferred": 0, "uploaded_at": _ts(days[-1], 9)} for i in range(2)]
 
 
 TRIP_BUILDERS = {
@@ -282,14 +319,20 @@ def _insert_order(conn):
     return ordered
 
 
-def populate(conn: sqlite3.Connection, anchor: date | None = None) -> None:
-    """Fill an empty demo schema. The trip covers the three days ending at `anchor`."""
-    anchor = anchor or datetime.now(timezone.utc).date()
-    days = [anchor - timedelta(days=2), anchor - timedelta(days=1), anchor]
+def populate(conn: sqlite3.Connection, anchor: date | None = None, now: datetime | None = None) -> None:
+    """Fill an empty demo schema. The trip covers the five days ending at `anchor` (default: yesterday).
+
+    With the default anchor, today's hourly location points up to an hour before `now` are added too.
+    """
+    if anchor is None:
+        now = now or datetime.now(timezone.utc)
+        anchor = now.date() - timedelta(days=1)
+    days = [anchor - timedelta(days=4 - i) for i in range(5)]
+    builders = {**TRIP_BUILDERS, "location_overland": lambda d: _overland(d, now)}
     conn.execute("PRAGMA foreign_keys = ON")
     for table in _insert_order(conn):
-        if table in TRIP_BUILDERS:
-            _insert(conn, table, TRIP_BUILDERS[table](days))
+        if table in builders:
+            _insert(conn, table, builders[table](days))
         else:
             _insert(conn, table, [auto_row(conn, table, anchor)])
     conn.commit()
