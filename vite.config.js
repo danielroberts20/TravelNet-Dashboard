@@ -1,7 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
+// The demo bundle is public. Its env files come ONLY from demo/env, so a developer's .env.local (which holds the
+// internal docs address on the Pi) can never leak into it.
+export default defineConfig(({ mode }) => ({
+  envDir: mode === 'demo' ? 'demo/env' : undefined,
   plugins: [react()],
   build: {
     outDir: 'static/dist',
@@ -23,4 +26,4 @@ export default defineConfig({
       '/static':         'http://localhost:5000',
     },
   },
-})
+}))
