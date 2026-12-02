@@ -8,6 +8,7 @@
 demo/Dockerfile*
 demo/render.yaml
 demo/watchdog/**
+demo/worker/**
 demo/travel_demo.db
 demo/**/__pycache__
 **/__pycache__
