@@ -1,0 +1,14 @@
+# Deny everything, then allow only what demo/Dockerfile copies. A new file (a .env, a cert, a token) can never be
+# added to the image by accident: it has to be listed here on purpose.
+*
+!requirements.txt
+!app.py
+!templates/**
+!demo/**
+demo/Dockerfile*
+demo/render.yaml
+demo/watchdog/**
+demo/travel_demo.db
+demo/**/__pycache__
+**/__pycache__
+**/*.pyc
