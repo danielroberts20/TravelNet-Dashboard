@@ -19,7 +19,7 @@ def demo(tmp_path_factory):
     for k in saved_mods:
         del sys.modules[k]
     os.environ.update({"DEMO_DB_PATH": str(tmp_path_factory.mktemp("demo") / "d.db"), "DEMO_ALLOW_NO_CAPTCHA": "1",
-                       "DEMO_INSECURE_COOKIE": "1", "DEMO_ORIGIN": "https://demo.example"})
+                       "DEMO_INSECURE_COOKIE": "1", "DEMO_ORIGIN": "https://demo.example", "DEMO_REFRESH_SECONDS": "0"})
     sys.path.insert(0, str(ROOT / "demo"))
     import demo_app
     yield demo_app
@@ -179,3 +179,28 @@ def test_no_real_credentials_are_loaded(demo):
     for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_ADMIN_TOKEN", "PREFECT_API_AUTH_STRING"):
         assert k not in os.environ
     assert demo.dash.ADMIN_TOKEN == "" and demo.dash.FASTAPI_API_KEY == ""
+
+
+def test_journal_interview_follows_its_script_and_then_drafts(client):
+    start(client)
+    day = client.get("/api/journal/days?mode=gaps").get_json()["days"][0]["date"]
+    brief = client.get(f"/api/journal/days/{day}/brief").get_json()
+    assert brief["places"] and brief["sections"] and isinstance(brief["flags"], list)   # the modal reads these
+    hist, last = [], None
+    for answer in ["a walk by the water", "a fish lunch", "calm", "more"]:
+        r = client.post("/api/journal/interview", json={"date": day, "brief": brief["text"], "history": hist}, headers=HDR)
+        assert r.status_code == 200
+        last = r.get_json()
+        assert isinstance(last["response"], str) and isinstance(last["checked"], list)
+        hist += [{"role": "assistant", "content": last["response"]}, {"role": "user", "content": answer}]
+    assert last["response"].startswith("That's enough to draft from")
+    d = client.post("/api/journal/draft", json={"date": day, "facts": "x", "conversation": hist}, headers=HDR).get_json()
+    assert "a walk by the water" in d["draft"] and d["gaps"] == []
+
+
+def test_the_gap_day_has_no_entry_and_the_retro_day_is_marked(client):
+    start(client)
+    gaps = client.get("/api/journal/days?mode=gaps").get_json()["days"]
+    assert len(gaps) == 1 and gaps[0]["entries"] == []
+    every = client.get("/api/journal/days?mode=all").get_json()["days"]
+    assert any(e["provenance"] == "retro" for d in every for e in d["entries"])

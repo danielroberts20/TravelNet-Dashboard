@@ -156,10 +156,17 @@ def _journal_day(db, day):
 
 
 def _journal_brief(db, day):
-    sections = [{"title": "Day", "lines": [f"Date: {day}", "Local timezone: Etc/UTC"]},
-                {"title": "Timeline (local time)", "lines": ["Demo: invented visits only."]},
-                {"title": "Spending (local currency first)", "lines": ["Demo: invented spending only."]}]
-    return {"date": day, "sections": sections, "flags": [], "text": "\n\n".join(f"{s['title']}:\n" + "\n".join(s["lines"]) for s in sections)}
+    d = _journal_day(db, day)
+    visits = [f"{v['arrived_at'][11:16]}  {v['label'] or v['city'] or 'somewhere'} ({v['duration_mins']} min)" for v in d["visits"]]
+    spend = [f"{t['merchant'] or t['description']}: {abs(t['amount']):.2f} {t['currency']}" for t in d["transactions"] if t["amount"] < 0]
+    s = d["summary"]
+    sections = [{"title": "Day", "lines": [f"Date: {day}", "Local timezone: Etc/UTC", f"Steps: {s.get('steps', 'n/a')}"]},
+                {"title": "Timeline (local time)", "lines": visits or ["Stayed around Example City (invented)."]},
+                {"title": "Spending (local currency first)", "lines": spend or ["Nothing recorded (invented)."]}]
+    flags = ["A day in transit between two places (invented)."] if s.get("was_in_transit") else []
+    places = [{"id": r["id"], "label": r["label"]} for r in db.execute("SELECT id, label FROM known_places WHERE deleted_at IS NULL")]
+    return {"date": day, "sections": sections, "flags": flags, "places": places, "photos": [],
+            "text": "\n\n".join(f"{x['title']}:\n" + "\n".join(x["lines"]) for x in sections)}
 
 
 def _journal_entries(db, qs):
@@ -191,6 +198,35 @@ CANNED_ANSWERS = [
     (r"feel|mood|happy", "Demo answer: the invented mood check-ins were mostly pleasant."),
 ]
 DEFAULT_ANSWER = "This is a demo. Trevor answers only a few canned questions here (try asking about places, spending or mood)."
+
+
+INTERVIEW_QUESTIONS = [
+    ("<PLAN>Check the day's visits and spending, then ask about the morning, the food and the mood.</PLAN>\n"
+     "What was the best part of {date}?",
+     [{"tool": "visits", "result": "2 stops found", "what": "visit history for the day (invented)"},
+      {"tool": "spending", "result": "1 purchase found", "what": "transactions for the day (invented)"}]),
+    ("Was there anything you ate or bought that you would want to remember? "
+     "<NOTE place_id=\"{place}\">A good spot for a quiet lunch (invented demo note).</NOTE>", []),
+    ("And how were you feeling by the evening?", []),
+]
+INTERVIEW_DONE = "That's enough to draft from. Press Draft and I will turn this into an entry you can edit."
+
+
+def _trevor_interview(body, place_id):
+    answers = sum(1 for m in (body.get("history") or []) if isinstance(m, dict) and m.get("role") == "user")
+    if answers >= len(INTERVIEW_QUESTIONS):
+        return {"response": INTERVIEW_DONE, "checked": [], "demo": True}
+    text, checked = INTERVIEW_QUESTIONS[answers]
+    return {"response": text.format(date=str(body.get("date") or "the day"), place=place_id), "checked": checked, "demo": True}
+
+
+def _trevor_draft(body):
+    said = [str(m.get("content", "")).strip() for m in (body.get("conversation") or [])
+            if isinstance(m, dict) and m.get("role") == "user" and m.get("content")]
+    first = (said[0][:240] + ".") if said else ""
+    text = (f"{first} " if first else "") + ("A calm, ordinary day in Sample Harbour: a walk, something good to eat, and an early "
+                                              "night. (This draft is invented for the demo, nothing here is real.)")
+    return {"draft": text.strip(), "gaps": [], "rules_used": 0, "demo": True}
 
 
 def _trevor_chat(body):
@@ -301,9 +337,14 @@ class FakeRequests:
         if method == "POST" and path == "/chat":
             return _trevor_chat(body or {})
         if method == "POST" and path == "/journal/interview":
-            return {"reply": "Demo: the journal interview is not available here.", "demo": True}
+            db = self._db()
+            try:
+                row = db.execute("SELECT id FROM known_places WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+            finally:
+                db.close()
+            return _trevor_interview(body or {}, row[0] if row else 1)
         if method == "POST" and path == "/journal/draft":
-            return {"draft": "Demo: drafting is not available here.", "demo": True}
+            return _trevor_draft(body or {})
         return None
 
     def _watchdog(self, method, path, qs, body):

@@ -304,3 +304,24 @@ def demo_session():
         reason = _ended(s, now)
         view = _session_view(s, now)
     return jsonify({**view, "active": reason is None, "ended": reason})
+
+
+# ---- keep the invented data fresh -------------------------------------------------------------------------------
+# The trip ends yesterday and today's points stop an hour before the build, so an old build would show "last location
+# 30 hours ago" and an empty 24h map. Rebuild it every DEMO_REFRESH_SECONDS (default hourly; 0 turns this off).
+REFRESH_SECONDS = int(os.environ.get("DEMO_REFRESH_SECONDS", 3600))
+
+
+def _refresh_loop():
+    while True:
+        time.sleep(REFRESH_SECONDS)
+        try:
+            problems = build_demo_db.rebuild_in_place(DEMO_DB)
+            if problems:
+                print("demo refresh skipped, leak check failed: " + "; ".join(problems), flush=True)
+        except Exception as e:  # keep serving the old data rather than die
+            print(f"demo refresh failed: {e}", flush=True)
+
+
+if REFRESH_SECONDS > 0:
+    threading.Thread(target=_refresh_loop, name="demo-refresh", daemon=True).start()
