@@ -178,6 +178,14 @@ def _journal_entries(db, qs):
 
 
 # ------------------------------------------------------------------ Watchdog
+def _openai_budget():
+    """Invented credit figures: the demo has no key and never contacts OpenAI."""
+    now = datetime.now(timezone.utc)
+    return {"configured": True, "currency": "usd", "starting": 25.0, "spent": 9.3712, "remaining": 15.6288,
+            "since": "2026-11-20", "low_threshold": 2.0, "low": False, "stale": False,
+            "as_of": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
 def _watchdog_status():
     now = NOW().strftime("%Y-%m-%d %H:%M:%S")
     return {"internet_ok": True, "lan_ok": True, "tailscale_ok": True, "api_ok": True, "shelly_ok": True,
@@ -288,6 +296,8 @@ class FakeRequests:
                 return _status(db)
             if path == "/metadata/backups":
                 return _backups()
+            if path == "/metadata/openai-budget":
+                return _openai_budget()
             if path == "/database/restore/list":
                 return {"backups": [{"filename": "demo-backup.db.zst.age", "size_bytes": 13107200}]}
             if path == "/database/restore/status":

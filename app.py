@@ -1341,6 +1341,20 @@ def watchdog_status():
         return jsonify({"error": "Watchdog unavailable", "checks": {}})
 
 
+@app.route("/api/openai/budget")
+@login_required
+def openai_budget():
+    """Estimated remaining OpenAI credit. TravelNet holds the Admin key and does the work (and the low-credit push);
+    this only relays its answer, so the Dashboard never sees a secret for it."""
+    try:
+        resp = requests.get(f"{FASTAPI_URL}/metadata/openai-budget", headers=fastapi_headers(), timeout=20)
+        if resp.status_code != 200:
+            return jsonify({"configured": True, "error": f"HTTP {resp.status_code}"})
+        return jsonify(resp.json())
+    except Exception:
+        return jsonify({"configured": True, "error": "TravelNet unavailable"})
+
+
 @app.route("/logs/stream")
 @login_required
 def logs_stream():
