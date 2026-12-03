@@ -2484,6 +2484,15 @@ def photo_hide(photo_id):
     return _photos_proxy("POST", photo_id, "/hide", request.get_json(silent=True) or {"hidden": True})
 
 
+@app.route("/api/photos/<int:photo_id>/comment", methods=["POST"])
+@login_required
+def photo_comment(photo_id):
+    """Set or clear the owner's comment on a photo, and whether Trevor may read it (off unless asked for)."""
+    body = request.get_json(silent=True) or {}
+    return _photos_proxy("POST", photo_id, "/comment",
+                         {"comment": str(body.get("comment") or ""), "trevor_visible": bool(body.get("trevor_visible"))})
+
+
 @app.route("/api/photos/<int:photo_id>", methods=["DELETE"])
 @login_required
 def photo_delete(photo_id):
