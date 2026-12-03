@@ -204,3 +204,10 @@ def test_the_gap_day_has_no_entry_and_the_retro_day_is_marked(client):
     assert len(gaps) == 1 and gaps[0]["entries"] == []
     every = client.get("/api/journal/days?mode=all").get_json()["days"]
     assert any(e["provenance"] == "retro" for d in every for e in d["entries"])
+
+
+def test_openai_credit_card_shows_invented_figures_and_the_demo_has_no_admin_key(client, demo):
+    start(client)
+    d = client.get("/api/openai/budget", headers=HDR).get_json()
+    assert d["configured"] is True and d["low"] is False and d["remaining"] == round(d["starting"] - d["spent"], 4)
+    assert not any("OPENAI" in k for k in os.environ), "the demo process must not hold any OpenAI key"

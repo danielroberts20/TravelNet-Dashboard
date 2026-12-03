@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { apiJson } from '../api'
 import { Badge } from '../components/Badge'
 import { StatTile } from '../components/StatTile'
+import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
 import { Card } from '../components/Card'
 import { timeSince, groupTablesByDomain, defaultGroupExpanded } from '../utils'
 
@@ -186,6 +187,7 @@ export default function Overview() {
   const [sysHealth,  setSysHealth]  = useState(null)
   const [fetchError, setFetchError] = useState(null)
   const [wdExpanded, setWdExpanded] = useState(false)
+  const [openaiBudget, setOpenaiBudget] = useState(null)
 
   useEffect(() => {
     apiJson('/api/overview').then(setOverview).catch(() => setFetchError('Failed to load overview data'))
@@ -193,6 +195,7 @@ export default function Overview() {
     apiJson('/api/backups').then(setBackups).catch(() => setFetchError('Failed to load backup data'))
     apiJson('/api/watchdog/status').then(setWatchdog).catch(() => {})
     apiJson('/api/system-health').then(setSysHealth).catch(() => {})
+    apiJson('/api/openai/budget').then(setOpenaiBudget).catch(() => {})
     const wdInterval = setInterval(() => {
       apiJson('/api/watchdog/status').then(setWatchdog).catch(() => {})
     }, 60000)
@@ -381,6 +384,9 @@ export default function Overview() {
           </Card>
         </>
       )}
+
+      {/* OpenAI credit (estimate; hidden when TravelNet has no key configured) */}
+      <OpenAiBudgetCard budget={openaiBudget} />
 
       {/* Server status */}
       <div style={{ marginBottom:'8px', display:'flex', alignItems:'center', gap:'12px' }}>
