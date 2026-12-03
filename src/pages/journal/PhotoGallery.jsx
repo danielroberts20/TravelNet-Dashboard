@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { API_BASE, apiFetch } from '../../api'
+import { COMMENT_MAX, attachLightboxKeys, commentForm } from '../../photoComment'
 
 export const thumbUrl = (id) => `${API_BASE}/api/photos/${id}/thumb`
 export const fullUrl  = (id) => `${API_BASE}/api/photos/${id}/full`
@@ -17,15 +18,19 @@ export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showT
   const p = photos[index]
 
   const go = useCallback((d) => onIndex((index + d + photos.length) % photos.length), [index, photos.length, onIndex])
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
-      else if (e.key === 'ArrowRight') go(1)
-      else if (e.key === 'ArrowLeft') go(-1)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [go, onClose])
+  const overlay = useRef(null)
+  // Take keyboard focus away from whatever was clicked before (a map, a button) so it cannot keep the arrow keys.
+  useEffect(() => { overlay.current?.focus() }, [])
+  useEffect(() => attachLightboxKeys(window, {
+    onPrev: () => go(-1), onNext: () => go(1), onClose,
+    onBlur: (el) => el?.blur?.(),
+  }), [go, onClose])
+
+  // The comment being edited; reset whenever another photo is shown.
+  const [draft, setDraft] = useState(null)
+  const [draftShared, setDraftShared] = useState(null)
+  useEffect(() => { setDraft(null); setDraftShared(null) }, [p?.id])
+  const form = commentForm(p, draft, draftShared)
 
   if (!p) return null
 
@@ -41,14 +46,27 @@ export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showT
     finally { setBusy(false) }
   }
 
+  async function saveComment() {
+    setBusy(true)
+    try {
+      const resp = await apiFetch(`/api/photos/${p.id}/comment`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment: form.text.trim(), trevor_visible: form.shared }) })
+      if (!resp.ok) { const d = await resp.json().catch(() => ({})); showToast?.(`Failed: ${d?.detail || d?.error || resp.status}`, 'var(--red)'); return }
+      showToast?.(form.text.trim() ? 'Comment saved.' : 'Comment removed.', 'var(--green)')
+      setDraft(null); setDraftShared(null)
+      onChanged?.()
+    } catch (e) { showToast?.(`Failed: ${e.message}`, 'var(--red)') }
+    finally { setBusy(false) }
+  }
+
   const btn = { background: 'rgba(0,0,0,.55)', border: '1px solid rgba(255,255,255,.25)', color: '#fff', borderRadius: 6,
     padding: '6px 12px', fontFamily: 'var(--mono)', fontSize: 12, cursor: 'pointer' }
   return (
-    <div onClick={(e) => { if (e.target === e.currentTarget) onClose() }} style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 800, display: 'flex',
-      flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16 }}>
-      <img key={p.id} src={fullUrl(p.id)} alt="" style={{ maxWidth: '95vw', maxHeight: '78vh', objectFit: 'contain',
-        borderRadius: 4, opacity: p.hidden ? 0.45 : 1 }} />
+    <div ref={overlay} tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) onClose() }} style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 800, display: 'flex', outline: 'none',
+      flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, overflowY: 'auto' }}>
+      <img key={p.id} src={fullUrl(p.id)} alt="" style={{ maxWidth: '95vw', maxHeight: onChanged ? '62vh' : '78vh',
+        objectFit: 'contain', borderRadius: 4, opacity: p.hidden ? 0.45 : 1 }} />
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', color: '#cfd6e8', fontSize: 12 }}>
         <button style={btn} onClick={() => go(-1)} disabled={photos.length < 2}>←</button>
         <span className="mono">{index + 1} / {photos.length} · {hhmm(p.taken_at, tz)}{p.latitude == null ? ' · no location' : ''}{p.hidden ? ' · hidden' : ''}</span>
@@ -63,6 +81,24 @@ export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showT
         </>}
         <button style={btn} onClick={onClose}>Close</button>
       </div>
+      {onChanged ? (
+        <div style={{ width: 'min(560px, 92vw)', display: 'flex', flexDirection: 'column', gap: 6, color: '#cfd6e8', fontSize: 12 }}>
+          <textarea value={form.text} maxLength={COMMENT_MAX} rows={2} placeholder="Add a comment about this photo…"
+            onChange={(e) => setDraft(e.target.value)} disabled={busy} aria-label="Photo comment"
+            style={{ width: '100%', resize: 'vertical', background: 'rgba(255,255,255,.08)', color: '#fff', padding: 8,
+              border: '1px solid rgba(255,255,255,.25)', borderRadius: 6, fontFamily: 'inherit', fontSize: 13 }} />
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', opacity: form.canShare ? 1 : 0.55 }}>
+              <input type="checkbox" checked={form.shared} disabled={busy || !form.canShare}
+                onChange={(e) => setDraftShared(e.target.checked)} />
+              Trevor can read this comment
+            </label>
+            <span className="mono" style={{ opacity: 0.7 }}>{form.remaining} left</span>
+            <button style={btn} disabled={busy || !form.dirty || form.tooLong} onClick={saveComment}>Save comment</button>
+          </div>
+          <div style={{ opacity: 0.75 }}>{form.shareNote}</div>
+        </div>
+      ) : (p.comment ? <div style={{ maxWidth: 'min(560px, 92vw)', color: '#cfd6e8', fontSize: 13, whiteSpace: 'pre-wrap' }}>{p.comment}</div> : null)}
     </div>
   )
 }
