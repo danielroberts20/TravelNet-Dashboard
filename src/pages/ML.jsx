@@ -46,6 +46,8 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const DOW_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 const DOMAINS_LIST = ['location', 'health', 'ml']
 const DOMAIN_LABEL = { location: 'Location', health: 'Health', ml: 'ML Outputs' }
+// Why a day's health is not complete (health_reason from /api/ml/completeness-heatmap)
+const HEALTH_REASON_LABEL = { not_closed: 'window still open', unresolved_gap: 'unresolved gap' }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -389,6 +391,9 @@ function CompletenessHeatmap({ heatmap, loading, error }) {
           ].map(([name, val]) => (
             <div key={name} style={{ color: val ? 'var(--green)' : 'var(--text-dim)', marginBottom: '2px' }}>
               {val ? '✓' : '○'} {name}
+              {name === 'health' && !val && HEALTH_REASON_LABEL[tooltip.day.health_reason] && (
+                <span style={{ color: 'var(--yellow)' }}> ({HEALTH_REASON_LABEL[tooltip.day.health_reason]})</span>
+              )}
             </div>
           ))}
           <div style={{ marginTop: '5px', color: 'var(--text-dim)', borderTop: '1px solid var(--border)', paddingTop: '5px' }}>
