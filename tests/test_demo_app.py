@@ -86,7 +86,11 @@ def test_every_allowed_read_works_without_touching_the_network(client, demo, mon
     monkeypatch.setattr(socket.socket, "connect", no_socket)
     start(client)
     bad = []
+    # Routes that need a query string get one that exists in the demo's invented correlation run.
+    query = {"ml_correlation_pair": "?x=avg_hrv_ms&y=sleep_hours&view=day_to_day&lag=0",
+             "ml_correlation_history": "?x=avg_hrv_ms&y=sleep_hours&view=day_to_day"}
     for endpoint, url in allowed_get_rules(demo):
+        url += query.get(endpoint, "")
         r = client.get(url, headers=HDR, buffered=False) if endpoint == "logs_stream" else client.get(url, headers=HDR)
         ok = r.status_code == 200 or (endpoint in ("codex_file", "photo_file") and r.status_code in (200, 404)) \
             or (endpoint == "db_download" and r.status_code == 403)       # downloading the (demo) DB is refused on purpose
@@ -94,6 +98,8 @@ def test_every_allowed_read_works_without_touching_the_network(client, demo, mon
             bad.append((endpoint, url, r.status_code, r.get_data(as_text=True)[:120] if endpoint != "logs_stream" else ""))
         if endpoint == "logs_stream":
             next(iter(r.response)); r.close()
+        if endpoint == "ml_correlation_pair":
+            assert len(r.get_json()["points"]) > 50 and r.get_json()["cell"]["robust"] == 1
     assert not bad, bad
 
 

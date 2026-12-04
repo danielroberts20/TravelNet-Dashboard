@@ -396,6 +396,16 @@ CREATE TABLE ml_causal_graph (
                     UNIQUE(version, edge_from, edge_to)
                 );
 
+CREATE TABLE ml_daily_features (
+                    run_id   INTEGER NOT NULL REFERENCES ml_runs(id) ON DELETE CASCADE,
+                    date     TEXT NOT NULL,
+                    feature  TEXT NOT NULL,
+                    value    REAL,
+                    baseline REAL,
+                    country_code TEXT,
+                    PRIMARY KEY (run_id, date, feature)
+                );
+
 CREATE TABLE ml_day_embeddings (
                     date                 TEXT PRIMARY KEY,
                     embedding_json       TEXT NOT NULL,
@@ -417,6 +427,26 @@ CREATE TABLE ml_destination_profiles (
                     model_version  TEXT,
                     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
                     UNIQUE(country_code, leg_start_date)
+                );
+
+CREATE TABLE ml_feature_correlations (
+                    run_id        INTEGER NOT NULL REFERENCES ml_runs(id) ON DELETE CASCADE,
+                    view          TEXT NOT NULL,
+                    lag           INTEGER NOT NULL,
+                    feature_x     TEXT NOT NULL,
+                    feature_y     TEXT NOT NULL,
+                    n             INTEGER NOT NULL,
+                    n_eff         REAL,
+                    spearman_rho  REAL,
+                    pearson_r     REAL,
+                    ci_low        REAL,
+                    ci_high       REAL,
+                    p_value       REAL,
+                    q_value       REAL,
+                    split_half_ok INTEGER,
+                    structural    INTEGER NOT NULL DEFAULT 0,
+                    robust        INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (run_id, view, lag, feature_x, feature_y)
                 );
 
 CREATE TABLE ml_location_cluster_members (
@@ -448,6 +478,21 @@ CREATE TABLE ml_location_segments (
                     source         TEXT NOT NULL DEFAULT 'model',
                     model_version  TEXT,
                     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+
+CREATE TABLE ml_runs (
+                    id            INTEGER PRIMARY KEY,
+                    model         TEXT NOT NULL,
+                    version       TEXT NOT NULL,
+                    status        TEXT NOT NULL CHECK (status IN ('running', 'success', 'failed')),
+                    compute_host  TEXT,
+                    started_at    TEXT NOT NULL,
+                    finished_at   TEXT,
+                    days_used     INTEGER,
+                    features_used INTEGER,
+                    params_json   TEXT,
+                    notes         TEXT,
+                    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
 CREATE TABLE ml_segments (
@@ -885,6 +930,8 @@ CREATE INDEX idx_lshortcuts_timestamp
 CREATE INDEX idx_ml_loc_seg_range
                     ON ml_location_segments(start_ts, end_ts)
             ;
+
+CREATE INDEX idx_ml_runs_model_status ON ml_runs(model, status, started_at);
 
 CREATE INDEX idx_ml_seg_start
                     ON ml_segments(start_ts);
