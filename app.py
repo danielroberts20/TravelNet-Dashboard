@@ -985,6 +985,165 @@ def ml_completeness_heatmap():
         return jsonify({"error": str(e)}), 500
 
 
+# ── ML: feature correlations ──────────────────────────────────────────────────
+# Written nightly by TravelNet's compute-feature-correlations flow into ml_runs,
+# ml_daily_features and ml_feature_correlations. These routes only read the latest successful run.
+ML_CORR_MODEL = "feature_correlations"
+ML_CORR_VIEWS = ("day_to_day", "within_country", "raw")
+ML_CORR_CELL_COLUMNS = ("feature_x", "feature_y", "n", "n_eff", "spearman_rho", "pearson_r", "ci_low", "ci_high",
+                        "q_value", "split_half_ok", "structural", "robust")
+
+
+def _ml_corr_tables_exist(conn):
+    names = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ml_runs','ml_feature_correlations','ml_daily_features')")}
+    return len(names) == 3
+
+
+def _ml_corr_latest_run(conn):
+    row = conn.execute(
+        "SELECT id, version, started_at, finished_at, days_used, features_used, params_json, notes FROM ml_runs "
+        "WHERE model = ? AND status = 'success' ORDER BY started_at DESC, id DESC LIMIT 1", (ML_CORR_MODEL,)).fetchone()
+    if not row:
+        return None
+    try:
+        notes = json.loads(row["notes"] or "{}")
+    except ValueError:
+        notes = {}
+    try:
+        params = json.loads(row["params_json"] or "{}")
+    except ValueError:
+        params = {}
+    return {"id": row["id"], "version": row["version"], "started_at": row["started_at"],
+            "finished_at": row["finished_at"], "days_used": row["days_used"], "features_used": row["features_used"],
+            "params": params, "notes": notes}
+
+
+def _ml_corr_lag():
+    try:
+        lag = int(request.args.get("lag", 0))
+    except ValueError:
+        return None
+    return lag if lag in (0, 1) else None
+
+
+def _r4(v):
+    return round(v, 4) if isinstance(v, float) else v
+
+
+@app.route("/api/ml/correlations")
+@login_required
+def ml_correlations():
+    """Latest correlation run for one lag: run details, the feature list and every cell in all three views."""
+    lag = _ml_corr_lag()
+    if lag is None:
+        return jsonify({"error": "lag must be 0 or 1"}), 400
+    try:
+        conn = get_db()
+        try:
+            if not _ml_corr_tables_exist(conn):
+                return jsonify({"run": None, "features": [], "views": {}, "status": "no_tables"})
+            run = _ml_corr_latest_run(conn)
+            if run is None:
+                return jsonify({"run": None, "features": [], "views": {}, "status": "no_run"})
+            notes = run.pop("notes")
+            views = {v: [] for v in ML_CORR_VIEWS}
+            for r in conn.execute(
+                    f"SELECT view, {', '.join(ML_CORR_CELL_COLUMNS)} FROM ml_feature_correlations "
+                    "WHERE run_id = ? AND lag = ? ORDER BY feature_x, feature_y", (run["id"], lag)):
+                if r["view"] in views:
+                    views[r["view"]].append([_r4(r[c]) for c in ML_CORR_CELL_COLUMNS])
+            return jsonify({
+                "status": "ok", "lag": lag, "run": run, "columns": list(ML_CORR_CELL_COLUMNS), "views": views,
+                "features": notes.get("features", []), "families": notes.get("families", []),
+                "excluded": {**notes.get("excluded_by_design", {}), **notes.get("excluded_this_run", {})},
+                "transit_days_excluded": notes.get("transit_days_excluded"),
+            })
+        finally:
+            conn.close()
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/ml/correlations/pair")
+@login_required
+def ml_correlation_pair():
+    """The days behind one cell: x on day d against y on day d+lag, as the chosen view sees them."""
+    lag = _ml_corr_lag()
+    view = request.args.get("view", "day_to_day")
+    x, y = request.args.get("x", ""), request.args.get("y", "")
+    if lag is None or view not in ML_CORR_VIEWS or not x or not y:
+        return jsonify({"error": "x, y, lag (0 or 1) and view are required"}), 400
+    try:
+        conn = get_db()
+        try:
+            if not _ml_corr_tables_exist(conn):
+                return jsonify({"points": [], "cell": None})
+            run = _ml_corr_latest_run(conn)
+            if run is None:
+                return jsonify({"points": [], "cell": None})
+            keys = {f.get("key") for f in run["notes"].get("features", [])}
+            if x not in keys or y not in keys:
+                return jsonify({"error": "unknown feature"}), 404
+            if view == "day_to_day":
+                vx, vy = "fx.value - fx.baseline", "fy.value - fy.baseline"
+            else:
+                vx, vy = "fx.value", "fy.value"
+            rows = [r for r in conn.execute(f"""
+                SELECT fx.date AS date, {vx} AS x, {vy} AS y, fx.country_code AS country
+                FROM ml_daily_features fx
+                JOIN ml_daily_features fy
+                  ON fy.run_id = fx.run_id AND fy.feature = :y AND fy.date = date(fx.date, '+' || :lag || ' day')
+                WHERE fx.run_id = :run AND fx.feature = :x
+                ORDER BY fx.date
+            """, {"run": run["id"], "x": x, "y": y, "lag": lag}) if r["x"] is not None and r["y"] is not None]
+            cell = None
+            for fx, fy in ((x, y), (y, x)) if lag == 0 else ((x, y),):
+                c = conn.execute(
+                    f"SELECT {', '.join(ML_CORR_CELL_COLUMNS)} FROM ml_feature_correlations "
+                    "WHERE run_id = ? AND view = ? AND lag = ? AND feature_x = ? AND feature_y = ?",
+                    (run["id"], view, lag, fx, fy)).fetchone()
+                if c:
+                    cell = {k: _r4(c[k]) for k in ML_CORR_CELL_COLUMNS}
+                    break
+            return jsonify({"view": view, "lag": lag, "run_id": run["id"], "cell": cell,
+                            "points": [{"date": r["date"], "x": _r4(r["x"]), "y": _r4(r["y"]),
+                                        "country": r["country"]} for r in rows]})
+        finally:
+            conn.close()
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/ml/correlations/history")
+@login_required
+def ml_correlation_history():
+    """One same-day pair's Spearman rho across the kept runs (newest last), to show how it formed."""
+    view = request.args.get("view", "day_to_day")
+    x, y = request.args.get("x", ""), request.args.get("y", "")
+    if view not in ML_CORR_VIEWS or not x or not y:
+        return jsonify({"error": "x, y and view are required"}), 400
+    try:
+        conn = get_db()
+        try:
+            if not _ml_corr_tables_exist(conn):
+                return jsonify({"history": []})
+            rows = conn.execute("""
+                SELECT r.started_at, c.n, c.spearman_rho, c.ci_low, c.ci_high, c.q_value, c.robust
+                FROM ml_feature_correlations c JOIN ml_runs r ON r.id = c.run_id
+                WHERE r.model = ? AND r.status = 'success' AND c.view = ? AND c.lag = 0
+                  AND ((c.feature_x = ? AND c.feature_y = ?) OR (c.feature_x = ? AND c.feature_y = ?))
+                ORDER BY r.started_at, r.id
+            """, (ML_CORR_MODEL, view, x, y, y, x)).fetchall()
+            return jsonify({"history": [{"run_at": r["started_at"], "n": r["n"], "rho": _r4(r["spearman_rho"]),
+                                         "ci_low": _r4(r["ci_low"]), "ci_high": _r4(r["ci_high"]),
+                                         "q": _r4(r["q_value"]), "robust": r["robust"]} for r in rows]})
+        finally:
+            conn.close()
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 # ── Schedule / Prefect ────────────────────────────────────────────────────────
 
 try:

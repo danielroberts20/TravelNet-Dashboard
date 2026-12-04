@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiJson } from '../api'
+import FeatureCorrelations from '../components/FeatureCorrelations'
 
 // ── Static data ───────────────────────────────────────────────────────────────
 
@@ -13,6 +14,7 @@ const PHASES = [
 ]
 
 const MODEL_REGISTRY = [
+  { model: 'Feature Correlations',             phase: 1, requirement: '30 shared days per pair',   status: 'Deployed',            eta: 'Now' },
   { model: 'Transport Mode Classifier',        phase: 1, requirement: '60+ days GPS',              status: 'Planned',             eta: 'Australia (month 2)' },
   { model: 'Spend Anomaly Detection',          phase: 1, requirement: '60 days spend',             status: 'Planned',             eta: 'Australia (month 2)' },
   { model: 'Movement Novelty Score',           phase: 1, requirement: 'Day 1+',                    status: 'Planned',             eta: 'Australia (month 1)' },
@@ -645,45 +647,6 @@ function ModelRegistry() {
   )
 }
 
-// ── Section 6: Correlation matrix placeholder ─────────────────────────────────
-
-function CorrelationPlaceholder({ heatmap }) {
-  const days    = heatmap?.days ?? []
-  const complete = days.filter(d => d.score === 5).length
-  const THRESHOLD = 30
-  const pct = Math.min(Math.round(complete / THRESHOLD * 100), 100)
-
-  return (
-    <>
-      <div style={{ marginBottom: '8px' }}>
-        <span className="card-title">Feature Correlation Matrix</span>
-      </div>
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '16px' }}>
-          Requires {THRESHOLD}+ complete daily_summary rows
-        </div>
-        <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '20px', textAlign: 'center' }}>
-          <div style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--text-hi)', marginBottom: '12px' }}>
-            {complete} / {THRESHOLD} complete days
-          </div>
-          <div className="progress-bar-bg" style={{ maxWidth: '280px', margin: '0 auto 14px' }}>
-            <div
-              className={`progress-bar-fill${pct >= 100 ? '' : pct > 60 ? ' warn' : ''}`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-dim)', lineHeight: 1.6, maxWidth: '480px', margin: '0 auto' }}>
-            Once you have {THRESHOLD}+ fully-complete days, this section will show Pearson correlations
-            between all ML feature columns in daily_summary — revealing which health, movement, and
-            spend signals co-vary most strongly.
-            {/* TODO: compute correlations client-side from /api/ml/daily-summary-features recent values */}
-          </div>
-        </div>
-      </div>
-    </>
-  )
-}
-
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function ML() {
@@ -736,7 +699,7 @@ export default function ML() {
 
       <ModelRegistry />
 
-      <CorrelationPlaceholder heatmap={heatmap} />
+      <FeatureCorrelations />
     </>
   )
 }

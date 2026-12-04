@@ -95,3 +95,12 @@ def test_new_real_table_without_fixture_still_builds(tmp_path):
     out = tmp_path / "d.db"
     demo.build(out, schema=schema, anchor=ANCHOR)
     assert sqlite3.connect(out).execute("SELECT COUNT(*) FROM brand_new").fetchone()[0] == 1
+
+
+def test_ml_page_has_one_invented_correlation_run_ending_at_the_anchor(db):
+    conn = sqlite3.connect(db)
+    assert conn.execute("SELECT status, model FROM ml_runs").fetchall() == [("success", "feature_correlations")]
+    assert conn.execute("SELECT MAX(date) FROM ml_daily_features").fetchone()[0] == ANCHOR.isoformat()
+    assert conn.execute("SELECT COUNT(DISTINCT country_code) FROM ml_daily_features").fetchone()[0] == 2
+    robust = conn.execute("SELECT COUNT(*) FROM ml_feature_correlations WHERE robust = 1").fetchone()[0]
+    assert robust >= 3

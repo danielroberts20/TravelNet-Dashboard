@@ -12,6 +12,7 @@ import random
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 BOX = (10.0, 20.0, -155.0, -145.0)  # lat_min, lat_max, lon_min, lon_max
 START = (14.00, -150.00)  # "Example City"
@@ -25,6 +26,8 @@ ROW_CAPS = {
     "fx_rates": 5, "health_quantity": 5, "health_heart_rate": 6, "health_sleep": 5,
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2,
+    # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
+    "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
 }
 
 
@@ -219,13 +222,47 @@ def _upload_log(days):
              "period_end": days[-1].isoformat(), "row_count": 4, "inferred": 0, "uploaded_at": _ts(days[-1], 9)} for i in range(2)]
 
 
+# ------------------------------------------------- feature correlations (ML page)
+ML_FIXTURE = Path(__file__).with_name("ml_correlations.json")
+_ML_COLUMNS = ("view", "lag", "feature_x", "feature_y", "n", "n_eff", "spearman_rho", "pearson_r", "ci_low", "ci_high",
+               "p_value", "q_value", "split_half_ok", "structural", "robust")
+
+
+def _ml_fixture():
+    return json.loads(ML_FIXTURE.read_text())
+
+
+def _ml_shift(days):
+    """Days to add to the fixture's dates so its last day is the demo's last trip day."""
+    return (days[-1] - date.fromisoformat(_ml_fixture()["last_date"])).days
+
+
+def _ml_runs(days):
+    fx = _ml_fixture()
+    return [{"id": 1, "model": "feature_correlations", "version": fx["version"], "status": "success",
+             "compute_host": "demo", "started_at": _ts(days[-1], 9, 40), "finished_at": _ts(days[-1], 9, 41),
+             "days_used": fx["days_used"], "features_used": len(fx["notes"]["features"]),
+             "params_json": json.dumps(fx["params"]), "notes": json.dumps(fx["notes"])}]
+
+
+def _ml_correlations(days):
+    return [{"run_id": 1, **{c: r[c] for c in _ML_COLUMNS}} for r in _ml_fixture()["correlations"]]
+
+
+def _ml_daily_features(days):
+    shift = timedelta(days=_ml_shift(days))
+    return [{"run_id": 1, "date": (date.fromisoformat(d) + shift).isoformat(), "feature": f, "value": v, "baseline": b,
+             "country_code": cc} for d, f, v, b, cc in _ml_fixture()["daily_features"]]
+
+
 TRIP_BUILDERS = {
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
     "transactions": _transactions, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
     "health_sleep": _sleep, "state_of_mind": _mood, "mood_labels": _mood_labels, "cron_results": _crons,
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
-    "upload_log": _upload_log,
+    "upload_log": _upload_log, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
+    "ml_daily_features": _ml_daily_features,
 }
 
 
