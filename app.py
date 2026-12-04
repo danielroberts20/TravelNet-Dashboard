@@ -723,6 +723,10 @@ def prune_execute_proxy():
 
 # ── ML section ────────────────────────────────────────────────────────────────
 
+# Health gap groups (TravelNet health_gaps/config.py) whose unresolved gaps stop a day counting as
+# health-complete on the ML heatmap. Walking metrics and the sparse single metrics are left out.
+ML_HEALTH_GAP_GROUPS = ("sleep", "watch_vitals", "activity_totals")
+
 
 @app.route("/api/ml/meta")
 @login_required
@@ -909,10 +913,23 @@ def ml_completeness_heatmap():
         def col_case(col):
             return col in actual
 
-        health_expr = (
-            "CASE WHEN sleep_duration_hr IS NOT NULL AND resting_hr IS NOT NULL THEN 1 ELSE 0 END"
-            if col_case("sleep_duration_hr") and col_case("resting_hr") else "0"
-        )
+        # Health: the day's health window has closed (TravelNet sets health_complete four days after the
+        # date) and no unresolved health gap in a core group overlaps it. A missing night the gap check
+        # chose not to chase, or a gap already requested and settled, does not block the day.
+        health_closed_expr = "COALESCE(health_complete, 0)" if col_case("health_complete") else "0"
+        has_gap_table = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='health_gap_events'"
+        ).fetchone()
+        if has_gap_table and col_case("utc_start") and col_case("utc_end"):
+            open_gap_expr = f"""EXISTS (
+                SELECT 1 FROM health_gap_events g
+                WHERE g.status IN ('open', 'confirmed')
+                  AND g.group_key IN ({", ".join(f"'{k}'" for k in ML_HEALTH_GAP_GROUPS)})
+                  AND g.window_start < daily_summary.utc_end
+                  AND (g.window_end IS NULL OR g.window_end > daily_summary.utc_start)
+            )"""
+        else:
+            open_gap_expr = "0"
         location_expr = (
             "CASE WHEN distance_km IS NOT NULL OR movement_entropy IS NOT NULL THEN 1 ELSE 0 END"
             if col_case("distance_km") or col_case("movement_entropy") else "0"
@@ -935,7 +952,8 @@ def ml_completeness_heatmap():
         rows = conn.execute(f"""
             SELECT
                 date,
-                {health_expr}   AS health_complete,
+                {health_closed_expr} AS health_closed,
+                {open_gap_expr}      AS health_open_gap,
                 {location_expr} AS location_complete,
                 {pi_expr}       AS pi_complete,
                 {spend_expr}    AS spend_complete,
@@ -946,10 +964,14 @@ def ml_completeness_heatmap():
 
         days = []
         for r in rows:
-            hc, lc, pc, sc, wc = r[1] or 0, r[2] or 0, r[3] or 0, r[4] or 0, r[5] or 0
+            closed, open_gap = r[1] or 0, r[2] or 0
+            lc, pc, sc, wc = r[3] or 0, r[4] or 0, r[5] or 0, r[6] or 0
+            hc = 1 if closed and not open_gap else 0
+            reason = None if hc else ("not_closed" if not closed else "unresolved_gap")
             days.append({
                 "date":              r[0],
                 "health_complete":   hc,
+                "health_reason":     reason,
                 "location_complete": lc,
                 "pi_complete":       pc,
                 "spend_complete":    sc,
