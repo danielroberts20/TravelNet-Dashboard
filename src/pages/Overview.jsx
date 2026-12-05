@@ -4,6 +4,7 @@ import { apiJson } from '../api'
 import { Badge } from '../components/Badge'
 import { StatTile } from '../components/StatTile'
 import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
+import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
 import { timeSince, groupTablesByDomain, defaultGroupExpanded } from '../utils'
 
@@ -387,6 +388,7 @@ export default function Overview() {
 
       {/* OpenAI credit (estimate; hidden when TravelNet has no key configured) */}
       <OpenAiBudgetCard budget={openaiBudget} />
+      <ComputePcCard />
 
       {/* Server status */}
       <div style={{ marginBottom:'8px', display:'flex', alignItems:'center', gap:'12px' }}>

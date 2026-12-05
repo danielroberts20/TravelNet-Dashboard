@@ -255,6 +255,19 @@ def _ml_daily_features(days):
              "country_code": cc} for d, f, v, b, cc in _ml_fixture()["daily_features"]]
 
 
+def _compute_power(days):
+    """One invented wake of the GPU PC with a power-guard report (shadow mode, 24 h limit, a lease)."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    iso = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")
+    boot = now - timedelta(hours=2)
+    hb = {"guard_version": "2", "mode": "shadow", "boot_time": iso(boot), "situation": "wake", "reason": "lease",
+          "deadline": iso(now + timedelta(hours=26)), "humans": [], "wsl_up": True, "action": "none",
+          "lease_source": "online", "ssh_logins": []}
+    return [{"id": 1, "woken_at": iso(boot), "source": "dashboard", "lease_until": iso(now + timedelta(hours=26)),
+             "lease_reason": "demo training run", "lease_set_at": iso(boot), "last_heartbeat_at": iso(now - timedelta(minutes=4)),
+             "last_heartbeat_json": json.dumps(hb), "booted_at": iso(boot), "notified_json": "{}"}]
+
+
 TRIP_BUILDERS = {
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
@@ -262,7 +275,7 @@ TRIP_BUILDERS = {
     "health_sleep": _sleep, "state_of_mind": _mood, "mood_labels": _mood_labels, "cron_results": _crons,
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
     "upload_log": _upload_log, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
-    "ml_daily_features": _ml_daily_features,
+    "ml_daily_features": _ml_daily_features, "compute_power": _compute_power,
 }
 
 
