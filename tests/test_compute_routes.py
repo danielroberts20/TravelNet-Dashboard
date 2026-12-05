@@ -50,9 +50,10 @@ def test_state_combines_lease_reachability_and_the_last_report(db, client):
                   ("2026-12-05T09:55:00Z", json.dumps(hb)))
     db[1].execute("INSERT INTO compute_power (source) VALUES ('api')")   # a newer row with no report yet
     db[1].commit()
-    with patch.object(dashboard.requests, "get", side_effect=[resp(200, LEASE), resp(200, {"active": True})]):
+    with patch.object(dashboard.requests, "get", side_effect=[resp(200, LEASE), resp(200, {"active": True, "polling": True, "changed_at": "2026-12-05T09:50:00Z"})]):
         out = client.get("/api/compute/state").get_json()
     assert out["lease"] == LEASE and out["ssh_reachable"] is True and out["error"] is None
+    assert out["ssh_polling"] is True and out["ssh_changed_at"] == "2026-12-05T09:50:00Z"
     assert out["heartbeat"]["at"] == "2026-12-05T09:55:00Z" and out["heartbeat"]["mode"] == "shadow"
     assert "ssh_logins" not in out["heartbeat"]          # login addresses are not passed to the page
 

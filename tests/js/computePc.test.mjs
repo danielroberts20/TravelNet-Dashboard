@@ -51,7 +51,7 @@ test('a person signed in means no automatic shutdown', () => {
 
 test('lease text and end-lease availability', () => {
   const withLease = { ...lease, lease_until: '2026-12-06T22:00:00Z', lease_reason: 'training' }
-  const d = describeComputePc({ lease: withLease, heartbeat: null }, NOW)
+  const d = describeComputePc({ lease: withLease, heartbeat: null }, NOW)   // no current report: the lease line shows
   assert.equal(d.hasLease, true)
   assert.equal(d.leaseText, 'Kept on until 2026-12-06 22:00 UTC (36 h left): training')
   assert.equal(describeComputePc({ lease: { ...lease, lease_until: '2026-12-05T09:00:00Z' } }, NOW).hasLease, false)
@@ -100,4 +100,27 @@ test('the lease hint says plainly that Keep on does not wake the PC', () => {
   assert.match(leaseHint('off'), /does not turn the PC on: press Wake/)
   assert.match(leaseHint('unknown'), /does not turn the PC on/)
   assert.match(leaseHint('on'), /stays on until it ends/)
+})
+
+test('turned off at home: TravelNet saw it go unreachable after the last report', () => {
+  const base = { lease, ssh_reachable: false, ssh_polling: true, heartbeat: hb({ at: '2026-12-05T09:55:00Z' }) }
+  assert.equal(describeComputePc({ ...base, ssh_changed_at: '2026-12-05T09:57:00Z' }, NOW).status, 'off')
+  // unreachable since before the report (for example WSL down while Windows is in use): the report still counts
+  assert.equal(describeComputePc({ ...base, ssh_changed_at: '2026-12-05T09:00:00Z' }, NOW).status, 'on')
+  // TravelNet not watching (no wake since its last restart): the report counts
+  assert.equal(describeComputePc({ ...base, ssh_polling: false, ssh_changed_at: '2026-12-05T09:57:00Z' }, NOW).status, 'on')
+})
+
+test('only the deadline that applies is shown', () => {
+  const shortLease = { ...lease, lease_until: '2026-12-05T14:00:00Z', lease_reason: 'testing' }
+  // the 24 h limit is later than the lease: one line, the limit; no separate lease line
+  const d = describeComputePc({ lease: shortLease, heartbeat: hb() }, NOW)
+  assert.match(d.deadline.text, /24 h limit after a TravelNet wake/)
+  assert.equal(d.leaseText, null)
+  assert.equal(d.hasLease, true)            // End lease stays available
+  // the lease is later: the one line names it with its reason
+  const longLease = { ...lease, lease_until: '2026-12-07T08:00:00Z', lease_reason: 'training run' }
+  const d2 = describeComputePc({ lease: longLease, heartbeat: hb({ reason: 'lease', deadline: '2026-12-07T08:00:00Z' }) }, NOW)
+  assert.match(d2.deadline.text, /\(lease: training run\)$/)
+  assert.equal(d2.leaseText, null)
 })
