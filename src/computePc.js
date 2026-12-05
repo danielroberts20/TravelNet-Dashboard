@@ -36,7 +36,11 @@ export function describeComputePc(state, nowMs = Date.now()) {
   // Also not if TravelNet is watching the PC and saw it become unreachable after the report (someone turned it off at
   // home: power button, Start > Shut down).
   const wentOffAt = state.ssh_polling === true && state.ssh_reachable === false ? parse(state.ssh_changed_at) : null
-  const fresh = hbAt !== null && nowMs - hbAt <= FRESH_MINUTES * 60000 && !(requestedAt !== null && requestedAt > hbAt)
+  const recent = hbAt !== null && nowMs - hbAt <= FRESH_MINUTES * 60000
+  // The guard's own report that it is turning the PC off (live mode, or a shutdown the owner asked for, which it carries
+  // out even in shadow mode). It shuts down a minute after reporting, so the report no longer means "on".
+  const guardOff = recent && hb.action === 'shutdown' && (hb.mode === 'live' || hb.reason === 'shutdown_requested')
+  const fresh = recent && !guardOff && !(requestedAt !== null && requestedAt > hbAt)
     && !(wentOffAt !== null && wentOffAt > hbAt)
   const on = state.ssh_reachable === true || fresh
   const status = on ? 'on' : (state.error && !hb ? 'unknown' : 'off')
@@ -81,6 +85,7 @@ export function describeComputePc(state, nowMs = Date.now()) {
     maxLeaseHours: lease.lease_max_hours || 168,
     canWake: status !== 'on',
     canShutdown: status === 'on',
+    guardOff,
     error: state.error || null,
   }
 }
@@ -95,6 +100,23 @@ export function validLeaseHours(value, maxHours = 168) {
 export const TRANSITIONS = {
   wake: { target: 'on', expectedMs: 60000, limitMs: 300000, label: 'Waking the PC', usual: 'usually about a minute' },
   shutdown: { target: 'off', expectedMs: 20000, limitMs: 180000, label: 'Shutting down', usual: 'usually under 30 s' },
+  // No SSH route reached the PC (WSL down and no Windows route): TravelNet recorded the request and the PC's power guard
+  // carries it out at its next check. Done when the guard reports it is turning the PC off (progressStatus below).
+  shutdown_requested: { target: 'off', expectedMs: 300000, limitMs: 900000, label: 'Shutdown requested',
+    usual: 'no SSH route reached the PC; its power guard turns it off at its next check, within 10 min' },
+}
+
+// Which transition a Shut down answer starts: TravelNet says "sent" when an SSH route took the command and
+// "requested" when none did (the guard will act). Older TravelNet answers count as sent.
+export function shutdownKind(body) {
+  return body && body.status === 'requested' ? 'shutdown_requested' : 'shutdown'
+}
+
+// The status the progress bar watches. For a requested shutdown the card's own status is "off" as soon as the request
+// is recorded, so that would finish the bar at once; wait for the guard's report instead.
+export function progressStatus(kind, d) {
+  if (kind === 'shutdown_requested') return d.guardOff ? 'off' : 'on'
+  return d.status
 }
 
 export function transitionProgress(kind, startedMs, nowMs, status) {
@@ -106,7 +128,8 @@ export function transitionProgress(kind, startedMs, nowMs, status) {
   if (elapsed > t.limitMs) {
     return { pct: 100, done: false, timedOut: true,
       text: kind === 'wake' ? `The PC is still not reachable after ${clock}. It may be off at the wall, or WSL did not start.`
-                            : `The PC still looks on after ${clock}. Check it, or try Shut down again.` }
+        : kind === 'shutdown_requested' ? `The power guard has not reported turning the PC off after ${clock}. Someone may be signed in at the PC, or the guard is not running.`
+        : `The PC still looks on after ${clock}. Check it, or try Shut down again.` }
   }
   const pct = elapsed <= t.expectedMs
     ? 80 * elapsed / t.expectedMs
