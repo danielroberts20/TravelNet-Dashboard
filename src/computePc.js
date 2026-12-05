@@ -108,3 +108,9 @@ export function transitionProgress(kind, startedMs, nowMs, status) {
 }
 
 export const POLL_MS = { idle: 30000, transition: 5000 }
+
+// What "Keep on" does, said plainly: a lease only keeps the PC on for longer; it never turns it on.
+export function leaseHint(status) {
+  if (status === 'on') return 'Keep on sets a lease: the PC stays on until it ends (the power guard waits for it).'
+  return 'Keep on only sets a lease. It does not turn the PC on: press Wake as well (in either order).'
+}

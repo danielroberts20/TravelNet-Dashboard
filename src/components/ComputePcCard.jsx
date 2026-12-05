@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from './Card'
 import { apiFetch, apiJson } from '../api'
-import { POLL_MS, describeComputePc, transitionProgress, validLeaseHours } from '../computePc'
+import { POLL_MS, describeComputePc, leaseHint, transitionProgress, validLeaseHours } from '../computePc'
 
 // The GPU PC's power state and controls. TravelNet owns the policy (24 h after a wake, leases, the power guard on the
 // PC); this card shows it and relays Wake / Keep on / End lease / Shut down.
@@ -100,6 +100,9 @@ export default function ComputePcCard() {
             onClick={() => act('End lease', '/api/compute/lease', { method: 'DELETE' })}>End lease</button>}
           <button type="button" className="btn btn-danger btn-sm" disabled={busy || !d.canShutdown || (transition && !progress?.done)}
             onClick={() => { if (window.confirm('Shut the compute PC down now?')) act('Shut down', '/api/compute/shutdown', { method: 'POST' }, 'shutdown') }}>Shut down</button>
+        </div>
+        <div style={{ fontSize: '11px', marginTop: '6px', color: d.status === 'on' ? 'var(--text-dim)' : 'var(--yellow)' }}>
+          {leaseHint(d.status)}
         </div>
         {message && <div style={{ fontSize: '12px', marginTop: '8px', color: message.tone === 'ok' ? 'var(--green)' : 'var(--red)' }}>{message.text}</div>}
       </Card>

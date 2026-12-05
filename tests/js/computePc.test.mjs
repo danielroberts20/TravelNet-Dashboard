@@ -93,3 +93,11 @@ test('progress: fills over the usual time, creeps, finishes, times out', () => {
   assert.equal(transitionProgress('shutdown', t0, 10000, 'off').done, true)
   assert.equal(transitionProgress('nope', t0, 1, 'on'), null)
 })
+
+import { leaseHint } from '../../src/computePc.js'
+
+test('the lease hint says plainly that Keep on does not wake the PC', () => {
+  assert.match(leaseHint('off'), /does not turn the PC on: press Wake/)
+  assert.match(leaseHint('unknown'), /does not turn the PC on/)
+  assert.match(leaseHint('on'), /stays on until it ends/)
+})
