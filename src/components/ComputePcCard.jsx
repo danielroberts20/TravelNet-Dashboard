@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from './Card'
 import { apiFetch, apiJson } from '../api'
-import { POLL_MS, describeComputePc, leaseHint, transitionProgress, validLeaseHours } from '../computePc'
+import { POLL_MS, describeComputePc, leaseHint, progressStatus, shutdownKind, transitionProgress, validLeaseHours } from '../computePc'
 
 // The GPU PC's power state and controls. TravelNet owns the policy (24 h after a wake, leases, the power guard on the
 // PC); this card shows it and relays Wake / Keep on / End lease / Shut down.
@@ -11,7 +11,7 @@ export default function ComputePcCard() {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
-  const [transition, setTransition] = useState(null)   // { kind: 'wake' | 'shutdown', started: ms }
+  const [transition, setTransition] = useState(null)   // { kind: 'wake' | 'shutdown' | 'shutdown_requested', started: ms }
   const [now, setNow] = useState(Date.now())
 
   const load = useCallback(() => {
@@ -27,7 +27,7 @@ export default function ComputePcCard() {
   }, [load, transition])
 
   const d = describeComputePc(state, transition ? now : Date.now())
-  const progress = transition ? transitionProgress(transition.kind, transition.started, now, d.status) : null
+  const progress = transition ? transitionProgress(transition.kind, transition.started, now, progressStatus(transition.kind, d)) : null
 
   // Finished: show the full bar briefly, then clear it. Timed out: leave the message up for a minute.
   useEffect(() => {
@@ -44,7 +44,8 @@ export default function ComputePcCard() {
     try {
       const resp = await apiFetch(url, { headers: { 'Content-Type': 'application/json' }, ...options })
       const body = await resp.json().catch(() => ({}))
-      if (resp.ok && kind) { setTransition({ kind, started: Date.now() }); setNow(Date.now()) }
+      const k = typeof kind === 'function' ? kind(body) : kind
+      if (resp.ok && k) { setTransition({ kind: k, started: Date.now() }); setNow(Date.now()) }
       setMessage(resp.ok ? (kind ? null : { tone: 'ok', text: `${label}: done` })
         : { tone: 'err', text: `${label}: ${body.error || body.detail || 'HTTP ' + resp.status}` })
     } catch (e) {
@@ -100,7 +101,7 @@ export default function ComputePcCard() {
           {d.hasLease && <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
             onClick={() => act('End lease', '/api/compute/lease', { method: 'DELETE' })}>End lease</button>}
           <button type="button" className="btn btn-danger btn-sm" disabled={busy || !d.canShutdown || (transition && !progress?.done)}
-            onClick={() => { if (window.confirm('Shut the compute PC down now?')) act('Shut down', '/api/compute/shutdown', { method: 'POST' }, 'shutdown') }}>Shut down</button>
+            onClick={() => { if (window.confirm('Shut the compute PC down now?')) act('Shut down', '/api/compute/shutdown', { method: 'POST' }, shutdownKind) }}>Shut down</button>
         </div>
         <div style={{ fontSize: '11px', marginTop: '6px', color: d.status === 'on' ? 'var(--text-dim)' : 'var(--yellow)' }}>
           {leaseHint(d.status)}

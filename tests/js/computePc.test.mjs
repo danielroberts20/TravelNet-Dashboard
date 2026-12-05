@@ -124,3 +124,32 @@ test('only the deadline that applies is shown', () => {
   assert.match(d2.deadline.text, /\(lease: training run\)$/)
   assert.equal(d2.leaseText, null)
 })
+
+import { shutdownKind, progressStatus } from '../../src/computePc.js'
+
+test('a shutdown no SSH route reached waits for the power guard (2026-12-05)', () => {
+  assert.equal(shutdownKind({ status: 'sent', route: 'windows' }), 'shutdown')
+  assert.equal(shutdownKind({ status: 'requested', route: null }), 'shutdown_requested')
+  assert.equal(shutdownKind({ status: 'shutdown command sent' }), 'shutdown')   // older TravelNet
+  // the request alone makes the card say off, but the bar keeps going until the guard reports
+  const requested = { lease: { ...lease, shutdown_requested_at: '2026-12-05T09:58:00Z' }, ssh_reachable: false,
+    heartbeat: hb({ at: '2026-12-05T09:55:00Z' }) }
+  const d = describeComputePc(requested, NOW)
+  assert.equal(d.status, 'off')
+  assert.equal(progressStatus('shutdown_requested', d), 'on')
+  const p = transitionProgress('shutdown_requested', 0, 120000, progressStatus('shutdown_requested', d))
+  assert.ok(!p.done && /within 10 min/.test(p.text))
+  // the guard's next report says it is turning the PC off (shadow mode, owner's request): off, and the bar finishes
+  requested.heartbeat = hb({ at: '2026-12-05T09:59:00Z', action: 'shutdown', reason: 'shutdown_requested', deadline: '2026-12-05T09:58:00Z' })
+  const after = describeComputePc(requested, NOW)
+  assert.equal(after.status, 'off')
+  assert.equal(transitionProgress('shutdown_requested', 0, 240000, progressStatus('shutdown_requested', after)).done, true)
+  // too long without the guard acting
+  assert.match(transitionProgress('shutdown_requested', 0, 1000000, 'on').text, /Someone may be signed in/)
+})
+
+test('a shadow report of an automatic shutdown still means on; a live one means off', () => {
+  const past = { deadline: '2026-12-05T09:00:00Z', action: 'shutdown', reason: 'grace' }
+  assert.equal(describeComputePc({ lease, heartbeat: hb(past) }, NOW).status, 'on')
+  assert.equal(describeComputePc({ lease, heartbeat: hb({ ...past, mode: 'live' }) }, NOW).status, 'off')
+})
