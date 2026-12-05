@@ -186,6 +186,15 @@ def _openai_budget():
             "as_of": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
+def _compute_lease():
+    """An invented PC woken two hours ago with a lease until tomorrow; the demo never wakes or shuts anything down."""
+    now = datetime.now(timezone.utc)
+    iso = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"woken_at": iso(now - timedelta(hours=2)), "lease_until": iso(now + timedelta(hours=26)),
+            "lease_reason": "demo training run", "shutdown_requested_at": None, "server_time": iso(now),
+            "hard_limit_hours": 24.0, "grace_minutes": 60.0, "lease_max_hours": 168.0, "wake_window_seconds": 600}
+
+
 def _watchdog_status():
     now = NOW().strftime("%Y-%m-%d %H:%M:%S")
     return {"internet_ok": True, "lan_ok": True, "tailscale_ok": True, "api_ok": True, "shelly_ok": True,
@@ -298,6 +307,10 @@ class FakeRequests:
                 return _backups()
             if path == "/metadata/openai-budget":
                 return _openai_budget()
+            if path == "/compute/lease":
+                return _compute_lease()
+            if path == "/compute/pc-status":
+                return {"active": True}
             if path == "/database/restore/list":
                 return {"backups": [{"filename": "demo-backup.db.zst.age", "size_bytes": 13107200}]}
             if path == "/database/restore/status":

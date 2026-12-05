@@ -16,6 +16,21 @@ CREATE TABLE cellular_state (
                 UNIQUE(shortcut_id, provider_name, radio)
             );
 
+CREATE TABLE compute_power (
+                    id                     INTEGER PRIMARY KEY,
+                    woken_at               TEXT,
+                    source                 TEXT NOT NULL,
+                    lease_until            TEXT,
+                    lease_reason           TEXT,
+                    lease_set_at           TEXT,
+                    shutdown_requested_at  TEXT,
+                    last_heartbeat_at      TEXT,
+                    last_heartbeat_json    TEXT,
+                    booted_at              TEXT,
+                    notified_json          TEXT NOT NULL DEFAULT '{}',
+                    created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+
 CREATE TABLE cost_of_living (
                     id               INTEGER PRIMARY KEY AUTOINCREMENT,
                     country_code     TEXT NOT NULL,       -- ISO 3166-1 alpha-2, e.g. "AU"

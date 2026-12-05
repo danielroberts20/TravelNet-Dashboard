@@ -1536,6 +1536,94 @@ def openai_budget():
         return jsonify({"configured": True, "error": "TravelNet unavailable"})
 
 
+# ── Compute PC (power guard) ──────────────────────────────────────────────────
+# TravelNet owns the PC's power policy (compute/power.py): wakes, leases, shutdown requests and the power guard's
+# heartbeats. Writes are relayed to TravelNet; the guard's last report is read from compute_power (read-only).
+COMPUTE_HEARTBEAT_FIELDS = ("guard_version", "mode", "boot_time", "situation", "reason", "deadline", "humans",
+                            "wsl_up", "action", "lease_source")
+
+
+def _compute_relay(method, path, **kwargs):
+    try:
+        resp = requests.request(method, f"{FASTAPI_URL}{path}", headers=fastapi_headers(), timeout=15, **kwargs)
+    except Exception:
+        return jsonify({"error": "TravelNet unavailable"}), 502
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {"error": f"HTTP {resp.status_code}"}
+    return jsonify(body), resp.status_code
+
+
+@app.route("/api/compute/state")
+@login_required
+def compute_state():
+    """The PC's power state: TravelNet's lease view and SSH reachability, and the power guard's last report."""
+    out = {"lease": None, "ssh_reachable": None, "heartbeat": None, "error": None}
+    try:
+        r = requests.get(f"{FASTAPI_URL}/compute/lease", headers=fastapi_headers(), timeout=10)
+        if r.status_code == 200:
+            out["lease"] = r.json()
+        else:
+            out["error"] = f"HTTP {r.status_code}"
+        s = requests.get(f"{FASTAPI_URL}/compute/pc-status", headers=fastapi_headers(), timeout=10)
+        if s.status_code == 200:
+            out["ssh_reachable"] = bool(s.json().get("active"))
+    except Exception:
+        out["error"] = "TravelNet unavailable"
+    try:
+        conn = get_db()
+        try:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='compute_power'").fetchone():
+                row = conn.execute(
+                    "SELECT last_heartbeat_at, last_heartbeat_json FROM compute_power "
+                    "WHERE last_heartbeat_at IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+                if row:
+                    try:
+                        hb = json.loads(row["last_heartbeat_json"] or "{}")
+                    except ValueError:
+                        hb = {}
+                    out["heartbeat"] = {"at": row["last_heartbeat_at"],
+                                        **{k: hb.get(k) for k in COMPUTE_HEARTBEAT_FIELDS}}
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return jsonify(out)
+
+
+@app.route("/api/compute/wake", methods=["POST"])
+@login_required
+def compute_wake():
+    return _compute_relay("POST", "/compute/wake", params={"source": "dashboard"})
+
+
+@app.route("/api/compute/lease", methods=["POST"])
+@login_required
+def compute_lease_set():
+    body = request.get_json(silent=True) or {}
+    try:
+        hours = float(body.get("hours"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "hours must be a number"}), 400
+    if not 0 < hours <= 168:
+        return jsonify({"error": "hours must be more than 0 and at most 168"}), 400
+    reason = str(body.get("reason") or "")[:200]
+    return _compute_relay("POST", "/compute/lease", json={"hours": hours, "reason": reason})
+
+
+@app.route("/api/compute/lease", methods=["DELETE"])
+@login_required
+def compute_lease_end():
+    return _compute_relay("DELETE", "/compute/lease")
+
+
+@app.route("/api/compute/shutdown", methods=["POST"])
+@login_required
+def compute_shutdown():
+    return _compute_relay("POST", "/compute/shutdown")
+
+
 @app.route("/logs/stream")
 @login_required
 def logs_stream():
