@@ -176,7 +176,7 @@ ALLOWED_GET = {
     "journal_entries", "journal_export", "photo_file", "db_download", "openai_budget", "compute_state",
 }
 # POSTs that do nothing but ask a canned question (the fake Trevor answers); they still count as requests.
-ALLOWED_POST = {"trevor_chat", "journal_interview", "journal_draft"}
+ALLOWED_POST = {"trevor_chat", "journal_interview", "journal_draft", "help_ask"}
 EXEMPT_PATHS = {"/healthz", "/demo/start", "/demo/session"}
 
 

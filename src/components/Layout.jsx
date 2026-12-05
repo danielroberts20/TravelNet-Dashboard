@@ -6,6 +6,7 @@ import { API_BASE } from '../api'
 import { DEMO, WATCHDOG_URL } from '../demo'
 import { useBackend } from '../contexts/BackendContext'
 import { BackendOffline } from './BackendOffline'
+import HelpBox from './HelpBox'
 
 const NAV_LINKS = [
   { to: '/',        icon: '🏠', label: 'Overview',  end: true },
@@ -30,6 +31,7 @@ const DOCS_URL = import.meta.env.VITE_DOCS_URL ?? ''
 
 export function Layout() {
   const [navOpen, setNavOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [time, setTime]       = useState('')
   const stats                        = useSidebarStats()
   const { restartContainer, Toast }  = useRestartContainer()
@@ -96,6 +98,11 @@ export function Layout() {
             )
           ))}
           <li>
+            <a href="#ask-the-docs" onClick={e => { e.preventDefault(); setHelpOpen(true); closeNav() }}>
+              <span className="icon">❓</span> Ask the docs
+            </a>
+          </li>
+          <li>
             <a href={WATCHDOG_URL} target="_blank" rel="noopener noreferrer">
               <span className="icon">🐕</span> Watchdog
             </a>
@@ -127,6 +134,8 @@ export function Layout() {
           </div>
         </div>
       </nav>
+
+      <HelpBox open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {/* Main content — React Router fills this via <Outlet /> */}
       <main>
