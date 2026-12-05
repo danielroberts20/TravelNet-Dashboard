@@ -246,6 +246,30 @@ def _trevor_draft(body):
     return {"draft": text.strip(), "gaps": [], "rules_used": 0, "demo": True}
 
 
+# The help box answers from the PUBLIC docs; the demo has a few canned answers that link to the real public pages.
+DOCS = "https://docs.travelnet.dev"
+HELP_ANSWERS = [
+    (r"photo|hidden", "Photos the owner hides never reach the assistant: it can only read photos through a filtered "
+     f"view, and its photo search re-checks that view on every search. See [Privacy]({DOCS}/platform/privacy/).",
+     [{"title": "Privacy", "url": f"{DOCS}/platform/privacy/"}]),
+    (r"backup", "The database is backed up every night on the Pi and weekly off-site. See "
+     f"[Scheduled jobs]({DOCS}/travelnet/reference/jobs/).", [{"title": "Scheduled jobs", "url": f"{DOCS}/travelnet/reference/jobs/"}]),
+    (r"correlat|ml|machine", "The ML page compares daily features day to day (each value against its own rolling median), "
+     f"so country and season do not fake a relationship. See [Correlations]({DOCS}/travelnet/reference/correlations/).",
+     [{"title": "Correlations", "url": f"{DOCS}/travelnet/reference/correlations/"}]),
+]
+HELP_DEFAULT = (f"This is a demo: the help box answers a few canned questions here (try photos, backups or correlations). "
+                f"The full documentation is at [docs.travelnet.dev]({DOCS}/).")
+
+
+def _trevor_help(body):
+    q = str(body.get("question", "")).lower()
+    for pattern, answer, sources in HELP_ANSWERS:
+        if re.search(pattern, q):
+            return {"answer": answer, "sources": sources, "demo": True}
+    return {"answer": HELP_DEFAULT, "sources": [{"title": "Documentation", "url": f"{DOCS}/"}], "demo": True}
+
+
 def _trevor_chat(body):
     msg = str(body.get("message", "")).lower()
     reply = next((a for p, a in CANNED_ANSWERS if re.search(p, msg)), DEFAULT_ANSWER)
@@ -368,6 +392,8 @@ class FakeRequests:
             return _trevor_interview(body or {}, row[0] if row else 1)
         if method == "POST" and path == "/journal/draft":
             return _trevor_draft(body or {})
+        if method == "POST" and path == "/help/ask":
+            return _trevor_help(body or {})
         return None
 
     def _watchdog(self, method, path, qs, body):

@@ -2605,6 +2605,33 @@ def codex_file(slug):
 def trevor_headers():
     return {"Content-Type": "application/json", "X-API-Key": TREVOR_API_KEY}
 
+HELP_QUESTION_MAX = 1000
+
+
+@app.route("/api/help/ask", methods=["POST"])
+@login_required
+def help_ask():
+    """The "Ask the docs" help box: relays to Trevor's docs-only /help/ask, which can read the PUBLIC documentation and
+    nothing else (no database, journal or photos). Returns {answer, sources: [{title, url}]}."""
+    body = request.get_json(silent=True) or {}
+    question = str(body.get("question") or "").strip()
+    if not question or len(question) > HELP_QUESTION_MAX:
+        return jsonify({"error": f"Ask a question of 1 to {HELP_QUESTION_MAX} characters"}), 400
+    history = [{"role": m.get("role"), "content": str(m.get("content") or "")[:4000]}
+               for m in (body.get("history") or [])[-10:]
+               if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
+    try:
+        resp = requests.post(f"{TREVOR_URL}/help/ask", headers=trevor_headers(),
+                             json={"question": question, "history": history}, timeout=90)
+    except Exception:
+        return jsonify({"error": "Trevor unavailable"}), 502
+    try:
+        out = resp.json()
+    except ValueError:
+        out = {"error": f"HTTP {resp.status_code}"}
+    return jsonify(out), resp.status_code
+
+
 @app.route("/api/trevor/health")
 @login_required
 def trevor_health():
