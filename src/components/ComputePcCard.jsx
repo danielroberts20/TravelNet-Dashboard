@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from './Card'
 import { apiFetch, apiJson } from '../api'
-import { describeComputePc, validLeaseHours } from '../computePc'
+import { POLL_MS, describeComputePc, transitionProgress, validLeaseHours } from '../computePc'
 
 // The GPU PC's power state and controls. TravelNet owns the policy (24 h after a wake, leases, the power guard on the
 // PC); this card shows it and relays Wake / Keep on / End lease / Shut down.
@@ -11,21 +11,42 @@ export default function ComputePcCard() {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
+  const [transition, setTransition] = useState(null)   // { kind: 'wake' | 'shutdown', started: ms }
+  const [now, setNow] = useState(Date.now())
 
   const load = useCallback(() => {
     apiJson('/api/compute/state').then(setState).catch(() => setState({ error: 'Unavailable' }))
   }, [])
   useEffect(() => { load() }, [load])
 
-  const d = describeComputePc(state)
+  // Refresh every 30 s; every 5 s while a wake or shutdown is in progress (and tick the bar every second).
+  useEffect(() => {
+    const poll = setInterval(load, transition ? POLL_MS.transition : POLL_MS.idle)
+    const tick = transition ? setInterval(() => setNow(Date.now()), 1000) : null
+    return () => { clearInterval(poll); if (tick) clearInterval(tick) }
+  }, [load, transition])
+
+  const d = describeComputePc(state, transition ? now : Date.now())
+  const progress = transition ? transitionProgress(transition.kind, transition.started, now, d.status) : null
+
+  // Finished: show the full bar briefly, then clear it. Timed out: leave the message up for a minute.
+  useEffect(() => {
+    if (progress?.done || progress?.timedOut) {
+      const t = setTimeout(() => setTransition(null), progress.done ? 2500 : 60000)
+      return () => clearTimeout(t)
+    }
+  }, [progress?.done, progress?.timedOut])
+
   if (d.status === 'loading') return null
 
-  const act = async (label, url, options) => {
+  const act = async (label, url, options, kind = null) => {
     setBusy(true); setMessage(null)
     try {
       const resp = await apiFetch(url, { headers: { 'Content-Type': 'application/json' }, ...options })
       const body = await resp.json().catch(() => ({}))
-      setMessage(resp.ok ? { tone: 'ok', text: `${label}: done` } : { tone: 'err', text: `${label}: ${body.error || body.detail || 'HTTP ' + resp.status}` })
+      if (resp.ok && kind) { setTransition({ kind, started: Date.now() }); setNow(Date.now()) }
+      setMessage(resp.ok ? (kind ? null : { tone: 'ok', text: `${label}: done` })
+        : { tone: 'err', text: `${label}: ${body.error || body.detail || 'HTTP ' + resp.status}` })
     } catch (e) {
       setMessage({ tone: 'err', text: `${label}: ${e.message}` })
     }
@@ -51,11 +72,22 @@ export default function ComputePcCard() {
         </div>
         {d.deadline && <div style={{ fontSize: '12px', color: toneColor[d.deadline.tone], marginBottom: '4px' }}>{d.deadline.text}</div>}
         <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '12px' }}>{d.leaseText}</div>
+        {progress && (
+          <div style={{ marginBottom: '12px' }} role="status" aria-live="polite">
+            <div className="progress-bar-bg" style={{ height: '6px' }}>
+              <div className={`progress-bar-fill${progress.timedOut ? ' warn' : ''}`}
+                style={{ width: progress.pct + '%', transition: 'width 0.9s linear' }} />
+            </div>
+            <div style={{ fontSize: '11px', marginTop: '4px', color: progress.timedOut ? 'var(--yellow)' : progress.done ? 'var(--green)' : 'var(--text-dim)' }}>
+              {progress.text}
+            </div>
+          </div>
+        )}
         {d.error && <div style={{ fontSize: '12px', color: 'var(--yellow)', marginBottom: '8px' }}>TravelNet: {d.error}</div>}
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !d.canWake}
-            onClick={() => act('Wake', '/api/compute/wake', { method: 'POST' })}>Wake</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy || !d.canWake || (transition && !progress?.done)}
+            onClick={() => act('Wake', '/api/compute/wake', { method: 'POST' }, 'wake')}>Wake</button>
           <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Keep on for</span>
           <input type="number" min="1" max={d.maxLeaseHours} value={hours} onChange={e => setHours(e.target.value)}
             aria-label="Hours" style={{ width: '64px' }} />
@@ -66,8 +98,8 @@ export default function ComputePcCard() {
             onClick={() => act('Keep on', '/api/compute/lease', { method: 'POST', body: JSON.stringify({ hours: Number(hours), reason }) })}>Keep on</button>
           {d.hasLease && <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
             onClick={() => act('End lease', '/api/compute/lease', { method: 'DELETE' })}>End lease</button>}
-          <button type="button" className="btn btn-danger btn-sm" disabled={busy || !d.canShutdown}
-            onClick={() => { if (window.confirm('Shut the compute PC down now?')) act('Shut down', '/api/compute/shutdown', { method: 'POST' }) }}>Shut down</button>
+          <button type="button" className="btn btn-danger btn-sm" disabled={busy || !d.canShutdown || (transition && !progress?.done)}
+            onClick={() => { if (window.confirm('Shut the compute PC down now?')) act('Shut down', '/api/compute/shutdown', { method: 'POST' }, 'shutdown') }}>Shut down</button>
         </div>
         {message && <div style={{ fontSize: '12px', marginTop: '8px', color: message.tone === 'ok' ? 'var(--green)' : 'var(--red)' }}>{message.text}</div>}
       </Card>

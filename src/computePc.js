@@ -30,7 +30,10 @@ export function describeComputePc(state, nowMs = Date.now()) {
   const hb = state.heartbeat || null
   const lease = state.lease || {}
   const hbAt = parse(hb?.at)
-  const fresh = hbAt !== null && nowMs - hbAt <= FRESH_MINUTES * 60000
+  const requestedAt = parse(lease.shutdown_requested_at)
+  // A recent guard report means the PC is on, unless a shutdown was requested after it (the report then describes a
+  // PC that has since been told to turn off; TravelNet's reachability check decides).
+  const fresh = hbAt !== null && nowMs - hbAt <= FRESH_MINUTES * 60000 && !(requestedAt !== null && requestedAt > hbAt)
   const on = state.ssh_reachable === true || fresh
   const status = on ? 'on' : (state.error && !hb ? 'unknown' : 'off')
 
@@ -79,3 +82,29 @@ export function validLeaseHours(value, maxHours = 168) {
   const h = Number(value)
   return Number.isFinite(h) && h > 0 && h <= maxHours
 }
+
+// A wake or shutdown in progress: how far along to draw the bar, and what to say.
+// The bar fills to 80% over the usual time, then creeps towards 95% until the state changes or the limit passes.
+export const TRANSITIONS = {
+  wake: { target: 'on', expectedMs: 60000, limitMs: 300000, label: 'Waking the PC', usual: 'usually about a minute' },
+  shutdown: { target: 'off', expectedMs: 20000, limitMs: 180000, label: 'Shutting down', usual: 'usually under 30 s' },
+}
+
+export function transitionProgress(kind, startedMs, nowMs, status) {
+  const t = TRANSITIONS[kind]
+  if (!t) return null
+  const elapsed = Math.max(0, nowMs - startedMs)
+  const clock = `${Math.floor(elapsed / 60000)}:${String(Math.floor(elapsed / 1000) % 60).padStart(2, '0')}`
+  if (status === t.target) return { pct: 100, done: true, timedOut: false, text: `${t.label}: done (${clock})` }
+  if (elapsed > t.limitMs) {
+    return { pct: 100, done: false, timedOut: true,
+      text: kind === 'wake' ? `The PC is still not reachable after ${clock}. It may be off at the wall, or WSL did not start.`
+                            : `The PC still looks on after ${clock}. Check it, or try Shut down again.` }
+  }
+  const pct = elapsed <= t.expectedMs
+    ? 80 * elapsed / t.expectedMs
+    : 80 + 15 * (1 - Math.exp(-(elapsed - t.expectedMs) / t.expectedMs))
+  return { pct: Math.round(pct), done: false, timedOut: false, text: `${t.label}… ${clock} (${t.usual})` }
+}
+
+export const POLL_MS = { idle: 30000, transition: 5000 }

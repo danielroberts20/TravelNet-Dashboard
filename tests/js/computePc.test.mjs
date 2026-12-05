@@ -65,3 +65,31 @@ test('helpers', () => {
   assert.ok(validLeaseHours('4') && validLeaseHours(168))
   assert.ok(!validLeaseHours('0') && !validLeaseHours('169') && !validLeaseHours('x'))
 })
+
+import { transitionProgress } from '../../src/computePc.js'
+
+test('a report from before a shutdown request no longer counts as on', () => {
+  const state = { lease: { ...lease, shutdown_requested_at: '2026-12-05T09:58:00Z' }, ssh_reachable: false,
+    heartbeat: hb({ at: '2026-12-05T09:55:00Z' }) }
+  const d = describeComputePc(state, NOW)
+  assert.equal(d.status, 'off')
+  assert.equal(d.deadline, null)
+  // a report after the request (for example the next boot) counts again
+  state.heartbeat = hb({ at: '2026-12-05T09:59:00Z' })
+  assert.equal(describeComputePc(state, NOW).status, 'on')
+})
+
+test('progress: fills over the usual time, creeps, finishes, times out', () => {
+  const t0 = 0
+  assert.equal(transitionProgress('wake', t0, 30000, 'off').pct, 40)
+  const late = transitionProgress('wake', t0, 120000, 'off')
+  assert.ok(late.pct > 80 && late.pct < 95 && !late.done)
+  assert.match(late.text, /^Waking the PC… 2:00 \(usually about a minute\)$/)
+  const done = transitionProgress('wake', t0, 45000, 'on')
+  assert.deepEqual([done.pct, done.done], [100, true])
+  const stuck = transitionProgress('shutdown', t0, 200000, 'on')
+  assert.equal(stuck.timedOut, true)
+  assert.match(stuck.text, /still looks on/)
+  assert.equal(transitionProgress('shutdown', t0, 10000, 'off').done, true)
+  assert.equal(transitionProgress('nope', t0, 1, 'on'), null)
+})
