@@ -71,7 +71,8 @@ export default function ComputePcCard() {
             <div style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--text-hi)', marginTop: '6px' }}>{d.guard}</div></div>
         </div>
         {d.deadline && <div style={{ fontSize: '12px', color: toneColor[d.deadline.tone], marginBottom: '4px' }}>{d.deadline.text}</div>}
-        <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '12px' }}>{d.leaseText}</div>
+        {d.leaseText && <div style={{ fontSize: '12px', color: 'var(--text-dim)', marginBottom: '12px' }}>{d.leaseText}</div>}
+        {!d.leaseText && <div style={{ marginBottom: '12px' }} />}
         {progress && (
           <div style={{ marginBottom: '12px' }} role="status" aria-live="polite">
             <div className="progress-bar-bg" style={{ height: '6px' }}>

@@ -33,7 +33,11 @@ export function describeComputePc(state, nowMs = Date.now()) {
   const requestedAt = parse(lease.shutdown_requested_at)
   // A recent guard report means the PC is on, unless a shutdown was requested after it (the report then describes a
   // PC that has since been told to turn off; TravelNet's reachability check decides).
+  // Also not if TravelNet is watching the PC and saw it become unreachable after the report (someone turned it off at
+  // home: power button, Start > Shut down).
+  const wentOffAt = state.ssh_polling === true && state.ssh_reachable === false ? parse(state.ssh_changed_at) : null
   const fresh = hbAt !== null && nowMs - hbAt <= FRESH_MINUTES * 60000 && !(requestedAt !== null && requestedAt > hbAt)
+    && !(wentOffAt !== null && wentOffAt > hbAt)
   const on = state.ssh_reachable === true || fresh
   const status = on ? 'on' : (state.error && !hb ? 'unknown' : 'off')
 
@@ -42,7 +46,8 @@ export function describeComputePc(state, nowMs = Date.now()) {
     deadline = { text: 'No automatic shutdown while someone is signed in at the PC', tone: 'dim' }
   } else if (on && fresh && hb.deadline) {
     const left = parse(hb.deadline) - nowMs
-    const why = REASON[hb.reason] || hb.reason || 'limit'
+    let why = REASON[hb.reason] || hb.reason || 'limit'
+    if (hb.reason === 'lease' && lease.lease_reason) why = `lease: ${lease.lease_reason}`
     const shadow = hb.mode !== 'live'
     if (left > 0) {
       deadline = { text: `${shadow ? 'Would shut down (shadow mode)' : 'Shuts down'} in ${formatDuration(left)}, at ${formatUtc(parse(hb.deadline))} (${why})`, tone: left <= 3600000 && !shadow ? 'warn' : 'normal' }
@@ -53,7 +58,9 @@ export function describeComputePc(state, nowMs = Date.now()) {
 
   const leaseUntil = parse(lease.lease_until)
   const hasLease = leaseUntil !== null && leaseUntil > nowMs
-  const leaseText = hasLease
+  // One shutdown line only: when the guard's deadline is known it already accounts for the lease (the later of the
+  // 24 h limit or grace and the lease wins), so the separate lease line is shown only when there is no deadline.
+  const leaseText = deadline ? null : hasLease
     ? `Kept on until ${formatUtc(leaseUntil)} (${formatDuration(leaseUntil - nowMs)} left)${lease.lease_reason ? `: ${lease.lease_reason}` : ''}`
     : 'No lease'
 

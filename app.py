@@ -1559,7 +1559,8 @@ def _compute_relay(method, path, **kwargs):
 @login_required
 def compute_state():
     """The PC's power state: TravelNet's lease view and SSH reachability, and the power guard's last report."""
-    out = {"lease": None, "ssh_reachable": None, "heartbeat": None, "error": None}
+    out = {"lease": None, "ssh_reachable": None, "ssh_polling": None, "ssh_changed_at": None, "heartbeat": None,
+           "error": None}
     try:
         r = requests.get(f"{FASTAPI_URL}/compute/lease", headers=fastapi_headers(), timeout=10)
         if r.status_code == 200:
@@ -1568,7 +1569,10 @@ def compute_state():
             out["error"] = f"HTTP {r.status_code}"
         s = requests.get(f"{FASTAPI_URL}/compute/pc-status", headers=fastapi_headers(), timeout=10)
         if s.status_code == 200:
-            out["ssh_reachable"] = bool(s.json().get("active"))
+            st = s.json()
+            out["ssh_reachable"] = bool(st.get("active"))
+            out["ssh_polling"] = st.get("polling")
+            out["ssh_changed_at"] = st.get("changed_at")
     except Exception:
         out["error"] = "TravelNet unavailable"
     try:
