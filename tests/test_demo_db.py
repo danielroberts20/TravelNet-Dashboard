@@ -104,3 +104,12 @@ def test_ml_page_has_one_invented_correlation_run_ending_at_the_anchor(db):
     assert conn.execute("SELECT COUNT(DISTINCT country_code) FROM ml_daily_features").fetchone()[0] == 2
     robust = conn.execute("SELECT COUNT(*) FROM ml_feature_correlations WHERE robust = 1").fetchone()[0]
     assert robust >= 3
+
+
+def test_the_demo_photo_has_one_invented_description_visible_through_the_view(db):
+    """Real descriptions come from a vision model on the owner's PC; the demo has one invented, readable one."""
+    conn = sqlite3.connect(db)
+    rows = conn.execute("SELECT status, is_current, model FROM photo_descriptions").fetchall()
+    assert rows == [("ok", 1, "demo")]
+    desc, group = conn.execute("SELECT description, description_group FROM photos_visible").fetchone()
+    assert desc.startswith("Small boats moored in a calm harbour") and group == "none"

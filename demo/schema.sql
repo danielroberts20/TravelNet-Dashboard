@@ -541,6 +541,29 @@ CREATE TABLE photo_comments (
                     updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE photo_descriptions (
+                    id             INTEGER PRIMARY KEY,
+                    photo_id       INTEGER NOT NULL REFERENCES photo_metadata(id) ON DELETE CASCADE,
+                    model          TEXT NOT NULL,
+                    prompt_version TEXT NOT NULL,
+                    status         TEXT NOT NULL CHECK (status IN ('ok', 'flagged', 'skipped_burst', 'error')),
+                    summary        TEXT,
+                    place_type     TEXT,
+                    group_size     TEXT,
+                    occasion       TEXT,
+                    keywords_json  TEXT,
+                    context_json   TEXT,
+                    rewritten      INTEGER NOT NULL DEFAULT 0,
+                    flagged_json   TEXT,
+                    first_draft    TEXT,
+                    error          TEXT,
+                    seconds        REAL,
+                    gpu_share      REAL,
+                    is_current     INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0, 1)),
+                    created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                    UNIQUE (photo_id, model, prompt_version)
+                );
+
 CREATE TABLE photo_files (
                     photo_id    INTEGER PRIMARY KEY REFERENCES photo_metadata(id) ON DELETE CASCADE,
                     sha256      TEXT NOT NULL,
@@ -976,6 +999,8 @@ CREATE INDEX idx_overland_timestamp
 CREATE INDEX idx_overland_ts_latlon
                 ON location_overland(timestamp, latitude, longitude);
 
+CREATE INDEX idx_photo_descriptions_current ON photo_descriptions(photo_id, is_current);
+
 CREATE INDEX idx_photo_files_sha ON photo_files(sha256);
 
 CREATE INDEX idx_photos_backfill
@@ -1171,10 +1196,13 @@ CREATE VIEW photos_visible AS
            pm.is_screenshot, pm.is_screen_recording, pm.is_favourite,
            pm.source_app, pm.camera_make, pm.camera_model, pm.album,
            pm.sentiment_score, pm.dominant_emotion,
-           CASE WHEN pc.trevor_visible = 1 THEN pc.comment END AS comment
+           CASE WHEN pc.trevor_visible = 1 THEN pc.comment END AS comment,
+           pd.summary AS description, pd.place_type AS description_place_type, pd.group_size AS description_group,
+           pd.occasion AS description_occasion, pd.keywords_json AS description_keywords
     FROM photo_metadata pm
     LEFT JOIN photo_files pf ON pf.photo_id = pm.id
     LEFT JOIN photo_comments pc ON pc.photo_id = pm.id
+    LEFT JOIN photo_descriptions pd ON pd.photo_id = pm.id AND pd.is_current = 1 AND pd.status = 'ok'
     WHERE COALESCE(pf.hidden, 0) = 0 AND pf.deleted_at IS NULL;
 
 CREATE VIEW place_visits_cleaned AS
