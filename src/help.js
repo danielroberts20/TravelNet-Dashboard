@@ -28,3 +28,46 @@ export function historyFor(turns, max = 10) {
     .slice(-max)
     .map(t => ({ role: t.role, content: String(t.content) }))
 }
+
+// Starter questions for an empty panel: how the system works, never the owner's data.
+export const HELP_STARTERS = [
+  'How are backups made, and how would I restore one?',
+  'How does Trevor keep hidden photos private?',
+  'How are the ML correlations computed?',
+  'What does the Watchdog do when the API stops answering?',
+]
+
+export const HELP_STORAGE_KEY = 'help-chat'
+
+// Turns as stored and shown: {role: 'user', content} or {role: 'assistant', content, sources: [{title, url}]}.
+export function cleanTurns(turns) {
+  return (Array.isArray(turns) ? turns : [])
+    .filter(t => t && (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string')
+    .filter(t => t.role === 'assistant' || t.content.trim())
+    .map(t => (t.role === 'user' ? { role: 'user', content: t.content } : { role: 'assistant', content: t.content, sources: cleanSources(t.sources) }))
+    .slice(-60)
+}
+
+export function loadTurns(storage) {
+  try { return cleanTurns(JSON.parse(storage?.getItem(HELP_STORAGE_KEY) || '[]')) } catch { return [] }
+}
+
+export function saveTurns(storage, turns) {
+  try {
+    const t = cleanTurns(turns)
+    if (t.length) storage?.setItem(HELP_STORAGE_KEY, JSON.stringify(t))
+    else storage?.removeItem(HELP_STORAGE_KEY)
+  } catch { /* not kept */ }
+}
+
+// Retry: drop the last answer (if any) and return the question that produced it.
+export function retryTurn(turns) {
+  const t = cleanTurns(turns)
+  let i = t.length - 1
+  if (i >= 0 && t[i].role === 'assistant') i -= 1
+  if (i < 0 || t[i].role !== 'user') return null
+  return { turns: t.slice(0, i), question: t[i].content }
+}
+
+// Doc sources in the shape the shared Sources list draws.
+export const asDocSources = sources => cleanSources(sources).map(s => ({ kind: 'doc', ...s }))
