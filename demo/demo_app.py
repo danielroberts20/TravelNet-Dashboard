@@ -173,7 +173,7 @@ ALLOWED_GET = {
     "location_points", "location_known_places", "map_key", "config_get", "travel_yml_get", "status_proxy",
     "backups_proxy", "restore_list_proxy", "restore_stream_proxy", "restore_status_proxy", "restore_staged_proxy",
     "codex_tree", "codex_file", "trevor_health", "journal_days", "journal_day_brief", "journal_day",
-    "journal_entries", "journal_export", "photo_file", "db_download", "openai_budget", "compute_state",
+    "journal_entries", "journal_export", "photo_file", "db_download", "openai_budget", "compute_state", "timezones",
 }
 # POSTs that do nothing but ask a canned question (the fake Trevor answers); they still count as requests.
 ALLOWED_POST = {"trevor_chat", "journal_interview", "journal_draft", "help_ask"}

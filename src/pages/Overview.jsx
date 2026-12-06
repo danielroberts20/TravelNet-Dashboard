@@ -6,6 +6,8 @@ import { StatTile } from '../components/StatTile'
 import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
 import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
+import { Time } from '../components/Time'
+import { useTime } from '../contexts/TimeContext'
 import { timeSince, groupTablesByDomain, defaultGroupExpanded } from '../utils'
 
 const SOURCE_LABELS = {
@@ -182,6 +184,7 @@ function formatWatchdogTime(ts) {
 
 export default function Overview() {
   const [overview,   setOverview]   = useState(null)
+  const { fmt } = useTime()
   const [status,     setStatus]     = useState(null)
   const [backups,    setBackups]    = useState(null)
   const [watchdog,   setWatchdog]   = useState(null)
@@ -209,8 +212,7 @@ export default function Overview() {
   const h  = sysHealth || overview?.health || {}
   const sd = overview?.smart_data        // null = file missing, object = data present
   const now = overview?.now ? new Date(overview.now) : new Date()
-  const nowStr = now.toLocaleDateString('en-GB', { weekday:'long', day:'2-digit', month:'short', year:'numeric' })
-               + ', ' + now.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }) + ' UTC'
+  const nowStr = fmt(now)
 
   return (
     <>
@@ -420,13 +422,10 @@ export default function Overview() {
                 ? <tr><td colSpan={3} className="dim">Loading…</td></tr>
                 : Object.entries(SOURCE_LABELS).map(([key, label]) => {
                     const ts    = status.last_upload?.[key]
-                    const tsStr = ts ? (typeof ts === 'number'
-                      ? new Date(ts * 1000).toISOString().replace('T',' ').slice(0,19) + ' UTC'
-                      : ts) : '—'
                     return (
                       <tr key={key}>
                         <td style={{ color:'var(--text-hi)' }}>{label}</td>
-                        <td className="dim">{tsStr}</td>
+                        <td className="dim">{ts ? <Time value={ts} precision="second" /> : '—'}</td>
                         <td><Badge variant={staleVariant(ts)}>{timeSince(ts)}</Badge></td>
                       </tr>
                     )

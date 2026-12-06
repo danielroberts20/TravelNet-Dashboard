@@ -25,7 +25,8 @@ export function formatUtc(ms) {
 
 const parse = s => (s ? Date.parse(s) : null)
 
-export function describeComputePc(state, nowMs = Date.now()) {
+// fmt formats an instant (ms) for display; the card passes the Dashboard's trip-time formatter, tests use UTC.
+export function describeComputePc(state, nowMs = Date.now(), fmt = formatUtc) {
   if (!state) return { status: 'loading' }
   const hb = state.heartbeat || null
   const lease = state.lease || {}
@@ -54,7 +55,7 @@ export function describeComputePc(state, nowMs = Date.now()) {
     if (hb.reason === 'lease' && lease.lease_reason) why = `lease: ${lease.lease_reason}`
     const shadow = hb.mode !== 'live'
     if (left > 0) {
-      deadline = { text: `${shadow ? 'Would shut down (shadow mode)' : 'Shuts down'} in ${formatDuration(left)}, at ${formatUtc(parse(hb.deadline))} (${why})`, tone: left <= 3600000 && !shadow ? 'warn' : 'normal' }
+      deadline = { text: `${shadow ? 'Would shut down (shadow mode)' : 'Shuts down'} in ${formatDuration(left)}, at ${fmt(parse(hb.deadline))} (${why})`, tone: left <= 3600000 && !shadow ? 'warn' : 'normal' }
     } else {
       deadline = { text: `${shadow ? 'Past the deadline; live mode would have shut it down' : 'Past its deadline'} (${why})`, tone: shadow ? 'dim' : 'warn' }
     }
@@ -65,7 +66,7 @@ export function describeComputePc(state, nowMs = Date.now()) {
   // One shutdown line only: when the guard's deadline is known it already accounts for the lease (the later of the
   // 24 h limit or grace and the lease wins), so the separate lease line is shown only when there is no deadline.
   const leaseText = deadline ? null : hasLease
-    ? `Kept on until ${formatUtc(leaseUntil)} (${formatDuration(leaseUntil - nowMs)} left)${lease.lease_reason ? `: ${lease.lease_reason}` : ''}`
+    ? `Kept on until ${fmt(leaseUntil)} (${formatDuration(leaseUntil - nowMs)} left)${lease.lease_reason ? `: ${lease.lease_reason}` : ''}`
     : 'No lease'
 
   let guard = 'Not reporting yet'
@@ -77,7 +78,7 @@ export function describeComputePc(state, nowMs = Date.now()) {
   return {
     status,
     statusText: { on: 'On', off: 'Off', unknown: 'Unknown' }[status],
-    woken: lease.woken_at ? formatUtc(parse(lease.woken_at)) : '—',
+    woken: lease.woken_at ? fmt(parse(lease.woken_at)) : '—',
     guard,
     deadline,
     hasLease,

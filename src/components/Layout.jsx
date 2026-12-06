@@ -7,6 +7,8 @@ import { DEMO, WATCHDOG_URL } from '../demo'
 import { useBackend } from '../contexts/BackendContext'
 import { BackendOffline } from './BackendOffline'
 import HelpBox from './HelpBox'
+import { TimeModeSwitch } from './Time'
+import { useTime } from '../contexts/TimeContext'
 
 const NAV_LINKS = [
   { to: '/',        icon: '🏠', label: 'Overview',  end: true },
@@ -32,21 +34,18 @@ const DOCS_URL = import.meta.env.VITE_DOCS_URL ?? ''
 export function Layout() {
   const [navOpen, setNavOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
-  const [time, setTime]       = useState('')
+  const [nowMs, setNowMs]     = useState(Date.now())
+  const { fmt }                      = useTime()
   const stats                        = useSidebarStats()
   const { restartContainer, Toast }  = useRestartContainer()
   const { offline, retry }           = useBackend()
 
-  // UTC clock — update every 30s
+  // Clock in the chosen time mode (trip time, UTC or both) — update every 30s
   useEffect(() => {
-    function tick() {
-      const now = new Date()
-      setTime(now.toUTCString().slice(17, 22) + ' UTC')
-    }
-    tick()
-    const id = setInterval(tick, 30000)
+    const id = setInterval(() => setNowMs(Date.now()), 30000)
     return () => clearInterval(id)
   }, [])
+  const time = fmt(nowMs, { dateless: true })
 
   function closeNav() {
     setNavOpen(false)
@@ -110,6 +109,7 @@ export function Layout() {
         </ul>
 
         <div className="nav-footer">
+          <TimeModeSwitch />
           {!DEMO && <button
             onClick={handleLogout}
             style={{ background: 'none', border: 'none', padding: '10px 4px',
