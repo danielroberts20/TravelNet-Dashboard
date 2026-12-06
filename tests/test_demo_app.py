@@ -233,3 +233,19 @@ def test_openai_credit_card_shows_invented_figures_and_the_demo_has_no_admin_key
     d = client.get("/api/openai/budget", headers=HDR).get_json()
     assert d["configured"] is True and d["low"] is False and d["remaining"] == round(d["starting"] - d["spent"], 4)
     assert not any("OPENAI" in k for k in os.environ), "the demo process must not hold any OpenAI key"
+
+
+def test_a_journal_day_shows_the_invented_demo_photo(client):
+    """The day view, the card strip and the gallery all get one invented photo, and its file is served."""
+    start(client)
+    every = client.get("/api/journal/days?mode=all").get_json()["days"]
+    with_photo = [d for d in every if d["photos"]]
+    assert len(with_photo) == 1 and with_photo[0]["photos_total"] == 1 and with_photo[0]["entries"]
+    day = with_photo[0]["date"]
+    detail = client.get(f"/api/journal/days/{day}").get_json()
+    assert [(p["id"], p["has_file"], p["hidden"]) for p in detail["photos"]] == [(1, 1, 0)]
+    brief = client.get(f"/api/journal/days/{day}/brief").get_json()
+    assert [p["id"] for p in brief["photos"]] == [1]
+    for kind in ("thumb", "full"):
+        r = client.get(f"/api/photos/1/{kind}")
+        assert r.status_code == 200 and b"Invented demo photo" in r.data

@@ -133,6 +133,17 @@ def _journal(days):
     return rows
 
 
+PHOTO_DAY = 3   # index into the trip: the day with the retro journal entry, at Sample Harbour
+
+
+def _photo_metadata(days):
+    """One invented photo (id 1) on a journal day, so the day view, gallery and lightbox have something to show."""
+    d = days[PHOTO_DAY]
+    return [{"id": 1, "file_path": "demo/harbour.svg", "filename": "harbour.svg", "file_extension": "svg",
+             "taken_at": _ts(d, 18, 30), "local_date": d.isoformat(), "latitude": END[0], "longitude": END[1],
+             "media_type": "photo", "width": 640, "height": 480, "is_screenshot": 0, "is_screen_recording": 0}]
+
+
 def _daily_summary(days):
     rows = []
     for i, d in enumerate(days):
@@ -142,7 +153,7 @@ def _daily_summary(days):
                      "was_in_transit": int(i == 2), "steps": 6000 + 1500 * i, "distance_km": 4.5 + i, "resting_hr": 58.0,
                      "sleep_hours": 7.2, "avg_valence": 0.4, "mood_entries": 1, "mood_classification": "Pleasant",
                      "spend_gbp": 20.0 + 5 * i, "spend_currency": "GBP", "transaction_count": 1, "temp_max_c": 28.0,
-                     "temp_min_c": 22.0, "photo_count": 0, "journal_written": int(i < 4), "journal_entry_count": int(i < 4),
+                     "temp_min_c": 22.0, "photo_count": int(i == PHOTO_DAY), "journal_written": int(i < 4), "journal_entry_count": int(i < 4),
                      "journal_complete": int(i < 4), "health_complete": 1, "location_complete": 1, "pi_complete": 1,
                      "spend_complete": 1, "weather_complete": 1, "health_data_ok": 1, "computed_at": _ts(d, 23, 30)})
     return rows
@@ -285,7 +296,7 @@ TRIP_BUILDERS = {
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
     "upload_log": _upload_log, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
     "ml_daily_features": _ml_daily_features, "compute_power": _compute_power,
-    "transition_timezone": _timezones,
+    "transition_timezone": _timezones, "photo_metadata": _photo_metadata,
 }
 
 
@@ -324,7 +335,7 @@ OVERRIDES = {
     "health_gap_events": {"status": "open"},
     "location_noise": {"reason": "accuracy_threshold", "tier": 1},
     "ml_location_segments": {"source": "model"},
-    "photo_files": {"path": "placeholder.svg", "thumb_path": "placeholder.svg"},
+    "photo_files": {"path": "harbour.svg", "thumb_path": "harbour.svg", "width": 640, "height": 480},
     # One invented text description of the demo photo (real ones are written by a vision model on the owner's PC).
     "photo_descriptions": {"model": "demo", "prompt_version": "demo", "status": "ok", "is_current": 1,
                            "summary": "Small boats moored in a calm harbour at sunset, with a quiet waterfront path along the quay.",

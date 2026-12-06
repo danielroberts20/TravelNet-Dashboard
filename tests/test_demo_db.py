@@ -113,3 +113,14 @@ def test_the_demo_photo_has_one_invented_description_visible_through_the_view(db
     assert rows == [("ok", 1, "demo")]
     desc, group = conn.execute("SELECT description, description_group FROM photos_visible").fetchone()
     assert desc.startswith("Small boats moored in a calm harbour") and group == "none"
+
+
+def test_the_demo_photo_sits_on_a_journal_day_and_inside_the_demo_box(db):
+    conn = sqlite3.connect(db)
+    taken, lat, lon, local = conn.execute("SELECT taken_at, latitude, longitude, local_date FROM photo_metadata").fetchone()
+    assert conn.execute("SELECT COUNT(*) FROM journal_entries WHERE local_date = ?", (local,)).fetchone()[0] == 1
+    assert taken.startswith(local) and conn.execute(
+        "SELECT photo_count FROM daily_summary WHERE date = ?", (local,)).fetchone()[0] == 1
+    assert fixtures.BOX[0] <= lat <= fixtures.BOX[1] and fixtures.BOX[2] <= lon <= fixtures.BOX[3]
+    assert conn.execute("SELECT path FROM photo_files").fetchone()[0] == "harbour.svg"
+    assert (Path(__file__).resolve().parent.parent / "demo" / "photos" / "harbour.svg").exists()
