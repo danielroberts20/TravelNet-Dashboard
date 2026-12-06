@@ -288,11 +288,17 @@ HELP_ANSWERS = [
      [{"title": "Privacy", "url": f"{DOCS}/platform/privacy/"}]),
     (r"backup", "The database is backed up every night on the Pi and weekly off-site. See "
      f"[Scheduled jobs]({DOCS}/travelnet/reference/jobs/).", [{"title": "Scheduled jobs", "url": f"{DOCS}/travelnet/reference/jobs/"}]),
+    (r"watchdog|stops answering",
+     "The Watchdog is a separate small computer that checks the API about once a minute. After several failed checks "
+     "in a row it starts recovering, one step at a time: restart the API, then the whole service stack, then reboot "
+     "the server and, as a last resort, power-cycle it. Each step waits to see whether the last one worked, and the "
+     "owner gets a push at every step. See "
+     f"[Watchdog]({DOCS}/watchdog/overview/).", [{"title": "Watchdog overview", "url": f"{DOCS}/watchdog/overview/"}]),
     (r"correlat|ml|machine", "The ML page compares daily features day to day (each value against its own rolling median), "
      f"so country and season do not fake a relationship. See [Correlations]({DOCS}/travelnet/reference/correlations/).",
      [{"title": "Correlations", "url": f"{DOCS}/travelnet/reference/correlations/"}]),
 ]
-HELP_DEFAULT = (f"This is a demo: the help box answers a few canned questions here (try photos, backups or correlations). "
+HELP_DEFAULT = (f"This is a demo: the help box answers a few canned questions here (try one of the suggested questions: backups, hidden photos, correlations or the Watchdog). "
                 f"The full documentation is at [docs.travelnet.dev]({DOCS}/).")
 
 

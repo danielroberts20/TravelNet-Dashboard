@@ -1,7 +1,7 @@
 // Run with:  node --test tests/js/
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { HELP_MAX, cleanSources, historyFor, validQuestion } from '../../src/help.js'
+import { HELP_MAX, HELP_STARTERS, HELP_STORAGE_KEY, cleanSources, historyFor, validQuestion, cleanTurns, loadTurns, saveTurns, retryTurn, asDocSources } from '../../src/help.js'
 
 test('questions must be 1 to HELP_MAX characters after trimming', () => {
   assert.equal(validQuestion('How do backups work?'), true)
@@ -33,4 +33,33 @@ test('history keeps the last user and assistant turns only', () => {
   assert.equal(h.length, 10)
   assert.deepEqual(h[0], { role: 'user', content: 't2' })
   assert.ok(h.every(t => !('sources' in t)))
+})
+
+function fakeStorage(init = {}) {
+  const m = new Map(Object.entries(init))
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m }
+}
+
+test('four starters about how the system works', () => {
+  assert.equal(HELP_STARTERS.length, 4)
+  assert.ok(HELP_STARTERS.every(validQuestion))
+})
+
+test('turns are cleaned, kept in the tab, and cleared when empty', () => {
+  const turns = [{ role: 'user', content: 'Backups?' }, { role: 'assistant', content: 'Nightly.', sources: [{ title: 'Jobs', url: 'https://d.example/j' }, { url: 'ftp://x' }] },
+                 { role: 'system', content: 'x' }, { role: 'user', content: ' ' }]
+  assert.deepEqual(cleanTurns(turns), [{ role: 'user', content: 'Backups?' }, { role: 'assistant', content: 'Nightly.', sources: [{ title: 'Jobs', url: 'https://d.example/j' }] }])
+  const s = fakeStorage()
+  saveTurns(s, turns)
+  assert.deepEqual(loadTurns(s), cleanTurns(turns))
+  saveTurns(s, [])
+  assert.equal(s.m.has(HELP_STORAGE_KEY), false)
+  assert.deepEqual(loadTurns(fakeStorage({ [HELP_STORAGE_KEY]: 'nope' })), [])
+})
+
+test('retry gives back the last question; doc sources take the shared shape', () => {
+  const r = retryTurn([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b', sources: [] }])
+  assert.deepEqual(r, { turns: [], question: 'a' })
+  assert.equal(retryTurn([]), null)
+  assert.deepEqual(asDocSources([{ title: 'P', url: 'https://d.example/p' }]), [{ kind: 'doc', title: 'P', url: 'https://d.example/p' }])
 })

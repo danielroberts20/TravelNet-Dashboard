@@ -58,3 +58,9 @@ def test_the_demo_allows_it_and_answers_from_canned_text_with_public_links():
     assert out["demo"] is True and "filtered view" in out["answer"]
     assert all(s["url"].startswith("https://docs.travelnet.dev/") for s in out["sources"])
     assert upstream._trevor_help({"question": "something else"})["answer"].startswith("This is a demo")
+    # Every starter question in the panel gets a canned answer with a public docs link.
+    for q in ("How are backups made, and how would I restore one?", "How does Trevor keep hidden photos private?",
+              "How are the ML correlations computed?", "What does the Watchdog do when the API stops answering?"):
+        out = upstream._trevor_help({"question": q})
+        assert not out["answer"].startswith("This is a demo"), q
+        assert out["sources"] and out["sources"][0]["url"].startswith("https://docs.travelnet.dev/")

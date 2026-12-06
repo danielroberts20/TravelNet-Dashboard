@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import { apiFetch, apiUrl } from '../api'
+import { apiFetch } from '../api'
 import TrevorChart from '../components/TrevorChart'
+import { CopyButton, Markdown, Sources, Thinking, Composer } from '../components/ChatParts'
 import {
   STARTERS, CREATIVITY_KEY, historyForApi, replyMessage, retryFrom, workSummary, loadMessages, saveMessages,
-  clampCreativity, loadCreativity, elapsedLabel, chatError, toolLabel,
+  clampCreativity, loadCreativity, chatError, toolLabel,
 } from '../trevorChat'
 
 // The Trevor page: a full-height conversation with Trevor about the trip. Replies are Markdown (tables, lists, code,
@@ -14,59 +13,6 @@ import {
 
 const session = typeof window !== 'undefined' ? window.sessionStorage : null
 const local = typeof window !== 'undefined' ? window.localStorage : null
-
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true } catch { return false }
-}
-
-function CopyButton({ text, label = 'Copy', className = 'tv-action' }) {
-  const [done, setDone] = useState(false)
-  return (
-    <button type="button" className={className} onClick={async () => { if (await copyText(text)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
-      {done ? 'Copied' : label}
-    </button>
-  )
-}
-
-// Markdown pieces: links open in a new tab; code blocks get a copy button; tables scroll sideways on narrow screens.
-const MD = {
-  a: ({ node, ...p }) => <a {...p} target="_blank" rel="noopener noreferrer" />,
-  table: ({ node, ...p }) => <div className="tv-table-wrap"><table {...p} /></div>,
-  pre: ({ node, children, ...p }) => {
-    const text = node?.children?.[0]?.children?.[0]?.value ?? ''
-    return <div className="tv-code"><CopyButton text={text} className="tv-code-copy" /><pre {...p}>{children}</pre></div>
-  },
-}
-
-function Sources({ sources }) {
-  const photos = sources.filter(s => s.kind === 'photo')
-  const others = sources.filter(s => s.kind !== 'photo')
-  return (
-    <div className="tv-sources">
-      {photos.length > 0 && (
-        <div className="tv-photos">
-          {photos.slice(0, 12).map(p => (
-            <a key={p.photo_id} href={apiUrl(`/api/photos/${p.photo_id}/full`)} target="_blank" rel="noopener noreferrer"
-               className="tv-photo" title={p.date ? `Photo from ${p.date}` : 'Photo'}>
-              <img src={apiUrl(`/api/photos/${p.photo_id}/thumb`)} alt={p.date ? `Photo from ${p.date}` : 'Photo'} loading="lazy" />
-            </a>
-          ))}
-        </div>
-      )}
-      {others.length > 0 && (
-        <ul className="tv-source-list">
-          {others.map((s, i) => (
-            <li key={i}>
-              {s.kind === 'doc'
-                ? <><span className="tv-chip">Docs</span><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></>
-                : <><span className="tv-chip">Journal</span>{s.date}{s.place ? ` · ${s.place}` : ''}</>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
 
 function Work({ message }) {
   const summary = workSummary(message)
@@ -99,28 +45,13 @@ function Message({ m, isLast, onRetry }) {
     <div className="tv-msg tv-msg--assistant">
       <div className="tv-avatar" aria-hidden="true">T</div>
       <div className="tv-reply">
-        <div className="tv-md"><ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>{m.content || '_No answer._'}</ReactMarkdown></div>
+        <Markdown>{m.content}</Markdown>
         {m.figures.map((f, i) => <TrevorChart key={i} spec={f} />)}
         <Work message={m} />
         <div className="tv-actions">
           <CopyButton text={m.content} />
           {isLast && <button type="button" className="tv-action" onClick={onRetry}>Retry</button>}
         </div>
-      </div>
-    </div>
-  )
-}
-
-function Thinking({ since, onStop }) {
-  const [now, setNow] = useState(Date.now())
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
-  return (
-    <div className="tv-msg tv-msg--assistant">
-      <div className="tv-avatar tv-avatar--busy" aria-hidden="true">T</div>
-      <div className="tv-thinking" role="status">
-        <span className="tv-dots"><i /><i /><i /></span>
-        Trevor is looking into it · {elapsedLabel(now - since)}
-        <button type="button" className="tv-action" onClick={onStop}>Stop</button>
       </div>
     </div>
   )
@@ -161,12 +92,6 @@ export default function Trevor() {
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
   }, [messages, pending])
-  useEffect(() => {   // grow the input with its text, up to a limit
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 180) + 'px'
-  }, [input])
   useEffect(() => () => abortRef.current?.abort(), [])
 
   function setCreativity(v) {
@@ -277,13 +202,8 @@ export default function Trevor() {
           {canRetry && <button type="button" className="tv-action" onClick={retry}>Try again</button>}</div>}
         {error && <div className="tv-banner tv-banner--error">{error}
           {canRetry && last?.role === 'user' && <button type="button" className="tv-action" onClick={retry}>Try again</button>}</div>}
-        <div className="tv-composer">
-          <textarea ref={inputRef} rows={1} value={input} placeholder="Ask Trevor about your trip…"
-                    onChange={e => setInput(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
-          <button type="button" className="tv-send" onClick={send} disabled={!!pending || !input.trim()} aria-label="Send">↑</button>
-        </div>
-        <div className="tv-composer-hint">Enter to send · Shift+Enter for a new line · kept in this tab until you close it</div>
+        <Composer value={input} onChange={setInput} onSend={send} busy={!!pending} inputRef={inputRef}
+                  placeholder="Ask Trevor about your trip…" hint="Enter to send · Shift+Enter for a new line · kept in this tab until you close it" />
       </div>
     </div>
   )
