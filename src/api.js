@@ -28,7 +28,9 @@ export async function apiFetch(url, options = {}) {
   if (!SAFE_METHODS.has((options.method || 'GET').toUpperCase())) headers.set('X-Requested-With', 'XMLHttpRequest')
   try {
     resp = await fetch(API_BASE + url, { credentials: 'include', ...options, headers })
-  } catch {
+  } catch (e) {
+    // A request the page stopped itself (AbortController) is not an outage: pass it on untouched.
+    if (options.signal?.aborted || e?.name === 'AbortError') throw e
     window.dispatchEvent(new CustomEvent('backend:offline'))
     throw new Error('Backend unreachable')
   }
