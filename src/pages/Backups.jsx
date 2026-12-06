@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { apiJson, apiFetch, apiUrl, openEventSource } from '../api'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
+import { Time } from '../components/Time'
 
 function timeSince(ts) {
   if (!ts) return '—'
@@ -43,7 +44,7 @@ function BackupCard({ label, info }) {
       <div>
         <Badge variant={info.stale ? 'red' : 'green'}>{info.stale ? '⚠ Stale' : '✓ OK'}</Badge>
         <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-dim)', marginLeft: '10px' }}>
-          {info.modified} · {timeSince(info.modified_ts)}
+          {info.modified_ts ? <Time value={info.modified_ts} /> : info.modified} · {timeSince(info.modified_ts)}
         </span>
         <div className="backup-meta" style={{ marginTop: '4px' }}>{info.size_mb} MB</div>
       </div>

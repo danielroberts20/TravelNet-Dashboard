@@ -25,7 +25,7 @@ ROW_CAPS = {
     "place_visits": 2, "journal_entries": 4, "daily_summary": 5, "transactions": 4,
     "fx_rates": 5, "health_quantity": 5, "health_heart_rate": 6, "health_sleep": 5,
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
-    "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2,
+    "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
     "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
 }
@@ -268,6 +268,15 @@ def _compute_power(days):
              "last_heartbeat_json": json.dumps(hb), "booted_at": iso(boot), "notified_json": "{}"}]
 
 
+def _timezones(days):
+    """Two invented zones so the Dashboard's trip-time switch shows a change: the trip starts on UTC and moves to UTC+2
+    on the travel day. Etc/ zones have no city, so nothing points at a real place."""
+    return [{"id": 1, "transitioned_at": _ts(days[0], 0), "from_tz": None, "to_tz": TZ, "from_offset": None,
+             "to_offset": "+00:00"},
+            {"id": 2, "transitioned_at": _ts(days[2], 14), "from_tz": TZ, "to_tz": "Etc/GMT-2", "from_offset": "+00:00",
+             "to_offset": "+02:00"}]
+
+
 TRIP_BUILDERS = {
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
@@ -276,6 +285,7 @@ TRIP_BUILDERS = {
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
     "upload_log": _upload_log, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
     "ml_daily_features": _ml_daily_features, "compute_power": _compute_power,
+    "transition_timezone": _timezones,
 }
 
 

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Card } from './Card'
 import { apiFetch, apiJson } from '../api'
+import { useTime } from '../contexts/TimeContext'
 import { POLL_MS, describeComputePc, leaseHint, progressStatus, shutdownKind, transitionProgress, validLeaseHours } from '../computePc'
 
 // The GPU PC's power state and controls. TravelNet owns the policy (24 h after a wake, leases, the power guard on the
 // PC); this card shows it and relays Wake / Keep on / End lease / Shut down.
 export default function ComputePcCard() {
+  const { fmt: timeFmt } = useTime()
   const [state, setState] = useState(null)
   const [hours, setHours] = useState('4')
   const [reason, setReason] = useState('')
@@ -26,7 +28,7 @@ export default function ComputePcCard() {
     return () => { clearInterval(poll); if (tick) clearInterval(tick) }
   }, [load, transition])
 
-  const d = describeComputePc(state, transition ? now : Date.now())
+  const d = describeComputePc(state, transition ? now : Date.now(), ms => timeFmt(ms))
   const progress = transition ? transitionProgress(transition.kind, transition.started, now, progressStatus(transition.kind, d)) : null
 
   // Finished: show the full bar briefly, then clear it. Timed out: leave the message up for a minute.

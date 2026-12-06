@@ -109,6 +109,18 @@ nav {
 .nav-footer a { color: var(--text-dim); text-decoration: none; }
 .nav-footer a:hover { color: var(--red); }
 
+/* Trip time switch (Local / UTC / Both) */
+.time-switch { margin-bottom: 10px; }
+.time-switch-buttons { display: flex; border: 1px solid var(--border2); border-radius: var(--radius); overflow: hidden; }
+.time-switch-buttons button {
+  flex: 1; min-height: 32px; background: none; border: none; cursor: pointer;
+  color: var(--text-dim); font-family: var(--sans); font-size: 11px;
+}
+.time-switch-buttons button + button { border-left: 1px solid var(--border2); }
+.time-switch-buttons button.active { background: var(--accent-lo); color: var(--accent); }
+.time-switch-note { margin-top: 6px; font-size: 10px; color: var(--text-dim); line-height: 1.4; }
+.time-utc { font-size: .85em; opacity: .6; }
+
 /* ── Main content ───────────────────────────────────── */
 main {
   flex: 1;

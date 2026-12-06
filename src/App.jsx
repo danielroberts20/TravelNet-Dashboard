@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { DEMO } from './demo'
 import DemoGate from './components/DemoGate'
 import { BackendProvider } from './contexts/BackendContext'
+import { TimeProvider } from './contexts/TimeContext'
 import { Layout }       from './components/Layout'
 import Login            from './pages/Login'
 import Overview         from './pages/Overview'
@@ -25,6 +26,7 @@ const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : childre
 export default function App() {
   return (
     <BackendProvider>
+    <TimeProvider>
     <BrowserRouter>
       <Gate>
       <Routes>
@@ -48,6 +50,7 @@ export default function App() {
       </Routes>
       </Gate>
     </BrowserRouter>
+    </TimeProvider>
     </BackendProvider>
   )
 }

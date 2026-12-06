@@ -1555,6 +1555,29 @@ def _compute_relay(method, path, **kwargs):
     return jsonify(body), resp.status_code
 
 
+# ── Trip timezones (for showing times in trip time) ──────────────────────────
+@app.route("/api/timezones")
+@login_required
+def timezones():
+    """TravelNet's timezone transitions, oldest first: the browser shows each time in the zone in force then.
+
+    Read-only and small (one row per timezone change over the whole trip). `current` is the newest zone."""
+    try:
+        conn = get_db()
+        try:
+            if not table_exists(conn, "transition_timezone"):
+                return jsonify({"transitions": [], "current": None})
+            rows = conn.execute(
+                "SELECT transitioned_at, to_tz FROM transition_timezone "
+                "WHERE transitioned_at IS NOT NULL AND to_tz IS NOT NULL ORDER BY transitioned_at, id").fetchall()
+        finally:
+            conn.close()
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+    transitions = [{"from": r["transitioned_at"], "tz": r["to_tz"]} for r in rows]
+    return jsonify({"transitions": transitions, "current": transitions[-1]["tz"] if transitions else None})
+
+
 @app.route("/api/compute/state")
 @login_required
 def compute_state():

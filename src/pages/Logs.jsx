@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { apiJson, openEventSource } from '../api'
+import { useTime } from '../contexts/TimeContext'
+import { relabelLogLine } from '../time'
 
 const LEVEL_RANK = { debug: 10, info: 20, important: 25, warn: 30, err: 40, critical: 50 }
 const LEVEL_COLORS = {
@@ -42,7 +44,14 @@ function MessageWithPrefect({ text }) {
   return <>{match[1]}<span style={{ color: LEVEL_COLORS.prefect }}>{match[2]}</span>{match[3]}</>
 }
 
-function LogLine({ text, level }) {
+// Log lines start with a UTC stamp ("2026-12-06 05:32:27,125 | ..."): it is shown in the chosen time mode.
+function useStamped(text) {
+  const { mode, transitions } = useTime()
+  return relabelLogLine(text, mode, transitions)
+}
+
+function LogLine({ text: raw, level }) {
+  const text = useStamped(raw)
   const parts = text.split('|')
   if (parts.length >= 2) {
     const message = parts.slice(2).join(' |')
@@ -61,7 +70,8 @@ function LogLine({ text, level }) {
   )
 }
 
-function PrefectLogLine({ text }) {
+function PrefectLogLine({ text: raw }) {
+  const text = useStamped(raw)
   const parts = text.split('|')
   // Format: timestamp | INFO | module | [PREFECT] message  →  timestamp | PREFECT | message
   const timestamp = parts[0] ?? ''
