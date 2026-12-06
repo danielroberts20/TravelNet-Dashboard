@@ -6,6 +6,7 @@ import { DayModal } from './DayModal'
 import { WriteForm } from './WriteForm'
 import { factsText, fmtDay, placeLine, spendText, weatherText } from './journalUtils'
 import { thumbUrl } from './PhotoGallery'
+import { dayPosition, neighbourDay } from '../../journalNav'
 
 function DayCard({ day, selected, flash, onToggle, onOpen }) {
   const w = weatherText(day.weathercode)
@@ -75,6 +76,13 @@ export function DaysTab({ showToast }) {
 
   const shown = useMemo(() => withPhotos ? (days || []).filter(d => d.photos_total > 0) : (days || []), [days, withPhotos])
 
+  /** Open a neighbouring day in the modal, and keep its card in view behind it (so closing leaves you there). */
+  function moveTo(d) {
+    if (!d) return
+    setOpen(d)
+    document.getElementById(`day-${d.date}`)?.scrollIntoView({ block: 'center' })
+  }
+
   /** Scroll to the card for a date, or the nearest listed one (the list can be filtered). */
   function jumpTo(date) {
     if (!date || !shown.length) return
@@ -138,7 +146,10 @@ export function DaysTab({ showToast }) {
         ))}
       </div>
 
-      <DayModal day={open} onClose={() => setOpen(null)} onSaved={load} onPhotosChanged={load} showToast={showToast} />
+      <DayModal day={open} onClose={() => setOpen(null)} onSaved={load} onPhotosChanged={load} showToast={showToast}
+        position={open ? dayPosition(shown, open.date) : null}
+        onPrev={open && neighbourDay(shown, open.date, -1) ? () => moveTo(neighbourDay(shown, open.date, -1)) : null}
+        onNext={open && neighbourDay(shown, open.date, 1) ? () => moveTo(neighbourDay(shown, open.date, 1)) : null} />
 
       <Modal open={multi} onClose={() => setMulti(false)} title={`Write about ${chosen.length} days`} width="720px">
         {multi && <WriteForm days={chosen} factsText={briefs.length ? briefs.map(b => b.text).join('\n\n=====\n\n') : multiFacts}
