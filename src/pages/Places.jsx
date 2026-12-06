@@ -5,6 +5,7 @@ import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { apiFetch } from '../api'
 import { appleMapsUrl } from '../utils'
+import { useTime } from '../contexts/TimeContext'
 
 function formatDuration(mins) {
   if (mins == null) return null
@@ -19,49 +20,8 @@ function formatDuration(mins) {
   return hours > 0 ? `${days}d ${hours}h` : `${days}d`
 }
 
-// `timeZone` should be the IANA zone of the place the timestamp represents
-// (e.g. place.timezone from the API) — not the viewer's browser timezone.
-// Falling back to undefined lets the browser use its own local zone, which
-// is the best we can do for places we haven't geocoded a timezone for yet.
-function formatDateTime(iso, timeZone) {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    return d.toLocaleString('en-GB', {
-      day: 'numeric', month: 'short', year: 'numeric',
-      hour: '2-digit', minute: '2-digit',
-      ...(timeZone ? { timeZone } : {}),
-    })
-  } catch {
-    return iso
-  }
-}
-
-function formatTimeRange(arrivedAt, departedAt, isOngoing, timeZone) {
-  if (!arrivedAt) return '—'
-  const tzOpt = timeZone ? { timeZone } : {}
-  const arrived = new Date(arrivedAt)
-  const arrivedStr = arrived.toLocaleString('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-    ...tzOpt,
-  })
-  if (isOngoing) return `${arrivedStr} → Ongoing`
-  if (!departedAt) return arrivedStr
-  const dep = new Date(departedAt)
-  // Compare dates in the same zone we're displaying them in, so a visit that
-  // crosses midnight locally (but not in the browser's zone, or vice versa)
-  // still gets the "same day" short form.
-  const sameDay = arrived.toLocaleDateString('en-GB', tzOpt) === dep.toLocaleDateString('en-GB', tzOpt)
-  const depStr = sameDay
-    ? dep.toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', ...tzOpt })
-    : dep.toLocaleString('en-GB', {
-        day: 'numeric', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-        ...tzOpt,
-      })
-  return `${arrivedStr} → ${depStr}`
-}
+// Visit times are shown in the trip time mode (Local / UTC / Both), with the place's own timezone as "local"
+// (place.timezone from the API); without one, the trip's zone at that moment.
 
 const inputStyle = {
   background: 'var(--bg)', border: '1px solid var(--border2)', color: 'var(--text-hi)',
@@ -142,6 +102,7 @@ function PlaceItem({ place, selected, onClick }) {
 }
 
 function VisitRow({ visit, timezone, onUpdate }) {
+  const { range } = useTime()
   const [editing, setEditing]   = useState(false)
   const [notesInput, setNotes]  = useState(visit.notes ?? '')
   const [saving, setSaving]     = useState(false)
@@ -165,7 +126,7 @@ function VisitRow({ visit, timezone, onUpdate }) {
   }
 
   const dur      = formatDuration(visit.duration_mins)
-  const timeRange = formatTimeRange(visit.arrived_at, visit.departed_at, visit.is_ongoing, timezone)
+  const timeRange = visit.arrived_at ? range(visit.arrived_at, visit.departed_at, { ongoing: visit.is_ongoing, tz: timezone }) : '—'
 
   return (
     <div style={{
@@ -587,6 +548,7 @@ function DeletePlaceModal({ place, open, onClose, onDeleted }) {
 }
 
 function DetailPanel({ place, onPlaceUpdate, onDeleted }) {
+  const { fmt } = useTime()
   const { Toast, showToast }    = useToast()
   const [labelInput, setLabel]  = useState(place.label ?? '')
   const [notesInput, setNotes]  = useState(place.notes ?? '')
@@ -705,7 +667,7 @@ function DetailPanel({ place, onPlaceUpdate, onDeleted }) {
 
         <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '6px' }}>
           <CoordLink place={place} />
-          {' · '}First seen {formatDateTime(place.first_seen, place.timezone)}
+          {' · '}First seen {fmt(place.first_seen, { tz: place.timezone })}
           {' · '}{place.visit_count} visit{place.visit_count !== 1 ? 's' : ''}
           {dur ? ` · ${dur} total` : ''}
         </div>

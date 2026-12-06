@@ -3,7 +3,9 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { apiJson } from '../api'
 import { timeSince } from '../utils'
-import { buildPlacePopup, formatTs, fmtDuration } from './placePopup'
+import { buildPlacePopup, fmtDuration } from './placePopup'
+import { useTime } from '../contexts/TimeContext'
+import { Time } from '../components/Time'
 
 const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/bright'
 const MAPTILER_STYLE = (key) => `https://api.maptiler.com/maps/dataviz/style.json?key=${key}`
@@ -48,12 +50,6 @@ const INJECTED_CSS = `
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function fmtDate(iso) {
-  try {
-    return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' })
-  } catch { return iso?.slice(0, 10) ?? '—' }
-}
-
 function createPulseMarker() {
   const c = document.createElement('div')
   c.className = 'loc-pulse-container'
@@ -85,6 +81,7 @@ function createPlaceChip(place, placeVisits) {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function Location() {
+  const { fmt, range, mode, transitions } = useTime()
   const today = new Date().toISOString().split('T')[0]
 
   const [selectedDate, setSelectedDate] = useState(today)
@@ -245,7 +242,7 @@ export default function Location() {
       const placeVisits = visitsByPlaceId[place.id] || null
       const el    = createPlaceChip(place, placeVisits)
       const popup = new maplibregl.Popup({ offset: 10, closeButton: false, maxWidth: '240px' })
-        .setDOMContent(buildPlacePopup(place, placeVisits))
+        .setDOMContent(buildPlacePopup(place, placeVisits, document, fmt))
         .setLngLat([place.longitude, place.latitude])
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([place.longitude, place.latitude])
@@ -270,7 +267,7 @@ export default function Location() {
       markerObjs.forEach(({ marker, popup }) => { popup.remove(); marker.remove() })
       placeMarkersRef.current = []
     }
-  }, [mapReady, places, pointsData])
+  }, [mapReady, places, pointsData, mode, transitions])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const pts    = pointsData?.points || []
   const latest = pts.length > 0 ? pts[pts.length - 1] : null
@@ -286,7 +283,7 @@ export default function Location() {
           <h1>Location</h1>
           {latest && (
             <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-dim)' }}>
-              {formatTs(latest.timestamp)} · {timeSince(latest.timestamp)}
+              <Time value={latest.timestamp} /> · {timeSince(latest.timestamp)}
             </span>
           )}
         </div>
@@ -340,7 +337,7 @@ export default function Location() {
             : error
               ? `Error: ${error}`
               : pointsData
-                ? `${pointsData.simplified_count} pts · ${windowHours}h window · ${fmtDate(pointsData.window_start)} → ${fmtDate(pointsData.window_end)}`
+                ? `${pointsData.simplified_count} pts · ${windowHours}h window · ${range(pointsData.window_start, pointsData.window_end)}`
                 : '—'
           }
         </div>

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   parseStored, isDateOnly, prepareTransitions, zoneAt, zoneLabel, offsetLabel, formatParts, formatTime,
-  relabelLogLine, deviceNote, validMode,
+  relabelLogLine, deviceNote, validMode, formatRange,
 } from '../../src/time.js'
 
 // An invented trip: Los Angeles from August, Melbourne from November.
@@ -89,4 +89,20 @@ test('the device note appears only when the device clock differs from trip time 
   assert.equal(deviceNote(T, now, 'Australia/Hobart'), null)   // same offset, same clock
   assert.equal(deviceNote(T, now, 'Europe/London'), 'Trip time AEDT (this device: GMT)')
   assert.equal(deviceNote([], now, 'Europe/London'), null)
+})
+
+test('a known zone (a place, a journal day) wins over the transitions', () => {
+  const v = '2026-12-06T03:05:00Z'
+  assert.equal(formatTime(v, 'local', T, { tz: 'Pacific/Auckland' }), '2026-12-06 16:05 NZDT')
+  assert.equal(formatTime(v, 'both', T, { tz: 'Pacific/Auckland', dateless: true }), '16:05 NZDT · 03:05 UTC')
+  assert.equal(formatTime(v, 'local', T, { tz: 'Not/AZone' }), '2026-12-06 14:05 AEDT')
+})
+
+test('ranges: the end drops its date on the same local day; ongoing; UTC days count in UTC mode', () => {
+  const a = '2026-12-06T01:00:00Z', b = '2026-12-06T05:30:00Z'     // 12:00 and 16:30 in Melbourne
+  assert.equal(formatRange(a, b, 'local', T), '2026-12-06 12:00 AEDT → 16:30 AEDT')
+  assert.equal(formatRange(a, null, 'local', T, { ongoing: true }), '2026-12-06 12:00 AEDT → Ongoing')
+  assert.equal(formatRange(a, '2026-12-06T14:00:00Z', 'local', T), '2026-12-06 12:00 AEDT → 2026-12-07 01:00 AEDT')
+  assert.equal(formatRange('2026-12-05T23:00:00Z', b, 'utc', T), '2026-12-05 23:00 UTC → 2026-12-06 05:30 UTC')
+  assert.equal(formatRange(null, b, 'local', T), '—')
 })

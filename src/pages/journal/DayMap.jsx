@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { apiJson } from '../../api'
+import { useTime } from '../../contexts/TimeContext'
 
 const FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/bright'
 const MAPTILER_STYLE = (key) => `https://api.maptiler.com/maps/dataviz/style.json?key=${key}`
@@ -18,6 +19,10 @@ function loadStyle() {
 
 /** Map of one day: the GPS track, known-place visits and geotagged photos. */
 export function DayMap({ detail, timeZone }) {
+  // The click handler is set once with the map, so it reads the current formatter through a ref.
+  const { fmt } = useTime()
+  const fmtRef = useRef(fmt)
+  fmtRef.current = fmt
   const ref = useRef(null)
   const [style, setStyle] = useState(null)
   const hasTrack = (detail?.track?.length ?? 0) > 1
@@ -74,8 +79,7 @@ export function DayMap({ detail, timeZone }) {
       map.on('click', 'photos', (e) => {
         const f = e.features?.[0]
         if (!f) return
-        const when = new Date(f.properties.taken_at).toLocaleTimeString('en-GB',
-          { hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) })
+        const when = fmtRef.current(f.properties.taken_at, { tz: timeZone, dateless: true })
         new maplibregl.Popup({ offset: 8 }).setLngLat(f.geometry.coordinates).setText(`Photo · ${when}`).addTo(map)
       })
       map.on('mouseenter', 'photos', () => { map.getCanvas().style.cursor = 'pointer' })

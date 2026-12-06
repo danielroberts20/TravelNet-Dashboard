@@ -131,12 +131,13 @@ export function zoneLabel(tz, ms) {
 
 // precision: 'minute' (default) or 'second'. Returns {primary, secondary, title}; secondary is the UTC part in
 // "both" mode (shown smaller), title is the other clock for a tooltip. Unparseable values come back as they are.
-export function formatParts(value, mode, transitions, { precision = 'minute', dateless = false } = {}) {
+// tz: a known zone for this value (a place's own timezone, a journal day's zone); it wins over the transitions.
+export function formatParts(value, mode, transitions, { precision = 'minute', dateless = false, tz: given = null } = {}) {
   if (isDateOnly(value)) return { primary: String(value).trim(), secondary: null, title: null }
   const ms = parseStored(value)
   if (ms === null) return { primary: value == null || value === '' ? '—' : String(value), secondary: null, title: null }
   const cut = t => (precision === 'second' ? t : t.slice(0, 5))
-  const tz = zoneAt(transitions, ms)
+  const tz = given && validZone(given) ? given : zoneAt(transitions, ms)
   const loc = wallClock(ms, tz), utc = wallClock(ms, 'UTC')
   const localText = `${dateless ? '' : loc.date + ' '}${cut(loc.time)} ${zoneLabel(tz, ms)}`
   const utcText = `${dateless ? '' : utc.date + ' '}${cut(utc.time)} UTC`
@@ -173,4 +174,20 @@ export function deviceNote(transitions, nowMs = Date.now(), device = deviceZone(
   const trip = zoneAt(transitions, nowMs)
   if (offsetMinutes(nowMs, trip) === offsetMinutes(nowMs, device)) return null
   return `Trip time ${zoneLabel(trip, nowMs)} (this device: ${zoneLabel(device, nowMs)})`
+}
+
+// "start → end" (or "start → Ongoing"); the end drops its date when it is the same local day as the start.
+export function formatRange(start, end, mode, transitions, { ongoing = false, tz = null } = {}) {
+  if (!start) return '—'
+  const a = formatTime(start, mode, transitions, { tz })
+  if (ongoing) return `${a} → Ongoing`
+  if (!end) return a
+  const sMs = parseStored(start), eMs = parseStored(end)
+  let sameDay = false
+  if (sMs !== null && eMs !== null) {
+    const zone = validMode(mode) === 'utc' ? 'UTC' : (tz && validZone(tz) ? tz : zoneAt(transitions, sMs))
+    const endZone = validMode(mode) === 'utc' ? 'UTC' : (tz && validZone(tz) ? tz : zoneAt(transitions, eMs))
+    sameDay = zone === endZone && wallClock(sMs, zone).date === wallClock(eMs, zone).date
+  }
+  return `${a} → ${formatTime(end, mode, transitions, { tz, dateless: sameDay })}`
 }

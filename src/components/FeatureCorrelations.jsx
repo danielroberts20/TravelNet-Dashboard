@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiJson } from '../api'
+import { Time } from './Time'
 import {
   VIEWS, LAGS, FDR_Q, FAMILY_LABEL, cellsToMap, getCell, rho, cellState, corrColor, formatR, formatQ, orderFeatures,
   familyBands, describe, strongestRobust, extent, fitLine, isSignificant,
@@ -372,7 +373,7 @@ export default function FeatureCorrelations({ initial = {}, initialSelection = n
         {d && d.status === 'ok' && (
           <>
             <div style={{ fontSize: '12px', ...dim, marginBottom: '12px', lineHeight: 1.6 }}>
-              Last run {d.run.finished_at?.slice(0, 16).replace('T', ' ')} UTC · {d.run.days_used} days · {ordered.length} features
+              Last run <Time value={d.run.finished_at} /> · {d.run.days_used} days · {ordered.length} features
               {d.transit_days_excluded ? ` · ${d.transit_days_excluded} transit days left out` : ''}.
               Associations only: a strong number says two things moved together, never that one caused the other.
             </div>

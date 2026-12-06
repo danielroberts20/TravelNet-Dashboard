@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { API_BASE, apiFetch } from '../../api'
+import { useTime } from '../../contexts/TimeContext'
 import { COMMENT_MAX, attachLightboxKeys, commentForm } from '../../photoComment'
 
 export const thumbUrl = (id) => `${API_BASE}/api/photos/${id}/thumb`
 export const fullUrl  = (id) => `${API_BASE}/api/photos/${id}/full`
 
-const hhmm = (iso, tz) => new Date(iso).toLocaleTimeString('en-GB',
-  { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) })
 
 /**
  * Full-size viewer with previous/next (buttons and arrow keys). With `onChanged`, also Hide / Unhide and Delete
@@ -14,6 +13,8 @@ const hhmm = (iso, tz) => new Date(iso).toLocaleTimeString('en-GB',
  * the files for good (a tombstone stops the phone re-uploading it).
  */
 export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showToast }) {
+  const { fmt } = useTime()
+  const hhmm = (iso, zone) => fmt(iso, { tz: zone, dateless: true })
   const [busy, setBusy] = useState(false)
   const p = photos[index]
 

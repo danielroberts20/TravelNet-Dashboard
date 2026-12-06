@@ -4,6 +4,19 @@ import { PREFECT_UI_URL } from '../demo'
 import { Badge } from '../components/Badge'
 import { Card } from '../components/Card'
 import { timeSince } from '../utils'
+import { Time } from '../components/Time'
+import { useTime } from '../contexts/TimeContext'
+import { zoneAt, zoneLabel, offsetMinutes, validZone } from '../time'
+
+// A schedule follows its own timezone (most follow the trip's; a few are fixed, e.g. to Europe/London). When it
+// differs from trip time now, say which zone the schedule's clock is in: " (BST)".
+function scheduleZoneNote(schedule, transitions, nowMs = Date.now()) {
+  const tz = schedule?.timezone
+  if (!tz || !validZone(tz)) return ''
+  const trip = zoneAt(transitions, nowMs)
+  if (!transitions?.length || offsetMinutes(nowMs, tz) === offsetMinutes(nowMs, trip)) return ''
+  return ` (${zoneLabel(tz, nowMs)})`
+}
 
 const API_LIMITS = { 'exchangerate.host': 100, 'open-meteo': 300000 }
 
@@ -102,7 +115,7 @@ function CardMeta({ dep, activeRuns, cls }) {
     if (r?.start_time_iso) {
       return (
         <>
-          <div className="cron-time">{r.start_time} · {timeSince(r.start_time_iso)}</div>
+          <div className="cron-time"><Time value={r.start_time_iso} precision="second" /> · {timeSince(r.start_time_iso)}</div>
           {r.duration_human && <div className="cron-time">{r.duration_human}</div>}
         </>
       )
@@ -115,7 +128,7 @@ function CardMeta({ dep, activeRuns, cls }) {
     return (
       <>
         <div className="cron-time">
-          {r.start_time} · {timeSince(r.start_time_iso)}
+          <Time value={r.start_time_iso} precision="second" /> · {timeSince(r.start_time_iso)}
         </div>
         {r.duration_human && <div className="cron-time">{r.duration_human}</div>}
       </>
@@ -138,6 +151,7 @@ function timeUntil(epoch) {
 }
 
 function ScheduleSection({ label, rows, showNext, style }) {
+  const { fmt, transitions } = useTime()
   const [open, setOpen] = useState(false)
   return (
     <div style={style}>
@@ -169,11 +183,13 @@ function ScheduleSection({ label, rows, showNext, style }) {
                 <tr key={dep.id}>
                   <td style={{ fontFamily: 'var(--mono)', fontSize: '12px' }}>{dep.name}</td>
                   {showNext && (
-                    <td style={{ whiteSpace: 'nowrap' }}>{dep.schedule?.label || dep.schedule?.cron || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{dep.schedule?.label || dep.schedule?.cron || '—'}{scheduleZoneNote(dep.schedule, transitions)}</td>
                   )}
                   {showNext && (
                     <td className="dim" style={{ whiteSpace: 'nowrap' }}>
-                      {timeUntil(dep.schedule?.next_run_epoch) || '—'}
+                      <span title={dep.schedule?.next_run_epoch ? fmt(dep.schedule.next_run_epoch) : undefined}>
+                        {timeUntil(dep.schedule?.next_run_epoch) || '—'}
+                      </span>
                     </td>
                   )}
                   <td>{dep.description || '—'}</td>
@@ -294,7 +310,7 @@ function RunModal({ dep, flowRunId, onClose }) {
               </span>
             )}
             {data.start_time && (
-              <span>{new Date(data.start_time).toLocaleString()}</span>
+              <span><Time value={data.start_time} precision="second" /></span>
             )}
             {fmtSecs(data.total_run_time) && (
               <span>Duration: {fmtSecs(data.total_run_time)}</span>
