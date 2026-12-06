@@ -125,6 +125,16 @@ def _entry_brief(r):
     return {k: r[k] for k in ("id", "provenance", "source", "lag_days", "covers_start", "covers_end", "text")}
 
 
+def _day_photos(db, day):
+    """The day's invented photos, shaped like TravelNet's day_photos (ids, whether an image is stored, hidden flag)."""
+    lo, hi = f"{day}T00:00:00Z", f"{day}T23:59:59Z"
+    return [dict(r) for r in db.execute("""SELECT pm.id, pm.taken_at, pm.latitude, pm.longitude, pf.path IS NOT NULL AS has_file,
+        COALESCE(pf.hidden, 0) AS hidden, pf.width, pf.height, NULL AS comment, 0 AS comment_trevor
+        FROM photo_metadata pm LEFT JOIN photo_files pf ON pf.photo_id = pm.id
+        WHERE pm.taken_at >= ? AND pm.taken_at <= ? AND pm.is_screenshot = 0 AND pm.is_screen_recording = 0
+          AND pf.deleted_at IS NULL ORDER BY pm.taken_at""", (lo, hi))]
+
+
 def _journal_days(db, mode):
     days = []
     for s in db.execute(f"SELECT {', '.join(CARD_COLUMNS)} FROM daily_summary ORDER BY date DESC"):
@@ -133,7 +143,8 @@ def _journal_days(db, mode):
             "SELECT * FROM journal_entries WHERE local_date = ? ORDER BY ts_utc", (d,))]
         spend = [{"currency": r["currency"], "local": abs(r["l"]), "gbp": abs(r["g"]), "n": r["n"]} for r in db.execute(
             "SELECT currency, SUM(amount) l, SUM(amount_gbp) g, COUNT(*) n FROM transactions WHERE substr(timestamp,1,10)=? AND amount < 0 GROUP BY currency", (d,))]
-        card = {**dict(s), "counted": bool(entries), "spend": spend, "photos": [], "photos_total": 0, "entries": entries}
+        shown = [p["id"] for p in _day_photos(db, d) if p["has_file"] and not p["hidden"]]
+        card = {**dict(s), "counted": bool(entries), "spend": spend, "photos": shown[:4], "photos_total": len(shown), "entries": entries}
         if mode == "all" or not entries:
             days.append(card)
     return {"mode": mode, "count": len(days), "days": days}
@@ -152,7 +163,7 @@ def _journal_day(db, day):
     entries = [dict(r) for r in db.execute("""SELECT id, provenance, source, lag_days, covers_start, covers_end, text, mood_self, rating,
         energy, tags FROM journal_entries WHERE local_date = ? ORDER BY ts_utc""", (day,))]
     return {"date": day, "utc_start": lo, "utc_end": hi, "summary": dict(s) if s else {"date": day}, "track": track,
-            "visits": visits, "transactions": tx, "spend": [], "photos": [], "flights": [], "entries": entries}
+            "visits": visits, "transactions": tx, "spend": [], "photos": _day_photos(db, day), "flights": [], "entries": entries}
 
 
 def _journal_brief(db, day):
@@ -165,7 +176,8 @@ def _journal_brief(db, day):
                 {"title": "Spending (local currency first)", "lines": spend or ["Nothing recorded (invented)."]}]
     flags = ["A day in transit between two places (invented)."] if s.get("was_in_transit") else []
     places = [{"id": r["id"], "label": r["label"]} for r in db.execute("SELECT id, label FROM known_places WHERE deleted_at IS NULL")]
-    return {"date": day, "sections": sections, "flags": flags, "places": places, "photos": [],
+    return {"date": day, "sections": sections, "flags": flags, "places": places,
+            "photos": [{"id": p["id"], "taken_at": p["taken_at"]} for p in _day_photos(db, day) if p["has_file"] and not p["hidden"]],
             "text": "\n\n".join(f"{x['title']}:\n" + "\n".join(x["lines"]) for x in sections)}
 
 
