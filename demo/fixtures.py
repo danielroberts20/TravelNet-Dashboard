@@ -315,6 +315,11 @@ OVERRIDES = {
     "location_noise": {"reason": "accuracy_threshold", "tier": 1},
     "ml_location_segments": {"source": "model"},
     "photo_files": {"path": "placeholder.svg", "thumb_path": "placeholder.svg"},
+    # One invented text description of the demo photo (real ones are written by a vision model on the owner's PC).
+    "photo_descriptions": {"model": "demo", "prompt_version": "demo", "status": "ok", "is_current": 1,
+                           "summary": "Small boats moored in a calm harbour at sunset, with a quiet waterfront path along the quay.",
+                           "place_type": "harbour", "group_size": "none",
+                           "keywords_json": '["harbour", "boats", "sunset", "waterfront", "quay"]'},
 }
 
 
