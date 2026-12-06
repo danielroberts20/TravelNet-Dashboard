@@ -209,12 +209,46 @@ def _watchdog_logs(lines):
 
 
 # ------------------------------------------------------------------ Trevor
+# Canned chat answers for the Trevor page: (pattern, reply, steps, sources, figures), all invented. They show every
+# part of the page: Markdown with a table, the "How Trevor answered" steps, journal, photo and doc sources, a chart.
+_WEEKS = ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6", "Week 7", "Week 8"]
+_DEMO_SPEND = [52.4, 38.9, 61.2, 44.0, 70.5, 33.1, 48.7, 57.3]
 CANNED_ANSWERS = [
-    (r"countr|where", "In this demo the trip is an invented route from Example City to Sample Harbour in Exampleland."),
-    (r"spen|cost|money", "Demo answer: spending on the demo trip was a few small invented purchases, about 35 GBP in total."),
-    (r"feel|mood|happy", "Demo answer: the invented mood check-ins were mostly pleasant."),
+    (r"chart|graph|plot|per week",
+     "Here is the invented weekly spending for the demo trip. **Week 5** was the most expensive (a ferry and two "
+     "dinners out); week 6 the cheapest.\n\nThe chart is drawn from a database query; open *How Trevor answered* "
+     "to see it.",
+     [{"tool": "create_figure", "what": "bar chart: Spending per week · SELECT week, SUM(amount) AS total FROM transactions GROUP BY week",
+       "result": "8 points"}],
+     [],
+     [{"type": "bar", "title": "Spending per week (GBP, invented)", "x": "week", "y": "total", "series": None,
+       "points": [{"x": w, "y": v} for w, v in zip(_WEEKS, _DEMO_SPEND)], "truncated": False}]),
+    (r"place|where|countr",
+     "The demo trip is an invented route through Exampleland. Time spent at each place:\n\n"
+     "| Place | Visits | Hours |\n|---|---:|---:|\n| Example City | 3 | 41.5 |\n| Sample Harbour | 2 | 22.0 |\n"
+     "| Midway Point | 1 | 1.5 |\n\nMost of the trip so far has been in **Example City**.",
+     [{"tool": "query_db", "what": "SELECT label, COUNT(*) AS visits, SUM(duration_mins)/60.0 AS hours FROM place_visits_cleaned "
+       "JOIN known_places ... GROUP BY label ORDER BY hours DESC", "result": "3 rows"}],
+     [], []),
+    (r"photo|beach|lake|water",
+     "One demo photo matches: a placeholder standing in for a day by the water in Sample Harbour. In the real "
+     "Dashboard, Trevor searches the descriptions of your photos and shows the ones it found below.",
+     [{"tool": "search_photos", "what": "beach lake water", "result": "1 photo"}],
+     [{"kind": "photo", "photo_id": 1, "date": "2026-01-01"}], []),
+    (r"spen|cost|money",
+     "Spending on the demo trip was a few small invented purchases, about **35 GBP** in total.",
+     [{"tool": "query_db", "what": "SELECT SUM(amount) FROM transactions", "result": "1 row"}], [], []),
+    (r"feel|mood|happy",
+     "Mostly good. The invented mood check-ins were pleasant, and the journal is upbeat:\n\n"
+     "- *Settled into Example City*: a slow morning and a long walk by the water.\n"
+     "- *Left Example City by road*: tired but happy.\n\nThe lowest point was the travel day, which is usual.",
+     [{"tool": "search_journal", "what": "how I felt", "result": "2 earlier entries"},
+      {"tool": "query_db", "what": "SELECT valence FROM state_of_mind ORDER BY start_ts DESC LIMIT 10", "result": "5 rows"}],
+     [{"kind": "journal", "id": "demo-1", "date": "the first demo day", "place": "Example City"},
+      {"kind": "doc", "title": "How Trevor reads your journal", "url": f"https://docs.travelnet.dev/trevor/overview/"}], []),
 ]
-DEFAULT_ANSWER = "This is a demo. Trevor answers only a few canned questions here (try asking about places, spending or mood)."
+DEFAULT_ANSWER = ("This is a demo with invented data, so Trevor answers only a few canned questions. Try one of the "
+                  "suggestions: how you have been feeling, a chart of spending, photos by the water, or places.")
 
 
 INTERVIEW_QUESTIONS = [
@@ -271,9 +305,14 @@ def _trevor_help(body):
 
 
 def _trevor_chat(body):
-    msg = str(body.get("message", "")).lower()
-    reply = next((a for p, a in CANNED_ANSWERS if re.search(p, msg)), DEFAULT_ANSWER)
-    return {"response": reply, "reply": reply, "sources": [], "demo": True}
+    raw = str(body.get("message", ""))
+    msg = raw.lower()
+    reply, steps, sources, figures = next(((r, st, so, fi) for p, r, st, so, fi in CANNED_ANSWERS if re.search(p, msg)),
+                                          (DEFAULT_ANSWER, [], [], []))
+    history = [m for m in (body.get("history") or []) if isinstance(m, dict)][-20:]
+    history += [{"role": "user", "content": raw[:2000]}, {"role": "assistant", "content": reply}]
+    return {"response": reply, "reply": reply, "history": history, "steps": steps, "sources": sources,
+            "figures": figures, "demo": True}
 
 
 # ------------------------------------------------------------------ router

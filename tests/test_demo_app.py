@@ -178,7 +178,23 @@ def test_every_route_is_classified(demo):
 def test_trevor_answers_are_canned(client):
     start(client)
     r = client.post("/api/trevor/chat", json={"message": "How much did I spend?"}, headers=HDR)
-    assert r.status_code == 200 and "Demo" in r.get_json()["response"]
+    d = r.get_json()
+    assert r.status_code == 200 and d["demo"] is True and "35 GBP" in d["response"]
+    assert [m["role"] for m in d["history"]] == ["user", "assistant"] and d["steps"][0]["tool"] == "query_db"
+
+
+def test_trevor_demo_shows_every_part_of_the_page(client):
+    """The starters on the Trevor page each get a canned answer: a chart, a table, photos, journal and doc sources."""
+    start(client)
+    ask = lambda q: client.post("/api/trevor/chat", json={"message": q}, headers=HDR).get_json()
+    chart = ask("Chart my spending per week over the last two months")
+    assert chart["figures"][0]["type"] == "bar" and len(chart["figures"][0]["points"]) == 8
+    assert "| Place |" in ask("Which places have I spent the most time in?")["response"]
+    assert ask("Show me photos from beaches or lakes")["sources"] == [{"kind": "photo", "photo_id": 1, "date": "2026-01-01"}]
+    kinds = {s["kind"] for s in ask("How have I been feeling lately?")["sources"]}
+    assert kinds == {"journal", "doc"}
+    other = ask("tell me a joke")
+    assert other["steps"] == [] and "suggestions" in other["response"]
 
 
 def test_no_real_credentials_are_loaded(demo):
