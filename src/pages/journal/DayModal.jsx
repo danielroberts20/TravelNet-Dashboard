@@ -7,6 +7,7 @@ import { DayMap } from './DayMap'
 import { PhotoGallery } from './PhotoGallery'
 import { WriteForm } from './WriteForm'
 import { factsText, fmtDay, fmtSpan, moneyBoth, placeLine, spendText, weatherText } from './journalUtils'
+import { dayNavKey } from '../../journalNav'
 
 function Stat({ label, value }) {
   if (value == null || value === '') return null
@@ -28,14 +29,20 @@ function Section({ title, children }) {
 }
 
 
-/** Enlarged day card: the day's data, a map, and the form to write about it. */
-export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) {
+/**
+ * Enlarged day card: the day's data, a map, and the form to write about it.
+ * `onPrev` / `onNext` (null at the ends) move to the neighbouring day in the list on screen; `position` is
+ * {index, total} for the counter. The ← → keys do the same, except while typing, in the photo lightbox, on the map,
+ * or while the write form holds unsaved text (so nothing is lost).
+ */
+export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, onPrev = null, onNext = null, position = null }) {
   // Times within the day, in the trip time mode; "local" is the day's own zone.
   const { fmt } = useTime()
   const hhmm = (iso, zone) => (iso ? fmt(iso, { tz: zone, dateless: true }) : '')
   const [detail, setDetail] = useState(null)
   const [brief,  setBrief]  = useState(null)
   const [error,  setError]  = useState(null)
+  const [busy,   setBusy]   = useState(false)       // the write form holds unsaved text, or is drafting/saving
 
   const loadDetail = useCallback(() => {
     if (!day) return
@@ -49,6 +56,22 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) 
     apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => setBrief(null))   // interview falls back if this fails
   }, [day?.date])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ← → move between days. Registered in the bubble phase on the window, so the photo lightbox (capture phase,
+  // stops propagation) keeps its own arrows.
+  useEffect(() => {
+    if (!day) return undefined
+    const handler = (e) => {
+      const action = dayNavKey(e)
+      if (!action || busy) return
+      const go = action === 'prev' ? onPrev : onNext
+      if (!go) return
+      e.preventDefault()
+      go()
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [day, busy, onPrev, onNext])
+
   // After hiding or deleting a photo: refresh this day's gallery and the card strip behind the modal.
   function photosChanged() { loadDetail(); apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => {}); onPhotosChanged?.() }
 
@@ -59,6 +82,20 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) 
 
   return (
     <Modal open onClose={onClose} title={fmtDay(day.date)} width="860px">
+      {(onPrev || onNext || position) && (
+        <div className="day-nav" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: -8, marginBottom: 12 }}>
+          <button type="button" className="btn btn-sm" disabled={!onPrev || busy} onClick={() => onPrev?.()}
+            aria-label="Previous day" title={busy ? 'Save or clear your text to move to another day' : 'Previous day (←)'}>‹</button>
+          <button type="button" className="btn btn-sm" disabled={!onNext || busy} onClick={() => onNext?.()}
+            aria-label="Next day" title={busy ? 'Save or clear your text to move to another day' : 'Next day (→)'}>›</button>
+          {position && position.index >= 0 && (
+            <span className="dim" style={{ fontSize: 12 }}>{position.index + 1} of {position.total}</span>
+          )}
+          <span className="dim" style={{ fontSize: 11, marginLeft: 'auto' }}>
+            {busy ? 'Save or clear your text to move to another day' : '← → for the previous or next day'}
+          </span>
+        </div>
+      )}
       {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>Could not load the day: {error}</div>}
       <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
         <Stat label="Where" value={placeLine(s) || null} />
@@ -124,8 +161,8 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) 
       )}
 
       <Section title="Write about this day">
-        <WriteForm days={[day.date]} factsText={brief?.text ?? factsText(s, detail)} briefs={brief ? [brief] : []} showToast={showToast}
-          onSaved={(r) => { onSaved?.(r); onClose() }} />
+        <WriteForm key={day.date} days={[day.date]} factsText={brief?.text ?? factsText(s, detail)} briefs={brief ? [brief] : []} showToast={showToast}
+          onBusyChange={setBusy} onSaved={(r) => { onSaved?.(r); onClose() }} />
       </Section>
     </Modal>
   )

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../api'
 import { InterviewModal } from './InterviewModal'
 import { MAX_ENTRY_DAYS, dayCount, fmtSpan, inputStyle } from './journalUtils'
@@ -9,8 +9,10 @@ const MOODS = [['', 'Mood: skip'], ['1', '1 · low'], ['2', '2'], ['3', '3 · ne
 /**
  * Write one entry covering `days` (sorted ISO dates). Saved as a retro entry through
  * TravelNet's quick endpoint. `factsText` is the plain-text data for the draft/interview.
+ * `onBusyChange(busy)` reports when leaving would lose something: unsaved text, the interview open, a draft or save
+ * running (the day modal pauses previous/next while busy).
  */
-export function WriteForm({ days, factsText, briefs = [], onSaved, showToast }) {
+export function WriteForm({ days, factsText, briefs = [], onSaved, showToast, onBusyChange }) {
   const [text,    setText]    = useState('')
   const [mood,    setMood]    = useState('')
   const [tags,    setTags]    = useState('')
@@ -22,6 +24,9 @@ export function WriteForm({ days, factsText, briefs = [], onSaved, showToast }) 
   const [missing, setMissing] = useState([])      // things only the user can add, from Trevor
   const [rules,   setRules]   = useState(0)
   const lastConv = useRef(null)                     // so Redraft reuses the same interview
+
+  const busyNow = text.trim() !== '' || chat || busy != null
+  useEffect(() => { onBusyChange?.(busyNow) }, [busyNow])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = days[0], end = days[days.length - 1]
   const span  = dayCount(start, end)
