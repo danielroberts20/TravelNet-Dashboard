@@ -23,7 +23,9 @@ export function fmtDuration(mins) {
 
 const FONT = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif'
 
-export function buildPlacePopup(place, placeVisits, doc = document) {
+// fmt(value, {tz}) formats a visit time; the Location page passes the trip-time formatter (Local / UTC / Both).
+export function buildPlacePopup(place, placeVisits, doc = document, fmt = null) {
+  const when = ts => (fmt ? fmt(ts, { tz: place.timezone }) : formatTs(ts, place.timezone))
   const node = (tag, style, text) => {
     const n = doc.createElement(tag)
     if (style) n.style.cssText = style
@@ -58,8 +60,8 @@ export function buildPlacePopup(place, placeVisits, doc = document) {
   if (placeVisits && placeVisits.length > 0) {
     const visits = node('div', 'margin-top:4px;border-top:1px solid #eee;padding-top:4px')
     for (const v of placeVisits) {
-      const arr = formatTs(v.arrived_at, place.timezone)
-      const dep = v.departed_at ? formatTs(v.departed_at, place.timezone) : 'ongoing'
+      const arr = when(v.arrived_at)
+      const dep = v.departed_at ? when(v.departed_at) : 'ongoing'
       visits.appendChild(node('div', 'color:#555;font-size:10px;margin-bottom:1px',
         `${arr} → ${dep} (${fmtDuration(v.duration_mins)})`))
     }

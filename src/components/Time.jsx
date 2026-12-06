@@ -1,10 +1,11 @@
 import { useTime } from '../contexts/TimeContext'
 
 // One stored time in the chosen mode (Local / UTC / Both). In Both, the UTC part is smaller and dimmer; in the other
-// modes the other clock is in the tooltip. precision: 'minute' (default) or 'second'; dateless hides the date.
-export function Time({ value, precision, dateless, className, style }) {
+// modes the other clock is in the tooltip. precision: 'minute' (default) or 'second'; dateless hides the date;
+// tz is a known zone for this value (a place's own timezone), used instead of the trip transitions.
+export function Time({ value, precision, dateless, tz, className, style }) {
   const { parts } = useTime()
-  const p = parts(value, { precision, dateless })
+  const p = parts(value, { precision, dateless, tz })
   return (
     <span className={className} style={style} title={p.title ?? undefined}>
       {p.primary}

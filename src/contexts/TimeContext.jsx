@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
 import { apiJson } from '../api'
-import { STORAGE_KEY, validMode, prepareTransitions, formatParts, formatTime, deviceNote } from '../time'
+import { STORAGE_KEY, validMode, prepareTransitions, formatParts, formatTime, formatRange, deviceNote } from '../time'
 
 // Trip time for the whole console: the Local / UTC / Both mode (remembered in this browser) and TravelNet's
 // timezone transitions, fetched once per load. Until they arrive (or if the request fails) times show in UTC.
@@ -32,6 +32,7 @@ export function TimeProvider({ children }) {
     mode, setMode, transitions,
     fmt: (v, opts) => formatTime(v, mode, transitions, opts),
     parts: (v, opts) => formatParts(v, mode, transitions, opts),
+    range: (a, b, opts) => formatRange(a, b, mode, transitions, opts),
     note: deviceNote(transitions),
   }), [mode, setMode, transitions])
 
@@ -43,6 +44,7 @@ const FALLBACK = {
   mode: 'local', setMode: () => {}, transitions: [], note: null,
   fmt: (v, opts) => formatTime(v, 'local', [], opts),
   parts: (v, opts) => formatParts(v, 'local', [], opts),
+  range: (a, b, opts) => formatRange(a, b, 'local', [], opts),
 }
 
 export function useTime() { return useContext(Ctx) ?? FALLBACK }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { Badge } from '../../components/Badge'
 import { apiJson } from '../../api'
+import { useTime } from '../../contexts/TimeContext'
 import { DayMap } from './DayMap'
 import { PhotoGallery } from './PhotoGallery'
 import { WriteForm } from './WriteForm'
@@ -26,10 +27,12 @@ function Section({ title, children }) {
   )
 }
 
-const hhmm = (iso, tz) => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }) : ''
 
 /** Enlarged day card: the day's data, a map, and the form to write about it. */
 export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) {
+  // Times within the day, in the trip time mode; "local" is the day's own zone.
+  const { fmt } = useTime()
+  const hhmm = (iso, zone) => (iso ? fmt(iso, { tz: zone, dateless: true }) : '')
   const [detail, setDetail] = useState(null)
   const [brief,  setBrief]  = useState(null)
   const [error,  setError]  = useState(null)
@@ -99,7 +102,7 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast }) 
             <Section title={`Spending${detail.transactions.length >= 40 ? ' (first 40)' : ''}`}>
               {detail.transactions.map((t, i) => (
                 <div key={i} style={{ fontSize: 12, display: 'flex', gap: 8 }}>
-                  <span className="dim" style={{ width: 44 }}>{hhmm(t.timestamp, tz)}</span>
+                  <span className="dim" style={{ minWidth: 44 }}>{hhmm(t.timestamp, tz)}</span>
                   <span style={{ flex: 1 }}>{t.merchant || t.description || 'Unknown'}{t.category ? <span className="dim"> · {t.category}</span> : null}</span>
                   <span style={{ fontFamily: 'var(--mono)' }}>{moneyBoth(Math.abs(t.amount), t.currency, Math.abs(t.amount_gbp))}</span>
                 </div>

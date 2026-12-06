@@ -93,3 +93,14 @@ test('the safety net itself works: writing innerHTML on a created node throws', 
   const node = makeDoc().createElement('div')
   assert.throws(() => { node.innerHTML = '<b>x</b>' }, /must not be used/)
 })
+
+test('visit times use the formatter the page passes (trip time), with the place zone', () => {
+  const doc = makeDoc()
+  const seen = []
+  const fmt = (ts, opts) => { seen.push([ts, opts.tz]); return 'T' }
+  const cafe = { label: 'Cafe', latitude: 1, longitude: 2, visit_count: 1, timezone: 'Pacific/Auckland' }
+  const stay = [{ arrived_at: '2026-12-06T01:00:00Z', departed_at: '2026-12-06T02:00:00Z', duration_mins: 60 }]
+  const texts = walk(buildPlacePopup(cafe, stay, doc, fmt)).map(n => n.textContent)
+  assert.ok(texts.includes('T → T (1h)'))
+  assert.deepEqual(seen, [['2026-12-06T01:00:00Z', 'Pacific/Auckland'], ['2026-12-06T02:00:00Z', 'Pacific/Auckland']])
+})
