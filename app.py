@@ -258,6 +258,11 @@ def table_exists(conn, name):
     ).fetchone()
     return row is not None
 
+
+def _has_column(conn, table, column) -> bool:
+    """True if the table has the column (lets a route work both before and after an ingest-API schema change)."""
+    return any(r[1] == column for r in conn.execute(f"PRAGMA table_info({table})").fetchall())
+
 # ── Static assets (Vite build outputs to /assets/) ────────────────────────────
 @app.route("/assets/<path:filename>")
 def serve_assets(filename):
@@ -2067,13 +2072,14 @@ def location_points():
         if table_exists(conn, "place_visits") and table_exists(conn, "known_places"):
             vrows = conn.execute("""
                 SELECT pv.id, pv.known_place_id, kp.label, kp.latitude, kp.longitude,
-                       pv.arrived_at, pv.departed_at
+                       pv.arrived_at, pv.departed_at, {radius}
                 FROM place_visits_cleaned pv
                 JOIN known_places kp ON kp.id = pv.known_place_id
                 WHERE pv.arrived_at <= ?
                   AND (pv.departed_at >= ? OR pv.departed_at IS NULL)
                 ORDER BY pv.arrived_at ASC
-            """, (ts_end, ts_start)).fetchall()
+            """.format(radius="kp.radius_m" if _has_column(conn, "known_places", "radius_m") else "NULL AS radius_m"),
+                (ts_end, ts_start)).fetchall()
             visits_raw = [dict(r) for r in vrows]
 
         conn.close()
@@ -2083,11 +2089,9 @@ def location_points():
     all_points     = [dict(r) for r in rows]
     original_count = len(all_points)
 
-    all_points = _collapse_visit_points(all_points, visits_raw, window_start, window_end)
-    simplified  = _simplify_points_with_spikes(all_points)
-
-    for pt in simplified:
-        pt.pop("is_spike", None)
+    segments, stays = _split_track(all_points, visits_raw, window_start, window_end)
+    segments = [_simplify_points(seg) for seg in segments]
+    simplified = [p for seg in segments for p in seg]
 
     visits_out = []
     for v in visits_raw:
@@ -2107,6 +2111,8 @@ def location_points():
 
     return jsonify({
         "points":           simplified,
+        "segments":         segments,
+        "stays":            stays,
         "visits":           visits_out,
         "single_point":     len(simplified) < 2,
         "count":            original_count,
@@ -2130,71 +2136,101 @@ def _pt_epoch(ts) -> float:
         return 0.0
 
 
-def _collapse_visit_points(points: list, visits: list, window_start: datetime, window_end: datetime) -> list:
-    """Replace GPS points within each visit's time range with a single spike point at the known place."""
-    if not visits or not points:
-        return points
-
-    for visit in visits:
-        arrived_dt  = _parse_iso_utc(visit["arrived_at"])
-        departed_dt = _parse_iso_utc(visit["departed_at"]) if visit["departed_at"] else None
-
-        removal_start    = max(arrived_dt, window_start)
-        removal_end      = min(departed_dt or window_end, window_end)
-        removal_start_ts = removal_start.timestamp()
-        removal_end_ts   = removal_end.timestamp()
-
-        in_range = [
-            i for i, pt in enumerate(points)
-            if removal_start_ts <= _pt_epoch(pt["timestamp"]) <= removal_end_ts
-        ]
-        if not in_range:
-            continue
-
-        source  = points[in_range[0]].get("source")
-        mid_ts  = (removal_start_ts + removal_end_ts) / 2
-        mid_iso = datetime.fromtimestamp(mid_ts, tz=timezone.utc).isoformat()
-
-        spike = {
-            "timestamp": mid_iso,
-            "latitude":  visit["latitude"],
-            "longitude": visit["longitude"],
-            "source":    source,
-            "activity":  None,
-            "speed":     None,
-            "battery":   None,
-            "accuracy":  None,
-            "is_spike":  True,
-        }
-
-        first_idx = in_range[0]
-        last_idx  = in_range[-1]
-        points = points[:first_idx] + [spike] + points[last_idx + 1:]
-
-    return points
+# A place without its own radius uses TravelNet's global LOCATION_CHANGE_RADIUS_M (500 m by default).
+DEFAULT_PLACE_RADIUS_M = 500
+STAY_MIN_RADIUS_M = 25
+STAY_SPREAD_QUANTILE = 0.8
 
 
-def _simplify_points_with_spikes(points: list) -> list:
-    """Run DP simplification per segment, treating spike points as inviolable boundaries."""
-    spike_indices = [i for i, pt in enumerate(points) if pt.get("is_spike")]
+def _haversine_m(lat1, lon1, lat2, lon2) -> float:
+    import math
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    h = (math.sin((p2 - p1) / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 2 * 6_371_000 * math.asin(min(1.0, math.sqrt(h)))
 
-    if not spike_indices:
-        return _simplify_points(points)
 
-    segments = []
-    prev = 0
-    for idx in spike_indices:
-        segments.append(points[prev:idx])
-        prev = idx + 1
-    segments.append(points[prev:])
+def _stay_shape(points: list, visit: dict) -> dict:
+    """Where you actually were during a visit: the mean of its points (ignoring any outside the
+    place's radius) and the radius holding 80% of them, at least 25 m and at most the place's radius.
+    Falls back to the place's centre when the window holds no points for the visit."""
+    place_r = visit.get("radius_m") or DEFAULT_PLACE_RADIUS_M
+    inside = [p for p in points
+              if _haversine_m(visit["latitude"], visit["longitude"], p["latitude"], p["longitude"]) <= place_r]
+    if not inside:
+        return {"latitude": visit["latitude"], "longitude": visit["longitude"], "radius_m": STAY_MIN_RADIUS_M}
+    lat = sum(p["latitude"] for p in inside) / len(inside)
+    lon = sum(p["longitude"] for p in inside) / len(inside)
+    d = sorted(_haversine_m(lat, lon, p["latitude"], p["longitude"]) for p in inside)
+    r = d[min(len(d) - 1, int(STAY_SPREAD_QUANTILE * (len(d) - 1)))]
+    return {"latitude": lat, "longitude": lon, "radius_m": int(round(min(max(r, STAY_MIN_RADIUS_M), place_r)))}
 
-    result = []
-    for i, seg in enumerate(segments):
-        result.extend(_simplify_points(seg))
-        if i < len(spike_indices):
-            result.append(points[spike_indices[i]])
 
-    return result
+def _split_track(points: list, visits: list, window_start: datetime, window_end: datetime):
+    """Split the window's points into moving segments and stays.
+
+    Points inside a visit's time range become a stay (drawn as a soft circle of where they actually
+    were); the rest are moving segments. Each segment is extended to the real first point of the next
+    stay and from the real last point of the previous one, so the line meets each stay where you
+    arrived and left, instead of jumping to the place's centre (the old "spike").
+    """
+    ranges = []
+    for v in visits:
+        a = max(_parse_iso_utc(v["arrived_at"]), window_start).timestamp()
+        d = min(_parse_iso_utc(v["departed_at"]) if v["departed_at"] else window_end, window_end).timestamp()
+        if d >= a:
+            ranges.append((a, d, v))
+    ranges.sort(key=lambda r: r[0])
+
+    segments, stays, current = [], [], []
+    stay_pts: list = []
+    stay_visit = None
+
+    def close_stay():
+        nonlocal stay_pts, stay_visit
+        if stay_visit is not None:
+            v = stay_visit
+            stays.append({
+                "known_place_id": v["known_place_id"], "label": v["label"],
+                "arrived_at": v["arrived_at"], "departed_at": v["departed_at"],
+                "place_latitude": v["latitude"], "place_longitude": v["longitude"],
+                "point_count": len(stay_pts), **_stay_shape(stay_pts, v),
+            })
+        stay_pts, stay_visit = [], None
+
+    ri = 0
+    for p in points:
+        t = _pt_epoch(p["timestamp"])
+        while ri < len(ranges) and ranges[ri][1] < t:
+            ri += 1
+        in_visit = ri < len(ranges) and ranges[ri][0] <= t <= ranges[ri][1]
+        if in_visit:
+            v = ranges[ri][2]
+            if stay_visit is not v:
+                close_stay()
+                if current:
+                    current.append(p)          # run the line into the stay's first real point
+                    segments.append(current)
+                current = []
+                stay_visit = v
+            stay_pts.append(p)
+        else:
+            if stay_visit is not None:
+                last = stay_pts[-1] if stay_pts else None
+                close_stay()
+                current = [last] if last else []   # leave from the stay's last real point
+            current.append(p)
+    close_stay()
+    if len(current) > 1 or (current and not segments):
+        segments.append(current)
+    # Stays the window has no points for still show (at the place's centre).
+    seen = {(s["known_place_id"], s["arrived_at"]) for s in stays}
+    for _, _, v in ranges:
+        if (v["known_place_id"], v["arrived_at"]) not in seen:
+            stay_visit, stay_pts = v, []
+            close_stay()
+    stays.sort(key=lambda s: s["arrived_at"])
+    return [seg for seg in segments if seg], stays
 
 
 def _simplify_points(points: list) -> list:
@@ -2285,18 +2321,19 @@ def location_known_places():
                 kp.longitude,
                 kp.visit_count,
                 kp.last_visited,
+                {radius},
                 p.display_name,
                 p.timezone
             FROM known_places kp
             LEFT JOIN places p ON kp.place_id = p.id
             WHERE kp.deleted_at IS NULL
             ORDER BY kp.visit_count DESC
-        """).fetchall()
+        """.format(radius="kp.radius_m" if _has_column(conn, "known_places", "radius_m") else "NULL AS radius_m")).fetchall()
         conn.close()
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-    return jsonify({"places": [dict(r) for r in rows]})
+    return jsonify({"places": [{**dict(r), "effective_radius_m": r["radius_m"] or DEFAULT_PLACE_RADIUS_M} for r in rows]})
 
 
 @app.route("/api/config/map-key")
