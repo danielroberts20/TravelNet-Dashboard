@@ -1,12 +1,10 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { API_BASE } from '../api'
 
 export default function Login() {
   const [token, setToken]   = useState('')
   const [error, setError]   = useState('')
   const [loading, setLoading] = useState(false)
-  const navigate              = useNavigate()
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -20,7 +18,8 @@ export default function Login() {
         body: JSON.stringify({ token }),
       })
       if (resp.ok) {
-        navigate('/')
+        // A full load, so the trip-time fetch skipped on this page runs now that the cookie is set.
+        window.location.assign('/')
       } else {
         const d = await resp.json()
         setError(d.error || 'Invalid token')

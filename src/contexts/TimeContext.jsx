@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
 import { apiJson } from '../api'
+import { onLoginPage } from '../loginRedirect'
 import { STORAGE_KEY, validMode, prepareTransitions, formatParts, formatTime, formatRange, deviceNote } from '../time'
 
 // Trip time for the whole console: the Local / UTC / Both mode (remembered in this browser) and TravelNet's
@@ -15,6 +16,7 @@ export function TimeProvider({ children }) {
   const [transitions, setTransitions] = useState([])
 
   useEffect(() => {
+    if (onLoginPage(window.location.pathname)) return undefined   // not signed in yet; the login page reloads the app on success
     let live = true
     apiJson('/api/timezones')
       .then(d => { if (live) setTransitions(prepareTransitions(d?.transitions)) })
