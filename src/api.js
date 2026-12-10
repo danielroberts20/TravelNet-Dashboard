@@ -10,6 +10,7 @@
 
 import { DEMO } from './demo'
 import { classifyDemoResponse } from './demoErrors'
+import { shouldRedirectToLogin } from './loginRedirect'
 
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -44,7 +45,8 @@ export async function apiFetch(url, options = {}) {
     }
   }
   if (resp.status === 401) {
-    window.location.href = '/login'
+    // Already on the login page: reloading it would loop. The caller just sees the error.
+    if (shouldRedirectToLogin(window.location.pathname)) window.location.href = '/login'
     throw new Error('Unauthorized')
   }
   return resp
