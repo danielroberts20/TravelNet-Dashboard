@@ -1897,6 +1897,44 @@ def places_geocode(place_id):
         return jsonify({"error": str(e)}), 503
 
 
+def _proxy(method: str, path: str, timeout: int = 10, json_body=None):
+    """Relay one call to the ingest API's places routes and pass its answer through unchanged."""
+    try:
+        resp = requests.request(method, f"{FASTAPI_URL}{path}", headers=fastapi_headers(), json=json_body, timeout=timeout)
+        return (resp.content, resp.status_code, {"Content-Type": "application/json"})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+@app.route("/api/places/add-at", methods=["POST"])
+@login_required
+def places_add_at():
+    """Add a place at a point picked on a map (no visit is opened)."""
+    return _proxy("POST", "/upload/places/add-at", 15, request.get_json(silent=True) or {})
+
+
+@app.route("/api/places/merge", methods=["POST"])
+@login_required
+def places_merge():
+    """Merge places into a larger one; {"dry_run": true} returns the counts only."""
+    return _proxy("POST", "/upload/places/merge", 30, request.get_json(silent=True) or {})
+
+
+@app.route("/api/places/visits/<int:visit_id>/sub-places", methods=["GET", "POST"])
+@login_required
+def place_visit_sub_places(visit_id):
+    """Which sub-places a visit touched (GET), or attribute one by hand (POST)."""
+    if request.method == "POST":
+        return _proxy("POST", f"/upload/places/visits/{visit_id}/sub-places", 10, request.get_json(silent=True) or {})
+    return _proxy("GET", f"/upload/places/visits/{visit_id}/sub-places")
+
+
+@app.route("/api/places/visits/<int:visit_id>/sub-places/<int:row_id>", methods=["DELETE"])
+@login_required
+def place_visit_sub_place_remove(visit_id, row_id):
+    return _proxy("DELETE", f"/upload/places/visits/{visit_id}/sub-places/{row_id}")
+
+
 @app.route("/api/places/<int:place_id>/visits")
 @login_required
 def places_visits(place_id):

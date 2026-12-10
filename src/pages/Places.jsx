@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
@@ -6,7 +6,10 @@ import { useToast } from '../components/Toast'
 import { apiFetch } from '../api'
 import { appleMapsUrl } from '../utils'
 import { useTime } from '../contexts/TimeContext'
-
+import { AddHereModal } from '../components/map/AddHereModal'
+import { PlacesMap } from './places/PlacesMap'
+import { MergeModal } from './places/MergeModal'
+import { VisitSubPlaces } from './places/VisitSubPlaces'
 function formatDuration(mins) {
   if (mins == null) return null
   if (mins < 60) return `${mins}m`
@@ -64,7 +67,7 @@ const SORTS = {
   } },
 }
 
-function PlaceItem({ place, selected, onClick }) {
+function PlaceItem({ place, selected, onClick, checked, onCheck }) {
   const dur = formatDuration(place.total_time_mins)
   return (
     <div
@@ -76,6 +79,9 @@ function PlaceItem({ place, selected, onClick }) {
         display: 'flex', alignItems: 'flex-start', gap: '10px',
       }}
     >
+      <input type="checkbox" checked={checked} aria-label={`Tick ${place.label ?? 'place ' + place.id} to compare`}
+        onClick={e => e.stopPropagation()} onChange={e => onCheck(e.target.checked)}
+        style={{ marginTop: 2, width: 16, height: 16, flexShrink: 0, cursor: 'pointer' }} />
       <StatusDot label={place.label} notes={place.notes} />
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{
@@ -101,11 +107,12 @@ function PlaceItem({ place, selected, onClick }) {
   )
 }
 
-function VisitRow({ visit, timezone, onUpdate }) {
+function VisitRow({ visit, timezone, onUpdate, subs, showToast }) {
   const { range } = useTime()
   const [editing, setEditing]   = useState(false)
   const [notesInput, setNotes]  = useState(visit.notes ?? '')
   const [saving, setSaving]     = useState(false)
+  const [showSubs, setShowSubs] = useState(false)
 
   async function saveNotes() {
     setSaving(true)
@@ -158,14 +165,20 @@ function VisitRow({ visit, timezone, onUpdate }) {
             )
           }
         </div>
-        <button
-          className="btn btn-ghost"
-          style={{ fontSize: '11px', flexShrink: 0 }}
-          onClick={() => { setEditing(e => !e); setNotes(visit.notes ?? '') }}
-        >
-          Edit notes
-        </button>
+        <div style={{ display: 'flex', gap: '4px', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <button className="btn btn-ghost" style={{ fontSize: '11px' }} onClick={() => setShowSubs(v => !v)}>
+            {showSubs ? 'Hide sub-places' : 'Sub-places'}
+          </button>
+          <button
+            className="btn btn-ghost"
+            style={{ fontSize: '11px' }}
+            onClick={() => { setEditing(e => !e); setNotes(visit.notes ?? '') }}
+          >
+            Edit notes
+          </button>
+        </div>
       </div>
+      {showSubs && <VisitSubPlaces visit={visit} subs={subs} timezone={timezone} showToast={showToast} />}
 
       {editing && (
         <div style={{ marginTop: '8px' }}>
@@ -215,7 +228,7 @@ const fieldLabel = {
   fontFamily: 'var(--mono)', letterSpacing: '.06em', textTransform: 'uppercase',
 }
 
-const EMPTY_SUB = { name: '', type: '', notes: '', latitude: '', longitude: '', radius_m: '30', wifi_ssid: '' }
+const EMPTY_SUB = { name: '', type: '', notes: '', latitude: '', longitude: '', radius_m: '50', wifi_ssid: '' }
 
 function SubPlaceForm({ initial, place, parentRadius, types, onSubmit, onCancel, submitting, submitLabel }) {
   const [f, setF] = useState(initial)
@@ -235,7 +248,7 @@ function SubPlaceForm({ initial, place, parentRadius, types, onSubmit, onCancel,
       notes: f.notes || null,
       latitude: hasPin ? parseFloat(f.latitude) : null,
       longitude: hasPin ? parseFloat(f.longitude) : null,
-      radius_m: parseInt(f.radius_m, 10) || 30,
+      radius_m: parseInt(f.radius_m, 10) || 50,
       wifi_ssid: f.wifi_ssid || null,
     })
   }
@@ -329,7 +342,7 @@ function subToForm(sp) {
   }
 }
 
-function SubPlaces({ place, showToast }) {
+function SubPlaces({ place, showToast, reloadKey, onSubsChange, onEditOnMap }) {
   const [subs, setSubs]       = useState(null)
   const [types, setTypes]     = useState([])
   const [parentRadius, setParentRadius] = useState(null)
@@ -340,7 +353,9 @@ function SubPlaces({ place, showToast }) {
   useEffect(() => {
     setSubs(null); setAdding(false); setEditingId(null)
     load()
-  }, [place.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [place.id, reloadKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { onSubsChange?.(subs ?? []) }, [subs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function load() {
     try {
@@ -430,12 +445,14 @@ function SubPlaces({ place, showToast }) {
                     <div style={{ fontSize: '13px', color: 'var(--text-hi)' }}>
                       {sp.name}
                       {sp.type && <span style={{ marginLeft: '8px', fontSize: '11px', color: 'var(--text-dim)' }}>{sp.type}</span>}
-                      {sp.latitude != null && <span title={`${sp.latitude}, ${sp.longitude} · ${sp.radius_m} m`} style={{ marginLeft: '8px', fontSize: '11px' }}>📍</span>}
+                      {sp.latitude != null && <span title={`${sp.latitude}, ${sp.longitude}`} style={{ marginLeft: '8px', fontSize: '11px', color: 'var(--text-dim)' }}>📍 {sp.radius_m} m</span>}
                       {sp.wifi_ssid && <span title={`Wi-Fi: ${sp.wifi_ssid}`} style={{ marginLeft: '6px', fontSize: '11px' }}>📶</span>}
                     </div>
                     {sp.notes && <div style={{ fontSize: '12px', color: 'var(--text-dim)', whiteSpace: 'pre-wrap' }}>{sp.notes}</div>}
                   </div>
                   <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                    <button className="btn btn-ghost" style={{ fontSize: '11px' }} onClick={() => onEditOnMap?.(sp)}
+                      title="Drag its centre and radius on the map">{sp.latitude != null ? 'Move on map' : 'Place on map'}</button>
                     <button className="btn btn-ghost" style={{ fontSize: '11px' }} onClick={() => { setEditingId(sp.id); setAdding(false) }}>Edit</button>
                     <button className="btn btn-ghost" style={{ fontSize: '11px' }} onClick={() => archive(sp)}>Archive</button>
                   </div>
@@ -547,7 +564,7 @@ function DeletePlaceModal({ place, open, onClose, onDeleted }) {
   )
 }
 
-function DetailPanel({ place, onPlaceUpdate, onDeleted }) {
+function DetailPanel({ place, onPlaceUpdate, onDeleted, subs, onSubsChange, subsReloadKey, onEditOnMap }) {
   const { fmt } = useTime()
   const { Toast, showToast }    = useToast()
   const [labelInput, setLabel]  = useState(place.label ?? '')
@@ -671,6 +688,15 @@ function DetailPanel({ place, onPlaceUpdate, onDeleted }) {
           {' · '}{place.visit_count} visit{place.visit_count !== 1 ? 's' : ''}
           {dur ? ` · ${dur} total` : ''}
         </div>
+        <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span>
+            Radius {place.effective_radius_m ?? 500} m{place.radius_m == null ? ' (default)' : ''}
+          </span>
+          <button className="btn btn-ghost btn-sm" style={{ fontSize: '11px' }}
+            onClick={() => onEditOnMap({ kind: 'place', id: place.id })}>
+            Move or resize on map
+          </button>
+        </div>
       </div>
 
       {/* Edit form */}
@@ -722,7 +748,8 @@ function DetailPanel({ place, onPlaceUpdate, onDeleted }) {
           onClose={() => setDeleteOpen(false)} onDeleted={onDeleted} />
       </div>
 
-      <SubPlaces place={place} showToast={showToast} />
+      <SubPlaces place={place} showToast={showToast} reloadKey={subsReloadKey} onSubsChange={onSubsChange}
+        onEditOnMap={sp => onEditOnMap({ kind: 'sub', id: sp.id })} />
 
       {/* Visit history */}
       <div style={{ borderTop: '1px solid var(--border2)', paddingTop: '16px' }}>
@@ -756,7 +783,7 @@ function DetailPanel({ place, onPlaceUpdate, onDeleted }) {
                 No visits{unnotedOnly ? ' without notes' : ''}
               </div>
             : visibleVisits.map(v => (
-                <VisitRow key={v.id} visit={v} timezone={visitsTimezone} onUpdate={updateVisit} />
+                <VisitRow key={v.id} visit={v} timezone={visitsTimezone} onUpdate={updateVisit} subs={subs} showToast={showToast} />
               ))
         }
       </div>
@@ -773,7 +800,32 @@ export default function Places() {
   const [sortKey, setSortKey]           = useState('recent')
   const [loading, setLoading]         = useState(true)
   const [adding, setAdding]           = useState(false)
+  const [checkedIds, setCheckedIds]   = useState([])
+  const [editTarget, setEditTarget]   = useState(null)
+  const [selectedSubs, setSelectedSubs] = useState([])
+  const [subsReloadKey, setSubsReloadKey] = useState(0)
+  const [addTarget, setAddTarget]     = useState(null)
+  const [mergeOpen, setMergeOpen]     = useState(false)
   const { Toast, showToast }          = useToast()
+
+  const selectPlace = useCallback(id => { setSelectedId(id); setEditTarget(null); setSelectedSubs([]) }, [])
+  const toggleChecked = (id, on) => setCheckedIds(ids => on ? [...new Set([...ids, id])] : ids.filter(x => x !== id))
+
+  function handleAdded(d) {
+    if (addTarget?.kind === 'sub') {
+      const parent = Number(d.known_place_id ?? addTarget.parents?.[0]?.id)
+      if (parent === selectedId) setSubsReloadKey(k => k + 1)
+      else if (parent) selectPlace(parent)
+      return
+    }
+    loadPlaces().then(() => selectPlace(d.id))
+  }
+
+  function handleMerged(d) {
+    setMergeOpen(false)
+    setCheckedIds([])
+    loadPlaces().then(() => d.place?.id && selectPlace(d.place.id))
+  }
 
   useEffect(() => { loadPlaces() }, [])
 
@@ -789,7 +841,7 @@ export default function Places() {
       const d = await resp.json()
       if (resp.ok) {
         setPlaces(ps => [d, ...(ps ?? [])])
-        setSelectedId(d.id)
+        selectPlace(d.id)
         showToast('✓ Added current location', 'var(--green)')
       } else {
         const detail = d.detail?.message ?? d.detail ?? d.error ?? 'Add failed'
@@ -816,7 +868,8 @@ export default function Places() {
 
   function handleDeleted(d) {
     setPlaces(ps => ps.filter(p => p.id !== d.id))
-    setSelectedId(null)
+    setCheckedIds(ids => ids.filter(x => x !== d.id))
+    selectPlace(null)
     showToast(`✓ Deleted place ${d.id}`, 'var(--green)')
   }
 
@@ -839,12 +892,24 @@ export default function Places() {
     <>
       <div className="page-header">
         <h1>Places</h1>
-        <p>Label auto-detected stay locations and annotate individual visits.</p>
+        <p>Label stay locations, see their radius and sub-places on the map, and tick places to compare or merge them.</p>
         <button className="btn btn-primary" onClick={handleAddCurrent} disabled={adding}>
           {adding ? 'Adding…' : '📍 Add current location'}
         </button>
       </div>
       <Toast />
+      {places && (
+        <PlacesMap
+          places={places} selected={selectedPlace} checkedIds={checkedIds} subs={selectedSubs}
+          editTarget={editTarget} setEditTarget={setEditTarget} onSelect={selectPlace}
+          onPlaceSaved={updatePlace} onSubSaved={() => setSubsReloadKey(k => k + 1)}
+          onAddHere={setAddTarget} onMerge={() => setMergeOpen(true)} onClearChecked={() => setCheckedIds([])}
+          showToast={showToast}
+        />
+      )}
+      <AddHereModal target={addTarget} onClose={() => setAddTarget(null)} onDone={handleAdded} showToast={showToast} />
+      <MergeModal open={mergeOpen} places={(places ?? []).filter(p => checkedIds.includes(p.id))}
+        onClose={() => setMergeOpen(false)} onMerged={handleMerged} showToast={showToast} />
 
       <div className="places-layout">
         {/* Left column — places list */}
@@ -923,7 +988,9 @@ export default function Places() {
                       key={p.id}
                       place={p}
                       selected={selectedId === p.id}
-                      onClick={() => setSelectedId(p.id)}
+                      onClick={() => selectPlace(p.id)}
+                      checked={checkedIds.includes(p.id)}
+                      onCheck={on => toggleChecked(p.id, on)}
                     />
                   ))
             }
@@ -933,7 +1000,9 @@ export default function Places() {
         {/* Right column — detail panel */}
         <div>
           {selectedPlace
-            ? <DetailPanel key={selectedId} place={selectedPlace} onPlaceUpdate={updatePlace} onDeleted={handleDeleted} />
+            ? <DetailPanel key={selectedId} place={selectedPlace} onPlaceUpdate={updatePlace} onDeleted={handleDeleted}
+                subs={selectedSubs} onSubsChange={setSelectedSubs} subsReloadKey={subsReloadKey}
+                onEditOnMap={t => { setEditTarget(t); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
             : (
               <div style={{
                 background: 'var(--surface)', border: '1px solid var(--border2)',

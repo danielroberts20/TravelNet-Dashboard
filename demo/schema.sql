@@ -326,7 +326,7 @@ CREATE TABLE known_places (
                     visit_count      INTEGER NOT NULL DEFAULT 0,
                     total_time_mins  INTEGER NOT NULL DEFAULT 0,
                     current_visit_id INTEGER REFERENCES place_visits(id)
-                , deleted_at TEXT);
+                , deleted_at TEXT, radius_m INTEGER, merged_into INTEGER REFERENCES known_places(id));
 
 CREATE TABLE location_noise (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -745,6 +745,18 @@ CREATE TABLE upload_log (
             UNIQUE(source, period_start, period_end)
         );
 
+CREATE TABLE visit_sub_places (
+                    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                    visit_id      INTEGER NOT NULL REFERENCES place_visits(id) ON DELETE CASCADE,
+                    sub_place_id  INTEGER NOT NULL REFERENCES sub_places(id) ON DELETE CASCADE,
+                    arrived_at    TEXT,
+                    departed_at   TEXT,
+                    duration_mins INTEGER,
+                    source        TEXT NOT NULL CHECK (source IN ('auto', 'manual', 'merge')),
+                    created_at    TEXT NOT NULL,
+                    removed_at    TEXT
+                );
+
 CREATE TABLE watchdog_heartbeat (
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
                 received_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -1095,6 +1107,12 @@ CREATE INDEX idx_txn_unclassified
         ON transactions(timestamp) WHERE is_internal = 0 AND category IS NULL;
 
 CREATE INDEX idx_upload_log_period ON upload_log(source, period_start, period_end);
+
+CREATE INDEX idx_visit_sub_places_sub_place
+                    ON visit_sub_places(sub_place_id);
+
+CREATE UNIQUE INDEX idx_visit_sub_places_unique
+                    ON visit_sub_places(visit_id, sub_place_id, COALESCE(arrived_at, ''));
 
 CREATE INDEX idx_watchdog_received_at
                 ON watchdog_heartbeat(received_at)
