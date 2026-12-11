@@ -5,6 +5,20 @@ CREATE TABLE api_usage (
                 month       TEXT NOT NULL  -- YYYY-MM, -- the month this count applies to, e.g. "2024-06", used to detect stale data
             );
 
+CREATE TABLE category_feedback (
+        id                     TEXT NOT NULL,
+        source                 TEXT NOT NULL,
+        currency               TEXT NOT NULL,
+        category               TEXT NOT NULL,
+        sub_category           TEXT NOT NULL,
+        original_category      TEXT,
+        original_sub_category  TEXT,
+        original_confidence    REAL,
+        verdict                TEXT NOT NULL CHECK (verdict IN ('confirmed', 'corrected')),
+        reviewed_at            TEXT NOT NULL,
+        PRIMARY KEY (id, currency, source)
+    );
+
 CREATE TABLE cellular_state (
                 id INTEGER PRIMARY KEY,
                 shortcut_id INTEGER NOT NULL, -- foreign key to location_shortcuts
@@ -908,6 +922,8 @@ CREATE INDEX idx_ct_open
 CREATE INDEX idx_daily_summary_country ON daily_summary(country_code);
 
 CREATE INDEX idx_daily_summary_date ON daily_summary(date);
+
+CREATE INDEX idx_feedback_reviewed ON category_feedback(reviewed_at);
 
 CREATE INDEX idx_flights_departed
                 ON flights(departed_at)

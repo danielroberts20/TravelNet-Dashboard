@@ -2851,6 +2851,45 @@ def journal_interview():
 PHOTOS_DIR = os.environ.get("PHOTOS_DIR", "/data/photos")
 
 
+def _category_review_proxy(method, path, json_body=None):
+    """Forward to FastAPI /upload/transaction/review<path> (the category review page: sample, save, stats)."""
+    try:
+        resp = requests.request(
+            method, f"{FASTAPI_URL}/upload/transaction/review{path}",
+            headers=fastapi_headers(), params=request.args, json=json_body, timeout=20,
+        )
+        return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+@app.route("/api/category-review/sample")
+@login_required
+def category_review_sample():
+    return _category_review_proxy("GET", "/sample")
+
+
+@app.route("/api/category-review/categories")
+@login_required
+def category_review_categories():
+    return _category_review_proxy("GET", "/categories")
+
+
+@app.route("/api/category-review/stats")
+@login_required
+def category_review_stats():
+    return _category_review_proxy("GET", "/stats")
+
+
+@app.route("/api/category-review", methods=["POST"])
+@login_required
+def category_review_save():
+    """Save the owner's answer for one transaction. Only the five expected fields are passed on."""
+    body = request.get_json(silent=True) or {}
+    keys = ("id", "source", "currency", "category", "sub_category")
+    return _category_review_proxy("POST", "", json_body={k: body.get(k) for k in keys})
+
+
 @app.route("/api/photos/<int:photo_id>/<kind>")
 @login_required
 def photo_file(photo_id, kind):
