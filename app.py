@@ -2891,6 +2891,14 @@ def photo_comment(photo_id):
                          {"comment": str(body.get("comment") or ""), "trevor_visible": bool(body.get("trevor_visible"))})
 
 
+@app.route("/api/photos/<int:photo_id>/redescribe", methods=["POST"])
+@login_required
+def photo_redescribe(photo_id):
+    """Ask for a photo's AI description to be written again at the next describe-photos run (or cancel that)."""
+    body = request.get_json(silent=True) or {}
+    return _photos_proxy("POST", photo_id, "/redescribe", {"queued": body.get("queued", True) is not False})
+
+
 @app.route("/api/photos/<int:photo_id>", methods=["DELETE"])
 @login_required
 def photo_delete(photo_id):
