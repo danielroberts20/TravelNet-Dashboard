@@ -1,20 +1,22 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { apiFetch } from '../api'
 import TrevorChart from '../components/TrevorChart'
 import { CopyButton, Markdown, Sources, Thinking, Composer } from '../components/ChatParts'
 import {
   STARTERS, CREATIVITY_KEY, historyForApi, replyMessage, retryFrom, workSummary, loadMessages, saveMessages,
-  clampCreativity, loadCreativity, chatError, toolLabel,
+  clampCreativity, loadCreativity, chatError, toolLabel, parseReply, citeNumbers,
 } from '../trevorChat'
 
 // The Trevor page: a full-height conversation with Trevor about the trip. Replies are Markdown (tables, lists, code,
 // links); under each one, "How Trevor answered" lists the lookups it made and what it found, and any charts it drew.
+// Trevor's tags (trevorChat.js parseReply): journal citations are numbered markers that show the entry, speculation
+// is a marked aside, and its suggested follow-up questions are buttons under the latest reply.
 // The conversation lives in this browser tab (sessionStorage); Creativity (the model temperature) in this browser.
 
 const session = typeof window !== 'undefined' ? window.sessionStorage : null
 const local = typeof window !== 'undefined' ? window.localStorage : null
 
-function Work({ message }) {
+function Work({ message, numbers }) {
   const summary = workSummary(message)
   if (!summary) return null
   return (
@@ -32,12 +34,14 @@ function Work({ message }) {
           ))}
         </ol>
       )}
-      {message.sources.length > 0 && <Sources sources={message.sources} />}
+      {message.sources.length > 0 && <Sources sources={message.sources} numbers={numbers} />}
     </details>
   )
 }
 
-function Message({ m, isLast, onRetry }) {
+function Message({ m, isLast, onRetry, onAsk }) {
+  const reply = useMemo(() => (m.role === 'assistant' ? parseReply(m.content, m.sources) : null), [m])
+  const numbers = useMemo(() => citeNumbers(reply?.cites), [reply])
   if (m.role === 'user') {
     return <div className="tv-msg tv-msg--user"><div className="tv-bubble">{m.content}</div></div>
   }
@@ -45,13 +49,20 @@ function Message({ m, isLast, onRetry }) {
     <div className="tv-msg tv-msg--assistant">
       <div className="tv-avatar" aria-hidden="true">T</div>
       <div className="tv-reply">
-        <Markdown>{m.content}</Markdown>
+        <Markdown cites={reply.cites}>{reply.markdown}</Markdown>
         {m.figures.map((f, i) => <TrevorChart key={i} spec={f} />)}
-        <Work message={m} />
+        <Work message={m} numbers={numbers} />
         <div className="tv-actions">
-          <CopyButton text={m.content} />
+          <CopyButton text={reply.plain} />
           {isLast && <button type="button" className="tv-action" onClick={onRetry}>Retry</button>}
         </div>
+        {isLast && reply.next.length > 0 && (
+          <div className="tv-next" role="group" aria-label="Suggested questions">
+            {reply.next.map(q => (
+              <button key={q} type="button" className="tv-next-btn" onClick={() => onAsk(q)}>{q}</button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -191,7 +202,7 @@ export default function Trevor() {
           </div>
         ) : (
           <div className="tv-thread">
-            {messages.map((m, i) => <Message key={i} m={m} isLast={i === messages.length - 1 && !pending} onRetry={retry} />)}
+            {messages.map((m, i) => <Message key={i} m={m} isLast={i === messages.length - 1 && !pending} onRetry={retry} onAsk={q => ask(q)} />)}
             {pending && <Thinking since={pending.since} onStop={stop} />}
           </div>
         )}

@@ -1023,6 +1023,36 @@ td:hover { white-space: normal; word-break: break-all; }
 .tv-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tv-source-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
 .tv-source-list a { color: var(--trevor); }
+.tv-source-row { display: inline-flex; align-items: center; gap: 0; }
+.tv-source-entry summary { cursor: pointer; list-style: none; }
+.tv-source-entry summary::-webkit-details-marker { display: none; }
+.tv-source-entry summary::after { content: '▸'; margin-left: 6px; color: var(--text-dim); font-size: 10px; }
+.tv-source-entry[open] summary::after { content: '▾'; }
+.tv-source-text { margin: 6px 0 4px; padding: 8px 10px; border-left: 2px solid var(--trevor-line); white-space: pre-wrap;
+                  color: var(--text); font-size: 12.5px; line-height: 1.6; max-height: 260px; overflow-y: auto; }
+
+/* Citations, speculation and suggested questions (Trevor's <CITE>, <SPEC> and <NEXT> tags) */
+.tv-cite { position: relative; display: inline-block; vertical-align: super; line-height: 1; margin: 0 1px; }
+.tv-cite-mark { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; cursor: pointer;
+                font: 600 10.5px/15px var(--sans); color: var(--trevor); background: var(--trevor-lo); border: 1px solid var(--trevor-line); }
+.tv-cite-mark:hover, .tv-cite-mark:focus-visible, .tv-cite--open .tv-cite-mark { background: var(--trevor); color: #fff; outline: none; }
+.tv-cite-mark--static { display: inline-block; text-align: center; cursor: default; margin-right: 6px; }
+.tv-cite-pop { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 0;
+               width: min(380px, 78vw); max-width: 90vw; padding: 10px 12px; border-radius: 10px; text-align: left; vertical-align: baseline;
+               background: var(--surface); border: 1px solid var(--trevor-line); box-shadow: 0 10px 30px rgba(0,0,0,.45);
+               font: 400 12.5px/1.6 var(--sans); color: var(--text); white-space: normal; }
+.tv-cite:hover .tv-cite-pop, .tv-cite:focus-within .tv-cite-pop, .tv-cite--open .tv-cite-pop { display: block; }
+.tv-cite--open .tv-cite-pop { max-height: 320px; overflow-y: auto; }
+.tv-cite-head { display: flex; align-items: center; margin-bottom: 6px; color: var(--text-hi); font-weight: 600; font-size: 12px; }
+.tv-cite-text { display: block; white-space: pre-wrap; }
+.tv-cite-text--none { color: var(--text-dim); font-style: italic; }
+.tv-cite-more { display: block; margin-top: 6px; color: var(--text-dim); font-size: 11px; }
+.tv-spec { color: var(--text-dim); font-style: italic; border-bottom: 1px dotted var(--trevor-line); cursor: help; }
+.tv-spec::before { content: 'Speculation · '; font-style: normal; font-size: 11px; color: var(--trevor); }
+.tv-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tv-next-btn { padding: 7px 12px; border-radius: 999px; cursor: pointer; text-align: left; font: 13px/1.35 var(--sans);
+               background: var(--surface); border: 1px solid var(--border2); color: var(--text-hi); transition: border-color .15s, background .15s; }
+.tv-next-btn:hover, .tv-next-btn:focus-visible { border-color: var(--trevor-line); background: var(--trevor-lo); outline: none; }
 
 /* Waiting */
 .tv-thinking { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-dim); padding-top: 4px; }

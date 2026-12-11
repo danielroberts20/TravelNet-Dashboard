@@ -191,8 +191,13 @@ def test_trevor_demo_shows_every_part_of_the_page(client):
     assert chart["figures"][0]["type"] == "bar" and len(chart["figures"][0]["points"]) == 8
     assert "| Place |" in ask("Which places have I spent the most time in?")["response"]
     assert ask("Show me photos from beaches or lakes")["sources"] == [{"kind": "photo", "photo_id": 1, "date": "2026-01-01"}]
-    kinds = {s["kind"] for s in ask("How have I been feeling lately?")["sources"]}
-    assert kinds == {"journal", "doc"}
+    feel = ask("How have I been feeling lately?")
+    assert {s["kind"] for s in feel["sources"]} == {"journal", "doc"}
+    # Citations, speculation and suggested questions, each cited entry among the sources with its text.
+    cited = set(re.findall(r"<CITE:([\w-]+)>", feel["response"]))
+    journal = {s["id"]: s for s in feel["sources"] if s["kind"] == "journal"}
+    assert cited and cited <= set(journal) and all(journal[i]["text"] for i in cited)
+    assert "<SPEC>" in feel["response"] and feel["response"].count("<NEXT>") == 2
     other = ask("tell me a joke")
     assert other["steps"] == [] and "suggestions" in other["response"]
 
