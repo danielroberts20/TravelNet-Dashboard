@@ -38,6 +38,24 @@ class FakeResponse:
         yield self.content
 
 
+# ------------------------------------------------------------------ category review (invented rows)
+_REVIEW_CATEGORIES = {
+    "Groceries": ["Supermarket", "Convenience Store"],
+    "Food & Dining": ["Restaurant", "Cafe", "Takeaway / Delivery"],
+    "Transportation": ["Public Transport", "Ride-share"],
+}
+
+
+def _review_sample():
+    base = NOW().replace(hour=10, minute=0, second=0, microsecond=0)
+    rows = [("Demo Market", "Groceries", "Supermarket", 0.95, -18.2), ("Demo Cafe", "Food & Dining", "Cafe", 0.72, -4.5),
+            ("Demo Ferry", "Transportation", "Public Transport", 0.58, -12.0)]
+    return [{"id": f"demo-review-{i + 1}", "source": "demo", "currency": "GBP", "timestamp": (base - timedelta(days=i)).isoformat(),
+             "amount": a, "amount_gbp": a, "description": name, "merchant": name, "payee": None, "transaction_type": "DEBIT",
+             "transaction_detail": "CARD_PAYMENT", "category": c, "sub_category": s, "confidence": conf}
+            for i, (name, c, s, conf, a) in enumerate(rows)]
+
+
 # ------------------------------------------------------------------ Prefect
 _DEPLOYMENTS = [
     ("11111111-0000-4000-8000-000000000001", "daily-summary", "Daily summary", "Build the daily summary rows", "0 3 * * *"),
@@ -411,6 +429,12 @@ class FakeRequests:
                 rows = db.execute("SELECT id, arrived_at, departed_at, duration_mins, notes FROM place_visits_cleaned "
                                   "WHERE known_place_id = ? ORDER BY arrived_at DESC", (int(m[1]),)).fetchall()
                 return {"timezone": "Etc/UTC", "visits": [dict(r) for r in rows]}
+            if path == "/upload/transaction/review/sample":
+                return {"items": _review_sample()}
+            if path == "/upload/transaction/review/categories":
+                return {"categories": _REVIEW_CATEGORIES}
+            if path == "/upload/transaction/review/stats":
+                return {"reviewed": 0, "confirmed": 0, "corrected": 0, "agreement": None, "waiting": 3, "by_category": []}
             if path == "/upload/journal/days":
                 return _journal_days(db, (qs.get("mode") or ["gaps"])[0])
             if m := re.fullmatch(r"/upload/journal/days/([\d-]+)/brief", path):

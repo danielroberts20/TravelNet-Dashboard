@@ -336,6 +336,7 @@ OVERRIDES = {
     "location_noise": {"reason": "accuracy_threshold", "tier": 1},
     "ml_location_segments": {"source": "model"},
     "visit_sub_places": {"source": "auto"},
+    "category_feedback": {"verdict": "confirmed"},
     "photo_files": {"path": "harbour.svg", "thumb_path": "harbour.svg", "width": 640, "height": 480},
     # One invented text description of the demo photo (real ones are written by a vision model on the owner's PC).
     "photo_descriptions": {"model": "demo", "prompt_version": "demo", "status": "ok", "is_current": 1,

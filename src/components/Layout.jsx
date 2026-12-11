@@ -24,6 +24,7 @@ const NAV_LINKS = [
   { to: '/ml',      icon: '🧠', label: 'Machine Learning' },
   { to: '/places',  icon: '🏷️', label: 'Places' },
   { to: '/journal', icon: '📓', label: 'Journal' },
+  { to: '/categories', icon: '💳', label: 'Categories' },
 ]
 
 // Internal documentation (runbooks), hosted outside the Pi so it stays readable when the Pi is down. It replaces
