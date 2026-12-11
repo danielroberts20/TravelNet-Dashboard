@@ -3,6 +3,7 @@ import { Modal } from '../../components/Modal'
 import { apiFetch } from '../../api'
 import { combineBriefs, inputStyle, parseReply } from './journalUtils'
 import { PhotoStrip } from './PhotoGallery'
+import { fitHeight, isSendKey } from '../../chatInput'
 
 const DONE = /^That's enough to draft from/i
 
@@ -61,6 +62,7 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
   const started = useRef(false)
   const autoDrafted = useRef(false)
   const endRef  = useRef(null)
+  const boxRef  = useRef(null)
 
   async function turn(before, answer) {
     const hist = answer ? [...before, { role: 'user', content: answer }] : before
@@ -136,6 +138,14 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
     }
   }, [finished, answered, busy])   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The answer box grows with what is typed (up to a limit, then it scrolls); an empty box is one line again.
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = fitHeight(el.scrollHeight) + 'px'
+  }, [input, open])
+
   async function submit(e) {
     e.preventDefault()
     const text = input.trim()
@@ -194,9 +204,13 @@ export function InterviewModal({ open, onClose, label, briefs, onDraft, showToas
           <div ref={endRef} />
         </div>
         {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{String(error)}</div>}
-        <form onSubmit={submit} style={{ display: 'flex', gap: 8 }}>
-          <input style={inputStyle} value={input} onChange={e => setInput(e.target.value)}
-            placeholder="Answer, or write 'skip'…" disabled={busy || shown.length === 0 || finished} />
+        <form onSubmit={submit} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <textarea ref={boxRef} rows={1} style={{ ...inputStyle, resize: 'none', lineHeight: 1.45, overflowY: 'auto',
+              whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit' }}
+            value={input} onChange={e => setInput(e.target.value)} aria-label="Your answer"
+            onKeyDown={e => { if (isSendKey(e)) { e.preventDefault(); submit(e) } }}
+            placeholder="Answer, or write 'skip'. Enter sends, Shift+Enter adds a line."
+            disabled={busy || shown.length === 0 || finished} />
           <button className="btn btn-primary" disabled={busy || !input.trim() || finished}>Send</button>
         </form>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>

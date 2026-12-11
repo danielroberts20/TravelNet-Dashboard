@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { API_BASE, apiFetch } from '../../api'
 import { useTime } from '../../contexts/TimeContext'
 import { COMMENT_MAX, attachLightboxKeys, commentForm } from '../../photoComment'
+import { describePhoto } from '../../photoDescription'
 
 export const thumbUrl = (id) => `${API_BASE}/api/photos/${id}/thumb`
 export const fullUrl  = (id) => `${API_BASE}/api/photos/${id}/full`
@@ -32,6 +33,7 @@ export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showT
   const [draftShared, setDraftShared] = useState(null)
   useEffect(() => { setDraft(null); setDraftShared(null) }, [p?.id])
   const form = commentForm(p, draft, draftShared)
+  const desc = describePhoto(p)
 
   if (!p) return null
 
@@ -66,7 +68,7 @@ export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showT
     <div ref={overlay} tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) onClose() }} style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 800, display: 'flex', outline: 'none',
       flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 16, overflowY: 'auto' }}>
-      <img key={p.id} src={fullUrl(p.id)} alt="" style={{ maxWidth: '95vw', maxHeight: onChanged ? '62vh' : '78vh',
+      <img key={p.id} src={fullUrl(p.id)} alt="" style={{ maxWidth: '95vw', maxHeight: onChanged ? '54vh' : '70vh',
         objectFit: 'contain', borderRadius: 4, opacity: p.hidden ? 0.45 : 1 }} />
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', color: '#cfd6e8', fontSize: 12 }}>
         <button style={btn} onClick={() => go(-1)} disabled={photos.length < 2}>←</button>
@@ -82,6 +84,24 @@ export function Lightbox({ photos, index, onIndex, onClose, tz, onChanged, showT
         </>}
         <button style={btn} onClick={onClose}>Close</button>
       </div>
+      {desc && (desc.text || desc.note || desc.queued || onChanged) && (
+        <div data-testid="photo-description" style={{ width: 'min(560px, 92vw)', color: '#cfd6e8', fontSize: 13,
+          border: '1px solid rgba(255,255,255,.18)', borderRadius: 6, padding: '8px 10px', background: 'rgba(255,255,255,.05)' }}>
+          <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '.05em', opacity: 0.7, marginBottom: 4 }}>
+            AI description{desc.version ? ` · ${desc.version}` : ''}
+          </div>
+          {desc.text ? <div style={{ whiteSpace: 'pre-wrap' }}>{desc.text}</div>
+            : desc.note ? <div style={{ opacity: 0.75 }}>{desc.note}</div> : null}
+          {desc.keywords.length > 0 && <div style={{ marginTop: 4, opacity: 0.7, fontSize: 11 }}>{desc.keywords.join(' · ')}</div>}
+          {desc.queuedNote && <div style={{ marginTop: 4, color: 'var(--yellow)', fontSize: 11 }}>{desc.queuedNote}</div>}
+          {onChanged && desc.canQueue && (
+            <div style={{ marginTop: 6 }}>
+              <button style={btn} disabled={busy} onClick={() => act('POST', `/api/photos/${p.id}/redescribe`, { queued: !desc.queued },
+                desc.queued ? 'Cancelled.' : 'Queued: it will be described again at the next PC run.')}>{desc.buttonLabel}</button>
+            </div>
+          )}
+        </div>
+      )}
       {onChanged ? (
         <div style={{ width: 'min(560px, 92vw)', display: 'flex', flexDirection: 'column', gap: 6, color: '#cfd6e8', fontSize: 12 }}>
           <textarea value={form.text} maxLength={COMMENT_MAX} rows={2} placeholder="Add a comment about this photo…"

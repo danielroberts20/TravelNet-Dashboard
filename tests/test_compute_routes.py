@@ -114,3 +114,22 @@ def test_only_the_state_route_is_open_in_the_demo():
     assert '"compute_state"' in allowed_get
     for name in ("compute_wake", "compute_lease_set", "compute_lease_end", "compute_shutdown"):
         assert name not in allowed_post and name not in allowed_get
+
+
+def test_state_passes_the_live_probe_through(db, client):
+    probe = {"open": False, "wsl": False, "windows": False, "stable": True, "changed_at": "2026-12-05T09:58:00Z"}
+    with patch.object(dashboard.requests, "get", side_effect=[resp(200, LEASE), resp(200, {"active": False, "probe": probe})]):
+        out = client.get("/api/compute/state").get_json()
+    assert out["probe"] == probe
+
+
+def test_state_probe_is_none_from_an_older_travelnet(db, client):
+    with patch.object(dashboard.requests, "get", side_effect=[resp(200, LEASE), resp(200, {"active": True})]):
+        assert client.get("/api/compute/state").get_json()["probe"] is None
+
+
+def test_shutdown_is_relayed_with_the_dashboard_source(client):
+    with patch.object(dashboard.requests, "request", return_value=resp(200, {"status": "sent"})) as req:
+        assert client.post("/api/compute/shutdown", headers=XHR).status_code == 200
+        assert req.call_args.args == ("POST", f"{dashboard.FASTAPI_URL}/compute/shutdown")
+        assert req.call_args.kwargs["params"] == {"source": "dashboard"}

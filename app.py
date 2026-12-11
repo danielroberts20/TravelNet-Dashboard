@@ -1587,8 +1587,8 @@ def timezones():
 @login_required
 def compute_state():
     """The PC's power state: TravelNet's lease view and SSH reachability, and the power guard's last report."""
-    out = {"lease": None, "ssh_reachable": None, "ssh_polling": None, "ssh_changed_at": None, "heartbeat": None,
-           "error": None}
+    out = {"lease": None, "ssh_reachable": None, "ssh_polling": None, "ssh_changed_at": None, "probe": None,
+           "heartbeat": None, "error": None}
     try:
         r = requests.get(f"{FASTAPI_URL}/compute/lease", headers=fastapi_headers(), timeout=10)
         if r.status_code == 200:
@@ -1601,6 +1601,7 @@ def compute_state():
             out["ssh_reachable"] = bool(st.get("active"))
             out["ssh_polling"] = st.get("polling")
             out["ssh_changed_at"] = st.get("changed_at")
+            out["probe"] = st.get("probe")   # TravelNet's live look at the PC's SSH ports (newer TravelNet only)
     except Exception:
         out["error"] = "TravelNet unavailable"
     try:
@@ -1653,7 +1654,7 @@ def compute_lease_end():
 @app.route("/api/compute/shutdown", methods=["POST"])
 @login_required
 def compute_shutdown():
-    return _compute_relay("POST", "/compute/shutdown")
+    return _compute_relay("POST", "/compute/shutdown", params={"source": "dashboard"})
 
 
 @app.route("/logs/stream")
@@ -2896,6 +2897,14 @@ def photo_comment(photo_id):
     body = request.get_json(silent=True) or {}
     return _photos_proxy("POST", photo_id, "/comment",
                          {"comment": str(body.get("comment") or ""), "trevor_visible": bool(body.get("trevor_visible"))})
+
+
+@app.route("/api/photos/<int:photo_id>/redescribe", methods=["POST"])
+@login_required
+def photo_redescribe(photo_id):
+    """Ask for a photo's AI description to be written again at the next describe-photos run (or cancel that)."""
+    body = request.get_json(silent=True) or {}
+    return _photos_proxy("POST", photo_id, "/redescribe", {"queued": body.get("queued", True) is not False})
 
 
 @app.route("/api/photos/<int:photo_id>", methods=["DELETE"])

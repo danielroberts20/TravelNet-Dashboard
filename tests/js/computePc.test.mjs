@@ -1,7 +1,7 @@
 // Run with:  node --test tests/js/
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeComputePc, formatDuration, formatUtc, validLeaseHours } from '../../src/computePc.js'
+import { POLL_MS, describeComputePc, formatDuration, formatUtc, validLeaseHours } from '../../src/computePc.js'
 
 const NOW = Date.parse('2026-12-05T10:00:00Z')
 const lease = { woken_at: '2026-12-05T08:00:00Z', lease_until: null, lease_reason: null, lease_max_hours: 168 }
@@ -152,4 +152,28 @@ test('a shadow report of an automatic shutdown still means on; a live one means 
   const past = { deadline: '2026-12-05T09:00:00Z', action: 'shutdown', reason: 'grace' }
   assert.equal(describeComputePc({ lease, heartbeat: hb(past) }, NOW).status, 'on')
   assert.equal(describeComputePc({ lease, heartbeat: hb({ ...past, mode: 'live' }) }, NOW).status, 'off')
+})
+
+test('the live port probe: stable and closed after the last report means off, even if the report is fresh', () => {
+  const base = { lease, ssh_reachable: false, ssh_polling: false, heartbeat: hb({ at: '2026-12-05T09:55:00Z' }) }
+  const closed = (over = {}) => ({ open: false, wsl: false, windows: false, stable: true, changed_at: '2026-12-05T09:58:00Z', ...over })
+  assert.equal(describeComputePc({ ...base, probe: closed() }, NOW).status, 'off')
+  // closed since before the report: the report still counts (WSL down while Windows is in use is not off)
+  assert.equal(describeComputePc({ ...base, probe: closed({ changed_at: '2026-12-05T09:00:00Z' }) }, NOW).status, 'on')
+  // one reading is not enough
+  assert.equal(describeComputePc({ ...base, probe: closed({ stable: false }) }, NOW).status, 'on')
+  // an old TravelNet with no probe behaves as before
+  assert.equal(describeComputePc({ ...base }, NOW).status, 'on')
+})
+
+test('the live port probe: WSL answering means on with no report and no poll', () => {
+  const probe = (over = {}) => ({ open: true, wsl: true, windows: true, stable: true, changed_at: '2026-12-05T09:59:00Z', ...over })
+  assert.equal(describeComputePc({ lease, ssh_reachable: false, heartbeat: null, probe: probe() }, NOW).status, 'on')
+  // Windows alone answering (WSL down) does not claim the compute service is up
+  assert.equal(describeComputePc({ lease, ssh_reachable: false, heartbeat: null, probe: probe({ wsl: false }) }, NOW).status, 'off')
+  assert.equal(describeComputePc({ lease, ssh_reachable: false, heartbeat: null, probe: probe({ stable: false }) }, NOW).status, 'off')
+})
+
+test('the card refreshes every couple of seconds, a little faster during a wake or shutdown', () => {
+  assert.ok(POLL_MS.idle <= 2000 && POLL_MS.transition < POLL_MS.idle)
 })
