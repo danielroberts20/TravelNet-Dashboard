@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { Badge } from '../../components/Badge'
-import { apiJson } from '../../api'
+import { apiFetch, apiJson } from '../../api'
 import { useTime } from '../../contexts/TimeContext'
 import { DayMap } from './DayMap'
 import { PhotoGallery } from './PhotoGallery'
 import { WriteForm } from './WriteForm'
 import { factsText, fmtDay, fmtSpan, moneyBoth, placeLine, spendText, weatherText } from './journalUtils'
 import { dayNavKey } from '../../journalNav'
+import { dayView, formVisible } from '../../dayView'
 
 function Stat({ label, value }) {
   if (value == null || value === '') return null
@@ -30,7 +31,8 @@ function Section({ title, children }) {
 
 
 /**
- * Enlarged day card: the day's data, a map, and the form to write about it.
+ * Enlarged day card: the day's data, a map, and the form to write about it. A day that already has an entry opens as
+ * the full card without the form ("Write another entry" brings it back), and a past day can be locked against changes.
  * `onPrev` / `onNext` (null at the ends) move to the neighbouring day in the list on screen; `position` is
  * {index, total} for the counter. The ← → keys do the same, except while typing, in the photo lightbox, on the map,
  * or while the write form holds unsaved text (so nothing is lost).
@@ -43,6 +45,8 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, on
   const [brief,  setBrief]  = useState(null)
   const [error,  setError]  = useState(null)
   const [busy,   setBusy]   = useState(false)       // the write form holds unsaved text, or is drafting/saving
+  const [another, setAnother] = useState(false)     // "Write another entry" was pressed on a completed day
+  const [lockBusy, setLockBusy] = useState(false)
 
   const loadDetail = useCallback(() => {
     if (!day) return
@@ -51,7 +55,7 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, on
 
   useEffect(() => {
     if (!day) return
-    setDetail(null); setBrief(null); setError(null)
+    setDetail(null); setBrief(null); setError(null); setAnother(false)
     loadDetail()
     apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => setBrief(null))   // interview falls back if this fails
   }, [day?.date])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,7 +79,20 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, on
   // After hiding or deleting a photo: refresh this day's gallery and the card strip behind the modal.
   function photosChanged() { loadDetail(); apiJson(`/api/journal/days/${day.date}/brief`).then(setBrief).catch(() => {}); onPhotosChanged?.() }
 
+  async function setLocked(lock) {
+    setLockBusy(true)
+    try {
+      const resp = await apiFetch(`/api/journal/days/${day.date}/lock`, { method: lock ? 'PUT' : 'DELETE' })
+      const data = await resp.json().catch(() => ({}))
+      if (!resp.ok) { showToast(`Failed: ${data?.detail || data?.error || resp.status}`, 'var(--red)'); return }
+      showToast(lock ? 'Day locked. Its entries cannot be changed until you unlock it.' : 'Day unlocked.', 'var(--green)')
+      loadDetail(); onPhotosChanged?.()
+    } catch (e) { showToast(`Failed: ${e.message}`, 'var(--red)') }
+    finally { setLockBusy(false) }
+  }
+
   if (!day) return null
+  const view = dayView(day, detail)
   const s = detail?.summary ?? day
   const tz = s.timezone
   const w = weatherText(s.weathercode)
@@ -97,6 +114,15 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, on
         </div>
       )}
       {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>Could not load the day: {error}</div>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+        {view.locked ? <Badge variant="orange">locked</Badge> : null}
+        {view.completed ? <Badge variant="green">{view.locked ? 'entries cannot be changed' : 'has an entry'}</Badge> : null}
+        <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} disabled={lockBusy || !view.loaded}
+          onClick={() => setLocked(!view.locked)}
+          title={view.locked ? 'Allow entries for this day to be edited, re-dated or deleted again' : 'Stop entries for this day being edited, re-dated or deleted, and stop new ones covering it'}>
+          {view.locked ? 'Unlock this day' : 'Lock this day'}
+        </button>
+      </div>
       <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
         <Stat label="Where" value={placeLine(s) || null} />
         <Stat label="Steps" value={s.steps?.toLocaleString('en-GB')} />
@@ -147,7 +173,7 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, on
             </Section>
           )}
           {detail.entries.length > 0 && (
-            <Section title="Existing entries covering this day">
+            <Section title="Entries covering this day">
               {detail.entries.map(e => (
                 <div key={e.id} style={{ fontSize: 12, marginBottom: 6, padding: '6px 8px', background: 'var(--bg)', borderRadius: 4 }}>
                   <Badge variant={e.provenance === 'contemporaneous' ? 'green' : 'yellow'}>{e.provenance}</Badge>{' '}
@@ -160,10 +186,23 @@ export function DayModal({ day, onClose, onSaved, onPhotosChanged, showToast, on
         </>
       )}
 
-      <Section title="Write about this day">
-        <WriteForm key={day.date} days={[day.date]} factsText={brief?.text ?? factsText(s, detail)} briefs={brief ? [brief] : []} showToast={showToast}
-          onBusyChange={setBusy} onSaved={(r) => { onSaved?.(r); onClose() }} />
-      </Section>
+      {view.loaded && view.locked && (
+        <div className="dim" style={{ fontSize: 12, marginTop: 14 }}>
+          This day is locked, so nothing can be written about it. Unlock it above to add or change an entry.
+        </div>
+      )}
+      {view.loaded && !view.locked && view.completed && !another && (
+        <div style={{ marginTop: 14 }}>
+          <button type="button" className="btn btn-ghost" onClick={() => setAnother(true)}>Write another entry about this day</button>
+          <span className="dim" style={{ fontSize: 11, marginLeft: 10 }}>To change an entry, use the Entries tab.</span>
+        </div>
+      )}
+      {formVisible(view, another) && (
+        <Section title={view.completed ? 'Write another entry about this day' : 'Write about this day'}>
+          <WriteForm key={day.date} days={[day.date]} factsText={brief?.text ?? factsText(s, detail)} briefs={brief ? [brief] : []} showToast={showToast}
+            onBusyChange={setBusy} onSaved={(r) => { onSaved?.(r); onClose() }} />
+        </Section>
+      )}
     </Modal>
   )
 }

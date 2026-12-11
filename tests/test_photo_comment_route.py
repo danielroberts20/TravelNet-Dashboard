@@ -60,6 +60,25 @@ def test_the_demo_cannot_write_comments():
     assert "photo_comment" not in allowed_post
 
 
+def test_day_lock_routes_relay_put_and_delete(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(200, b'{"locked": true}')) as req:
+        h = {"X-Requested-With": "XMLHttpRequest"}
+        assert client.put("/api/journal/days/2026-11-21/lock", headers=h).status_code == 200
+        assert req.call_args.args[:2] == ("PUT", f"{dashboard.FASTAPI_URL}/upload/journal/days/2026-11-21/lock")
+        assert client.delete("/api/journal/days/2026-11-21/lock", headers=h).status_code == 200
+        assert req.call_args.args[:2] == ("DELETE", f"{dashboard.FASTAPI_URL}/upload/journal/days/2026-11-21/lock")
+
+
+
+def test_day_lock_needs_the_login_and_the_demo_cannot_use_it(client):
+    import re
+    client.delete_cookie("tn_auth")
+    assert client.put("/api/journal/days/2026-11-21/lock", headers={"X-Requested-With": "XMLHttpRequest"}).status_code in (401, 302)
+    src = open(os.path.join(os.path.dirname(dashboard.__file__), "demo", "demo_app.py")).read()
+    for name in ("ALLOWED_GET", "ALLOWED_POST"):
+        assert "journal_day_lock" not in re.search(name + r" = \{([^}]*)\}", src).group(1)
+
+
 def test_redescribe_is_relayed_and_defaults_to_queueing(client):
     with patch.object(dashboard.requests, "request", return_value=upstream(200, b'{"status": "success"}')) as req:
         assert client.post("/api/photos/5/redescribe", json={}, headers={"X-Requested-With": "XMLHttpRequest"}).status_code == 200

@@ -2791,6 +2791,13 @@ def journal_day(day):
     return _journal_proxy("GET", f"/days/{quote(day, safe='')}", timeout=30)
 
 
+@app.route("/api/journal/days/<day>/lock", methods=["PUT", "DELETE"])
+@login_required
+def journal_day_lock(day):
+    """Lock (PUT) or unlock (DELETE) a past day against journal changes."""
+    return _journal_proxy(request.method, f"/days/{quote(day, safe='')}/lock")
+
+
 @app.route("/api/journal/entries")
 @login_required
 def journal_entries():

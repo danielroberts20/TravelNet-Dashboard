@@ -46,6 +46,7 @@ function DayCard({ day, selected, flash, onToggle, onOpen }) {
         {day.was_in_transit ? <Badge variant="yellow">travelling</Badge> : null}
         {day.counted && <Badge variant="green">written</Badge>}
         {weak && <Badge variant="orange">weak entry</Badge>}
+        {day.locked && <Badge variant="orange">locked</Badge>}
         {day.avg_valence != null && <Badge variant="blue">mood {day.avg_valence.toFixed(2)}</Badge>}
       </div>
       {weak && <div className="dim" style={{ fontSize: 11, marginTop: 8 }}>
