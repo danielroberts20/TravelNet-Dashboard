@@ -36,14 +36,21 @@ export function describeComputePc(state, nowMs = Date.now(), fmt = formatUtc) {
   // PC that has since been told to turn off; TravelNet's reachability check decides).
   // Also not if TravelNet is watching the PC and saw it become unreachable after the report (someone turned it off at
   // home: power button, Start > Shut down).
-  const wentOffAt = state.ssh_polling === true && state.ssh_reachable === false ? parse(state.ssh_changed_at) : null
+  const pollWentOffAt = state.ssh_polling === true && state.ssh_reachable === false ? parse(state.ssh_changed_at) : null
+  // TravelNet's live look at the PC's SSH ports (a plain connect, so it works with no recent wake). `stable` means the
+  // last two readings agree, so a single dropped packet never flips the card; `changed_at` is when it last flipped.
+  const probe = state.probe && state.probe.stable === true ? state.probe : null
+  const probeWentOffAt = probe && probe.open === false ? parse(probe.changed_at) : null
+  const probeOn = probe !== null && probe.wsl === true
+  const offTimes = [pollWentOffAt, probeWentOffAt].filter(t => t !== null)
+  const wentOffAt = offTimes.length ? Math.max(...offTimes) : null
   const recent = hbAt !== null && nowMs - hbAt <= FRESH_MINUTES * 60000
   // The guard's own report that it is turning the PC off (live mode, or a shutdown the owner asked for, which it carries
   // out even in shadow mode). It shuts down a minute after reporting, so the report no longer means "on".
   const guardOff = recent && hb.action === 'shutdown' && (hb.mode === 'live' || hb.reason === 'shutdown_requested')
   const fresh = recent && !guardOff && !(requestedAt !== null && requestedAt > hbAt)
     && !(wentOffAt !== null && wentOffAt > hbAt)
-  const on = state.ssh_reachable === true || fresh
+  const on = state.ssh_reachable === true || probeOn || fresh
   const status = on ? 'on' : (state.error && !hb ? 'unknown' : 'off')
 
   let deadline = null
@@ -138,7 +145,8 @@ export function transitionProgress(kind, startedMs, nowMs, status) {
   return { pct: Math.round(pct), done: false, timedOut: false, text: `${t.label}… ${clock} (${t.usual})` }
 }
 
-export const POLL_MS = { idle: 30000, transition: 5000 }
+// The card refreshes every 2 s while the tab is visible (1.5 s during a wake or shutdown); a hidden tab does not poll.
+export const POLL_MS = { idle: 2000, transition: 1500 }
 
 // What "Keep on" does, said plainly: a lease only keeps the PC on for longer; it never turns it on.
 export function leaseHint(status) {

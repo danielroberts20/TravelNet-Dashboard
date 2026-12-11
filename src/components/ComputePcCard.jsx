@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Card } from './Card'
 import { apiFetch, apiJson } from '../api'
 import { useTime } from '../contexts/TimeContext'
@@ -16,16 +16,35 @@ export default function ComputePcCard() {
   const [transition, setTransition] = useState(null)   // { kind: 'wake' | 'shutdown' | 'shutdown_requested', started: ms }
   const [now, setNow] = useState(Date.now())
 
+  const [updatedAt, setUpdatedAt] = useState(null)
+  const inflight = useRef(false)
+
+  // One request at a time: at this pace a slow answer must not pile up behind the next ask.
   const load = useCallback(() => {
-    apiJson('/api/compute/state').then(setState).catch(() => setState({ error: 'Unavailable' }))
+    if (inflight.current) return Promise.resolve()
+    inflight.current = true
+    return apiJson('/api/compute/state')
+      .then(s => { setState(s); setUpdatedAt(Date.now()) })
+      .catch(() => setState({ error: 'Unavailable' }))
+      .finally(() => { inflight.current = false })
   }, [])
   useEffect(() => { load() }, [load])
 
-  // Refresh every 30 s; every 5 s while a wake or shutdown is in progress (and tick the bar every second).
+  // Refresh every 2 s (1.5 s while a wake or shutdown is in progress, and tick the bar every second). The next ask is
+  // scheduled when the last answer arrives, nothing is asked while the tab is hidden, and coming back refreshes at once.
   useEffect(() => {
-    const poll = setInterval(load, transition ? POLL_MS.transition : POLL_MS.idle)
+    let timer = null, stopped = false
+    const every = transition ? POLL_MS.transition : POLL_MS.idle
+    const run = async () => {
+      if (stopped) return
+      if (document.visibilityState === 'visible') await load()
+      if (!stopped) timer = setTimeout(run, every)
+    }
+    const onVisible = () => { if (document.visibilityState === 'visible') { clearTimeout(timer); run() } }
+    document.addEventListener('visibilitychange', onVisible)
+    timer = setTimeout(run, every)
     const tick = transition ? setInterval(() => setNow(Date.now()), 1000) : null
-    return () => { clearInterval(poll); if (tick) clearInterval(tick) }
+    return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); if (tick) clearInterval(tick) }
   }, [load, transition])
 
   const d = describeComputePc(state, transition ? now : Date.now(), ms => timeFmt(ms))
@@ -67,7 +86,8 @@ export default function ComputePcCard() {
       <Card style={{ marginBottom: '24px' }}>
         <div className="grid grid-3" style={{ marginBottom: '10px' }}>
           <div><div className="stat-label">State</div>
-            <div style={{ fontFamily: 'var(--mono)', fontSize: '20px', color: statusColor }}>{d.statusText}</div></div>
+            <div style={{ fontFamily: 'var(--mono)', fontSize: '20px', color: statusColor }}>{d.statusText}</div>
+            {updatedAt && <div className="dim" style={{ fontSize: '10px' }}>live · checked {new Date(updatedAt).toLocaleTimeString()}</div>}</div>
           <div><div className="stat-label">Last TravelNet wake</div>
             <div style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--text-hi)', marginTop: '6px' }}>{d.woken}</div></div>
           <div><div className="stat-label">Power guard</div>
