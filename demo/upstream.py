@@ -270,12 +270,17 @@ CANNED_ANSWERS = [
      "Spending on the demo trip was a few small invented purchases, about **35 GBP** in total.",
      [{"tool": "query_db", "what": "SELECT SUM(amount) FROM transactions", "result": "1 row"}], [], []),
     (r"feel|mood|happy",
-     "Mostly good. The invented mood check-ins were pleasant, and the journal is upbeat:\n\n"
-     "- *Settled into Example City*: a slow morning and a long walk by the water.\n"
-     "- *Left Example City by road*: tired but happy.\n\nThe lowest point was the travel day, which is usual.",
+     "Mostly good. The invented mood check-ins were pleasant, and the journal is upbeat: a slow morning and a long "
+     "walk by the water in Example City<CITE:demo-1>, then a tired but happy day on the road<CITE:demo-2>.\n\n"
+     "The lowest point was the travel day, which is usual. <SPEC>The early start probably mattered more than the "
+     "drive itself.</SPEC>\n\n<NEXT>How did I sleep that week?</NEXT>\n<NEXT>What did I spend on the road?</NEXT>",
      [{"tool": "search_journal", "what": "how I felt", "result": "2 earlier entries"},
       {"tool": "query_db", "what": "SELECT valence FROM state_of_mind ORDER BY start_ts DESC LIMIT 10", "result": "5 rows"}],
-     [{"kind": "journal", "id": "demo-1", "date": "the first demo day", "place": "Example City"},
+     [{"kind": "journal", "id": "demo-1", "date": "2026-01-01", "place": "Example City",
+       "text": "Settled into Example City. Slow morning, coffee by the window, then a long walk along the water until "
+               "the light went. (Invented demo entry.)"},
+      {"kind": "journal", "id": "demo-2", "date": "2026-01-03", "place": "Midway Point",
+       "text": "Left Example City by road before six. Tired but happy; the coast road was worth it. (Invented demo entry.)"},
       {"kind": "doc", "title": "How Trevor reads your journal", "url": f"https://docs.travelnet.dev/trevor/overview/"}], []),
 ]
 DEFAULT_ANSWER = ("This is a demo with invented data, so Trevor answers only a few canned questions. Try one of the "

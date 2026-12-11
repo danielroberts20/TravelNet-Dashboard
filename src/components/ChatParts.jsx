@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { apiUrl } from '../api'
-import { elapsedLabel } from '../trevorChat'
+import { elapsedLabel, CITE_HREF, SPEC_HREF, citeLabel, citePreview } from '../trevorChat'
 
 // The pieces the Trevor page and the Ask the docs panel share, so both read and behave the same: Markdown replies,
 // copy buttons, the sources list, the waiting indicator and the composer. Styles: the .tv-* rules in index.css.
@@ -30,12 +30,77 @@ const MD = {
   },
 }
 
-export function Markdown({ children }) {
-  return <div className="tv-md"><ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>{children || '_No answer._'}</ReactMarkdown></div>
+// With `cites` (from parseReply in trevorChat.js), links to "#cite-<id>" become citation markers and links to "#spec"
+// become speculation asides. Without it (the Ask the docs panel), links are plain links.
+export function Markdown({ children, cites }) {
+  const components = useMemo(() => {
+    if (!cites) return MD
+    const byId = new Map(cites.map(c => [c.id, c]))
+    return {
+      ...MD,
+      a: ({ node, href, children: kids, ...p }) => {
+        if (href?.startsWith(CITE_HREF)) {
+          const c = byId.get(href.slice(CITE_HREF.length))
+          return c ? <Cite cite={c} /> : null
+        }
+        if (href === SPEC_HREF) {
+          return <span className="tv-spec" title="Speculation: Trevor's reasoning beyond what the data shows">{kids}</span>
+        }
+        return MD.a({ node, href, children: kids, ...p })
+      },
+    }
+  }, [cites])
+  return <div className="tv-md"><ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{children || '_No answer._'}</ReactMarkdown></div>
 }
 
-// Photos as thumbnails (opening the full photo), journal entries by date, doc pages as links.
-export function Sources({ sources }) {
+const POP_WIDTH = 380
+
+// A numbered citation: hovering (or focusing) shows the entry's date, place and opening lines; clicking pins it open
+// with the whole entry. Esc or clicking elsewhere closes it.
+export function Cite({ cite }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!open) return
+    const away = e => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    const esc = e => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.blur() } }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [open])
+  // Keep the card inside the reply column: centred on the marker where there is room, else pushed in from the edge.
+  const [left, setLeft] = useState(null)
+  function place() {
+    const el = ref.current
+    if (!el) return
+    const box = (el.closest('.tv-md') || document.body).getBoundingClientRect()
+    const m = el.getBoundingClientRect()
+    const w = Math.min(POP_WIDTH, box.width)
+    const x = Math.max(box.left, Math.min(m.left + m.width / 2 - w / 2, box.right - w))
+    setLeft({ left: Math.round(x - m.left), width: w })
+  }
+  const s = cite.source
+  const text = s?.text || ''
+  return (
+    <span className={'tv-cite' + (open ? ' tv-cite--open' : '')} ref={ref} onMouseEnter={place} onFocus={place}>
+      <button type="button" className="tv-cite-mark" aria-expanded={open} onClick={() => { place(); setOpen(o => !o) }}
+              aria-label={`Source ${cite.n}: ${citeLabel(s)}`}>{cite.n}</button>
+      <span className="tv-cite-pop" role="tooltip" style={left || undefined}>
+        <span className="tv-cite-head"><span className="tv-chip">Journal</span>{citeLabel(s)}</span>
+        {text
+          ? <span className="tv-cite-text">{open ? text : citePreview(text)}</span>
+          : <span className="tv-cite-text tv-cite-text--none">
+              {s ? 'This entry\'s text was not sent with the reply (an older Trevor).' : 'Trevor cited an entry that is not among the sources it found.'}
+            </span>}
+        {!open && text.length > 280 && <span className="tv-cite-more">Click to read the whole entry</span>}
+      </span>
+    </span>
+  )
+}
+
+// Photos as thumbnails (opening the full photo), journal entries by date (opening to their text, numbered when the
+// reply cites them), doc pages as links.
+export function Sources({ sources, numbers }) {
   const photos = sources.filter(s => s.kind === 'photo')
   const others = sources.filter(s => s.kind !== 'photo')
   return (
@@ -56,12 +121,23 @@ export function Sources({ sources }) {
             <li key={i}>
               {s.kind === 'doc'
                 ? <><span className="tv-chip">Docs</span><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></>
-                : <><span className="tv-chip">Journal</span>{s.date}{s.place ? ` · ${s.place}` : ''}</>}
+                : <JournalSource s={s} n={numbers?.get(s.id)} />}
             </li>
           ))}
         </ul>
       )}
     </div>
+  )
+}
+
+function JournalSource({ s, n }) {
+  const head = <>{n ? <span className="tv-cite-mark tv-cite-mark--static">{n}</span> : null}<span className="tv-chip">Journal</span>{citeLabel(s)}</>
+  if (!s.text) return <span className="tv-source-row">{head}</span>
+  return (
+    <details className="tv-source-entry">
+      <summary className="tv-source-row">{head}</summary>
+      <div className="tv-source-text">{s.text}</div>
+    </details>
   )
 }
 

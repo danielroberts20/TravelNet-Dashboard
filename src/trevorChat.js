@@ -48,9 +48,96 @@ export function cleanMessages(messages) {
   return list(messages).map(cleanMessage).filter(Boolean).slice(-STORED_MAX)
 }
 
-// What Trevor gets as history: the latest HISTORY_MAX messages, role and text only.
+// What Trevor gets as history: the latest HISTORY_MAX messages, role and text only. Its <NEXT> suggestions are left
+// out (a suggestion the user picks arrives as their own question); <CITE> and <SPEC> stay, as Trevor wrote them.
 export function historyForApi(messages, max = HISTORY_MAX) {
-  return cleanMessages(messages).map(m => ({ role: m.role, content: m.content })).slice(-max)
+  return cleanMessages(messages)
+    .map(m => ({ role: m.role, content: m.role === 'assistant' ? stripNext(m.content) : m.content }))
+    .slice(-max)
+}
+
+// ── Trevor's reply tags ─────────────────────────────────────────────────────────────────────────────────────────
+// Trevor's prompt asks for three tags in a reply:
+//   <NEXT>question</NEXT>  up to 3 follow-up questions   → buttons under the latest reply
+//   <CITE:entry_id>        a journal entry behind a claim → a numbered marker showing that entry's text
+//   <SPEC>text</SPEC>      reasoning beyond the data      → a marked aside
+// parseReply turns a reply into Markdown the page can draw: markers become links to "#cite-<id>" and "#spec", which
+// the Markdown component draws as citation and speculation elements (ChatParts.jsx). Stray or unclosed tags go.
+
+export const NEXT_MAX = 3
+const NEXT_RE = /<NEXT>([\s\S]*?)<\/NEXT>/gi
+const CITE_RE = /<CITE:\s*([A-Za-z0-9_-]{1,100})\s*>/gi
+const SPEC_RE = /<SPEC>([\s\S]*?)<\/SPEC>/gi
+const STRAY_RE = /<\/?(?:NEXT|SPEC)>|<CITE:[^>\n]*>?/gi
+export const CITE_HREF = '#cite-'
+export const SPEC_HREF = '#spec'
+
+export function stripNext(text) {
+  return str(text).replace(NEXT_RE, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+// Brackets and backslashes would end a Markdown link's text early.
+const linkText = s => s.replace(/([\\[\]])/g, '\\$1')
+
+function specMarkdown(inner) {
+  const t = inner.trim()
+  if (!t) return ''
+  // Several paragraphs cannot sit inside one inline element: show them as a quoted block instead.
+  if (/\n\s*\n/.test(t)) return '\n\n' + t.split('\n').map(l => '> ' + l).join('\n') + '\n\n'
+  return `[${linkText(t.replace(/\s*\n\s*/g, ' '))}](${SPEC_HREF})`
+}
+
+// -> {markdown, next: [question], cites: [{n, id, source|null}], plain}
+//    plain is the reply as text for the Copy button: tags removed, citations as [1].
+export function parseReply(content, sources = []) {
+  let text = str(content)
+  const next = []
+  text = text.replace(NEXT_RE, (_, q) => {
+    const question = q.replace(/\s+/g, ' ').trim().slice(0, 200)
+    if (question && !next.includes(question) && next.length < NEXT_MAX) next.push(question)
+    return ''
+  })
+  const byId = new Map(list(sources).filter(s => s?.kind === 'journal' && s.id).map(s => [String(s.id), s]))
+  const cites = []
+  const numberOf = id => {
+    let c = cites.find(x => x.id === id)
+    if (!c) { c = { n: cites.length + 1, id, source: byId.get(id) || null }; cites.push(c) }
+    return c.n
+  }
+  let plain = text
+  text = text.replace(CITE_RE, (_, id) => `[${numberOf(id)}](${CITE_HREF}${id})`)
+  plain = plain.replace(CITE_RE, (_, id) => `[${numberOf(id)}]`)
+  text = text.replace(SPEC_RE, (_, inner) => specMarkdown(inner))
+  plain = plain.replace(SPEC_RE, (_, inner) => inner.trim())
+  const tidy = s => s.replace(STRAY_RE, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+  return { markdown: tidy(text), next, cites, plain: tidy(plain) }
+}
+
+// The number shown for each journal source: its citation number when the reply cites it, else none.
+export function citeNumbers(cites) {
+  return new Map(list(cites).map(c => [c.id, c.n]))
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// "Thu 3 Dec 2026 · Melbourne" for a citation's header (the day the entry is about, as written).
+export function citeLabel(source) {
+  if (!source) return 'Journal entry'
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(str(source.date)) ? new Date(source.date + 'T12:00:00Z') : null
+  const day = d && !Number.isNaN(d.getTime())
+    ? `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+    : str(source.date)
+  return [day, str(source.place)].filter(Boolean).join(' · ') || 'Journal entry'
+}
+
+// The hover preview: the first `max` characters, cut at a word.
+export function citePreview(text, max = 280) {
+  const t = str(text).replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const sp = cut.lastIndexOf(' ')
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:]+$/, '') + '…'
 }
 
 // The reply from /api/trevor/chat, as an assistant message. Older servers send only response (or reply).
