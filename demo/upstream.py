@@ -111,9 +111,10 @@ def _status(db):
 
 def _places(db):
     rows = db.execute("""SELECT kp.id, kp.label, kp.notes, kp.latitude, kp.longitude, kp.first_seen, kp.last_visited,
-        kp.visit_count, kp.total_time_mins, p.display_name, p.geocoded_at, p.timezone FROM known_places kp
+        kp.visit_count, kp.total_time_mins, kp.radius_m, p.display_name, p.geocoded_at, p.timezone FROM known_places kp
         LEFT JOIN places p ON p.id = kp.place_id WHERE kp.deleted_at IS NULL ORDER BY kp.first_seen""").fetchall()
-    return {"places": [dict(r) for r in rows]}
+    # Same shape as the ingest API: effective_radius_m falls back to the default radius (500 m).
+    return {"places": [{**dict(r), "effective_radius_m": r["radius_m"] or 500} for r in rows]}
 
 
 CARD_COLUMNS = ("date", "timezone", "country", "city", "steps", "distance_km", "spend_gbp", "transaction_count",
@@ -402,6 +403,8 @@ class FakeRequests:
                 return _places(db)
             if path == "/upload/places/sub-place-types":
                 return {"types": [dict(r) for r in db.execute("SELECT id, name, category FROM sub_place_types")]}
+            if re.fullmatch(r"/upload/places/visits/\d+/sub-places", path):
+                return {"sub_places": []}
             if re.fullmatch(r"/upload/places/\d+/sub-places", path):
                 return {"sub_places": [], "parent_radius_m": 150}
             if m := re.fullmatch(r"/upload/places/(\d+)/visits", path):
