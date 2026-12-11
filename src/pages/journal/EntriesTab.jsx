@@ -2,19 +2,25 @@ import { useCallback, useEffect, useState } from 'react'
 import { Badge } from '../../components/Badge'
 import { API_BASE, apiFetch, apiJson } from '../../api'
 import { fmtSpan, inputStyle } from './journalUtils'
+import { DayModal } from './DayModal'
+import { dateChange, dateConsequence, dateProblem } from '../../dayView'
 
 const PAGE = 25
 const PROVENANCE = ['', 'contemporaneous', 'retro', 'drafted_from_telemetry']
 const SOURCE = ['', 'quick', 'full', 'retro', 'drafted', 'import']
 const provVariant = { contemporaneous: 'green', retro: 'yellow', drafted_from_telemetry: 'orange' }
 
-function EntryRow({ entry, onChanged, showToast }) {
+function EntryRow({ entry, onChanged, onOpenDay, showToast }) {
   const [open, setOpen]       = useState(false)
   const [editing, setEditing] = useState(false)
   const [text, setText]       = useState(entry.text)
   const [rating, setRating]   = useState(entry.rating ?? '')
   const [energy, setEnergy]   = useState(entry.energy ?? '')
   const [tags, setTags]       = useState(entry.tags ?? '')
+  const first = entry.covers_start || entry.local_date
+  const last  = entry.covers_end || first
+  const [start, setStart]     = useState(first)
+  const [end, setEnd]         = useState(last)
   const [busy, setBusy]       = useState(false)
 
   async function call(method, body) {
@@ -31,7 +37,8 @@ function EntryRow({ entry, onChanged, showToast }) {
   }
 
   async function save() {
-    const body = { text, tags, rating: rating === '' ? null : Number(rating), energy: energy === '' ? null : Number(energy) }
+    const body = { text, tags, rating: rating === '' ? null : Number(rating), energy: energy === '' ? null : Number(energy),
+      ...dateChange(entry, start, end) }
     if (await call('PATCH', body)) { showToast('Saved. Trevor will re-index it.', 'var(--green)'); setEditing(false); onChanged() }
   }
   async function remove() {
@@ -47,6 +54,7 @@ function EntryRow({ entry, onChanged, showToast }) {
         <Badge variant={provVariant[entry.provenance] || 'dim'}>{entry.provenance}</Badge>
         <Badge variant="dim">{entry.source}</Badge>
         {entry.lag_days ? <span className="dim" style={{ fontSize: 11 }}>written {entry.lag_days}d later</span> : null}
+        {entry.locked ? <Badge variant="orange">locked</Badge> : null}
         {entry.rating != null && <span className="dim" style={{ fontSize: 11 }}>rating {entry.rating}</span>}
         {entry.energy != null && <span className="dim" style={{ fontSize: 11 }}>energy {entry.energy}</span>}
         {entry.mood_self != null && <span className="dim" style={{ fontSize: 11 }}>mood tap {entry.mood_self}</span>}
@@ -61,9 +69,23 @@ function EntryRow({ entry, onChanged, showToast }) {
             <input style={{ ...inputStyle, maxWidth: 110 }} type="number" min="1" max="5" value={energy} onChange={e => setEnergy(e.target.value)} placeholder="energy 1-5" />
             <input style={inputStyle} value={tags} onChange={e => setTags(e.target.value)} placeholder="tags" />
           </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="dim" style={{ fontSize: 11 }}>About</span>
+            <input style={{ ...inputStyle, maxWidth: 150 }} type="date" value={start} max={entry.local_date} aria-label="First day this entry is about"
+              onChange={e => { const v = e.target.value; setStart(v); if (v && end < v) setEnd(v) }} />
+            <span className="dim" style={{ fontSize: 11 }}>to</span>
+            <input style={{ ...inputStyle, maxWidth: 150 }} type="date" value={end} min={start} max={entry.local_date} aria-label="Last day this entry is about"
+              onChange={e => setEnd(e.target.value)} />
+            <span className="dim" style={{ fontSize: 11 }}>written {entry.local_date}</span>
+          </div>
+          {(start !== first || end !== last) && (
+            <div style={{ fontSize: 11, marginTop: 6, color: dateProblem(entry, start, end) ? 'var(--red)' : 'var(--text)' }}>
+              {dateProblem(entry, start, end) || dateConsequence(entry, start, end)}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="btn btn-primary" disabled={busy || !text.trim()} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
-            <button className="btn btn-ghost" disabled={busy} onClick={() => { setEditing(false); setText(entry.text) }}>Cancel</button>
+            <button className="btn btn-primary" disabled={busy || !text.trim() || Boolean(dateProblem(entry, start, end))} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+            <button className="btn btn-ghost" disabled={busy} onClick={() => { setEditing(false); setText(entry.text); setStart(first); setEnd(last) }}>Cancel</button>
           </div>
         </>
       ) : (
@@ -73,8 +95,14 @@ function EntryRow({ entry, onChanged, showToast }) {
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
             {long && <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
-            <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => setEditing(true)}>Edit</button>
-            <button className="btn btn-danger" style={{ fontSize: 11 }} disabled={busy} onClick={remove}>Delete</button>
+            <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => onOpenDay(first)}>{first === last ? 'Open day' : 'Open first day'}</button>
+            {first !== last && <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => onOpenDay(last)}>Open last day</button>}
+            {entry.locked
+              ? <span className="dim" style={{ fontSize: 11, alignSelf: 'center' }}>Locked: unlock its day to edit, re-date or delete it.</span>
+              : <>
+                  <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => setEditing(true)}>Edit</button>
+                  <button className="btn btn-danger" style={{ fontSize: 11 }} disabled={busy} onClick={remove}>Delete</button>
+                </>}
           </div>
         </>
       )}
@@ -92,6 +120,7 @@ export function EntriesTab({ showToast }) {
   const [data, setData]     = useState(null)
   const [error, setError]   = useState(null)
   const [syncing, setSyncing] = useState(false)
+  const [openDay, setOpenDay] = useState(null)      // a day opened from an entry, as the full card
 
   useEffect(() => { const t = setTimeout(() => { setDQ(q); setOffset(0) }, 300); return () => clearTimeout(t) }, [q])
   useEffect(() => { setOffset(0) }, [provenance, source])
@@ -138,8 +167,10 @@ export function EntriesTab({ showToast }) {
       {!data && !error && <div className="dim">Loading…</div>}
       {data && total === 0 && <div className="dim">No entries match.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {(data?.entries || []).map(e => <EntryRow key={e.id} entry={e} onChanged={load} showToast={showToast} />)}
+        {(data?.entries || []).map(e => <EntryRow key={e.id} entry={e} onChanged={load} onOpenDay={d => setOpenDay({ date: d })} showToast={showToast} />)}
       </div>
+
+      <DayModal day={openDay} onClose={() => setOpenDay(null)} onSaved={load} onPhotosChanged={load} showToast={showToast} />
 
       {total > PAGE && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center', marginTop: 16 }}>
