@@ -5,6 +5,33 @@ CREATE TABLE api_usage (
                 month       TEXT NOT NULL  -- YYYY-MM, -- the month this count applies to, e.g. "2024-06", used to detect stale data
             );
 
+CREATE TABLE bank_accounts (
+        id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+        provider             TEXT NOT NULL,              -- e.g. 'endute'
+        external_id          TEXT NOT NULL,              -- the provider's account id
+        institution          TEXT,                       -- as the provider reports it
+        name                 TEXT,
+        account_type         TEXT,                       -- current, savings, credit_card, ...
+        currency             TEXT NOT NULL,
+        sandbox              INTEGER NOT NULL DEFAULT 0, -- the provider's own test account
+        provider_status      TEXT,
+        consent_renewal_due  TEXT,                       -- ISO date-time; NULL where consent does not expire
+        data_received_at     TEXT,                       -- when the provider last received data from the bank
+        -- The owner's choices
+        mode                 TEXT NOT NULL DEFAULT 'off' CHECK (mode IN ('off', 'shadow', 'live')),
+        bank                 TEXT,                       -- transactions.bank for this account's rows, e.g. 'Revolut'
+        source_label         TEXT,                       -- transactions.source, e.g. 'revolut' or a Wise account key
+        coverage_source      TEXT,                       -- upload_log source this account stands in for once live
+        start_date           TEXT,                       -- first local date written to transactions (the cutover)
+        end_date             TEXT,                       -- last date the account has data (closed accounts)
+        -- Sync state
+        synced_through       TEXT,                       -- every transaction up to this date is assumed in
+        last_sync_at         TEXT,
+        last_error           TEXT,
+        discovered_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE(provider, external_id)
+    );
+
 CREATE TABLE category_feedback (
         id                     TEXT NOT NULL,
         source                 TEXT NOT NULL,
@@ -43,7 +70,7 @@ CREATE TABLE compute_power (
                     booted_at              TEXT,
                     notified_json          TEXT NOT NULL DEFAULT '{}',
                     created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , shutdown_source TEXT);
 
 CREATE TABLE cost_of_living (
                     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -290,6 +317,11 @@ CREATE TABLE health_sleep (
                     place_id    INTEGER REFERENCES places(id),
                     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
                     UNIQUE(start_ts, stage, source)
+                );
+
+CREATE TABLE journal_day_locks (
+                    local_date TEXT PRIMARY KEY,
+                    locked_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
 CREATE TABLE journal_draft_edits (
@@ -626,6 +658,11 @@ CREATE TABLE photo_metadata (
                     UNIQUE(file_path)
                 );
 
+CREATE TABLE photo_redescribe_queue (
+                    photo_id     INTEGER PRIMARY KEY REFERENCES photo_metadata(id) ON DELETE CASCADE,
+                    requested_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+
 CREATE TABLE place_visits (
                     id             INTEGER PRIMARY KEY AUTOINCREMENT,
                     known_place_id INTEGER NOT NULL REFERENCES known_places(id) ON DELETE CASCADE,
@@ -725,7 +762,41 @@ CREATE TABLE transactions (
         category            TEXT,
         sub_category        TEXT,
         confidence          REAL,
+        raw                 TEXT NOT NULL, provider TEXT, external_id TEXT,
+        PRIMARY KEY (id, currency, source)
+    );
+
+CREATE TABLE transactions_staging (
+        id                  TEXT NOT NULL,
+        source              TEXT NOT NULL,
+        bank                TEXT NOT NULL,
+        timestamp           TEXT NOT NULL,
+        amount              REAL NOT NULL,
+        currency            TEXT NOT NULL,
+        amount_gbp          REAL,
+        amount_normalised   REAL,
+        description         TEXT,
+        payment_reference   TEXT,
+        payer               TEXT,
+        payee               TEXT,
+        merchant            TEXT,
+        fees                REAL DEFAULT 0.0,
+        transaction_type    TEXT,
+        transaction_detail  TEXT,
+        state               TEXT,
+        is_internal         INTEGER DEFAULT 0,
+        is_interest         INTEGER DEFAULT 0,
+        running_balance     REAL,
+        place_id            INTEGER,
+        col_id              INTEGER,
+        category            TEXT,
+        sub_category        TEXT,
+        confidence          REAL,
         raw                 TEXT NOT NULL,
+        provider            TEXT,
+        external_id         TEXT,
+        bank_account_id     INTEGER REFERENCES bank_accounts(id),
+        fetched_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
         PRIMARY KEY (id, currency, source)
     );
 
@@ -897,6 +968,8 @@ CREATE INDEX idx_anomaly_domain
 
 CREATE INDEX idx_anomaly_unexplained
                     ON ml_anomalies(explained) WHERE explained = 0;
+
+CREATE INDEX idx_bank_accounts_mode ON bank_accounts(mode);
 
 CREATE INDEX idx_cellular_shortcut
                 ON cellular_state(shortcut_id);
@@ -1111,11 +1184,16 @@ CREATE INDEX idx_txn_no_gbp
 
 CREATE INDEX idx_txn_place      ON transactions(place_id);
 
+CREATE INDEX idx_txn_provider_external
+        ON transactions(provider, external_id) WHERE provider IS NOT NULL;
+
 CREATE INDEX idx_txn_source     ON transactions(source);
 
 CREATE INDEX idx_txn_spend
         ON transactions(timestamp, amount_gbp)
         WHERE is_internal = 0 AND amount_gbp IS NOT NULL;
+
+CREATE INDEX idx_txn_staging_account ON transactions_staging(bank_account_id, timestamp);
 
 CREATE INDEX idx_txn_timestamp  ON transactions(timestamp);
 
