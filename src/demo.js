@@ -8,7 +8,7 @@ export const DOCS_LINK = import.meta.env.VITE_DOCS_URL ?? ''
 // left in the demo bundle: DEMO is a build-time constant, so the unused branch is removed from the demo output.
 export const WATCHDOG_URL = DEMO
   ? (import.meta.env.VITE_WATCHDOG_URL ?? '')
-  : (import.meta.env.VITE_WATCHDOG_URL ?? 'http://watchdog.tail186ff8.ts.net:9001')
+  : (import.meta.env.VITE_WATCHDOG_URL ?? 'https://watchdog.tail186ff8.ts.net')
 export const PREFECT_UI_URL = DEMO
   ? ''   // no Prefect UI exists in the demo; the Schedule page hides its link
   : 'http://travelnet.tail186ff8.ts.net:4200/deployments'
