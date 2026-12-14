@@ -218,7 +218,7 @@ CREATE TABLE daily_summary (
 
                     computed_at                   TEXT NOT NULL
                         DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                , temp_avg_c REAL, shortwave_radiation_avg_wm2 REAL, relative_humidity_avg_pct REAL, surface_pressure_avg_hpa REAL, daylight_duration_s REAL, sunshine_duration_s REAL, journal_written INTEGER, journal_entry_count INTEGER, journal_retro INTEGER, journal_complete INTEGER NOT NULL DEFAULT 0);
+                , temp_avg_c REAL, shortwave_radiation_avg_wm2 REAL, relative_humidity_avg_pct REAL, surface_pressure_avg_hpa REAL, daylight_duration_s REAL, sunshine_duration_s REAL, journal_written INTEGER, journal_entry_count INTEGER, journal_retro INTEGER, journal_complete INTEGER NOT NULL DEFAULT 0, period_id INTEGER REFERENCES periods(id));
 
 CREATE TABLE flights (
                     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -580,6 +580,20 @@ CREATE TABLE mood_labels (
                     UNIQUE(som_id, label)
                 );
 
+CREATE TABLE periods (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name           TEXT NOT NULL,
+                    kind           TEXT NOT NULL CHECK (kind IN ('travel', 'home', 'other')),
+                    start_date     TEXT NOT NULL,
+                    end_date       TEXT,
+                    home_country   TEXT,
+                    home_timezone  TEXT,
+                    capture_mode   TEXT NOT NULL DEFAULT 'full',
+                    created_at     TEXT NOT NULL
+                        DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                    UNIQUE (name, start_date)
+                );
+
 CREATE TABLE photo_comments (
                     photo_id       INTEGER PRIMARY KEY REFERENCES photo_metadata(id) ON DELETE CASCADE,
                     comment        TEXT NOT NULL,
@@ -703,6 +717,13 @@ CREATE TABLE power_daily (
                     end_wh     REAL NOT NULL,
                     total_wh   REAL GENERATED ALWAYS AS (round(end_wh - start_wh, 3)) VIRTUAL,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+
+CREATE TABLE schema_version (
+                    version     INTEGER PRIMARY KEY,
+                    applied_at  TEXT NOT NULL
+                        DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                    note        TEXT
                 );
 
 CREATE TABLE state_of_mind (
@@ -996,6 +1017,8 @@ CREATE INDEX idx_daily_summary_country ON daily_summary(country_code);
 
 CREATE INDEX idx_daily_summary_date ON daily_summary(date);
 
+CREATE INDEX idx_daily_summary_period ON daily_summary(period_id);
+
 CREATE INDEX idx_feedback_reviewed ON category_feedback(reviewed_at);
 
 CREATE INDEX idx_flights_departed
@@ -1099,6 +1122,8 @@ CREATE INDEX idx_overland_timestamp
 
 CREATE INDEX idx_overland_ts_latlon
                 ON location_overland(timestamp, latitude, longitude);
+
+CREATE INDEX idx_periods_start ON periods(start_date);
 
 CREATE INDEX idx_photo_descriptions_current ON photo_descriptions(photo_id, is_current);
 
