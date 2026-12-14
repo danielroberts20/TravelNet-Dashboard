@@ -590,7 +590,7 @@ CREATE TABLE periods (
                     home_timezone  TEXT,
                     capture_mode   TEXT NOT NULL DEFAULT 'full',
                     created_at     TEXT NOT NULL
-                        DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                        DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), journal_cadence TEXT NOT NULL DEFAULT 'daily' CHECK (journal_cadence IN ('daily', 'weekly', 'off')), journal_retro_days INTEGER,
                     UNIQUE (name, start_date)
                 );
 

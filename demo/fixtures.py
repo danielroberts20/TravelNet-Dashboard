@@ -338,7 +338,7 @@ OVERRIDES = {
     "visit_sub_places": {"source": "auto"},
     "category_feedback": {"verdict": "confirmed"},
     "bank_accounts": {"mode": "off"},    # CHECK (off, shadow, live): a demo account is never synced
-    "periods": {"name": "Demo trip", "kind": "travel"},   # CHECK (travel, home, other)
+    "periods": {"name": "Demo trip", "kind": "travel", "journal_cadence": "daily"},   # CHECK (travel, home, other) / (daily, weekly, off)
     "photo_files": {"path": "harbour.svg", "thumb_path": "harbour.svg", "width": 640, "height": 480},
     # One invented text description of the demo photo (real ones are written by a vision model on the owner's PC).
     "photo_descriptions": {"model": "demo", "prompt_version": "demo", "status": "ok", "is_current": 1,
