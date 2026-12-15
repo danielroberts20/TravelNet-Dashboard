@@ -254,3 +254,11 @@ def test_a_journal_day_shows_the_invented_demo_photo(client):
     for kind in ("thumb", "full"):
         r = client.get(f"/api/photos/1/{kind}")
         assert r.status_code == 200 and b"Invented demo photo" in r.data
+
+
+def test_watchdog_status_stub_has_the_checks_the_overview_card_reads():
+    import upstream
+    s = upstream._watchdog_status()
+    assert s["timestamp"] and len(s["checks"]) >= 8
+    assert all(c["ok"] is True for c in s["checks"].values())
+    assert s["api_ok"] is True and "ssh_lan" in s["checks"]

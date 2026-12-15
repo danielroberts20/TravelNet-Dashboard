@@ -228,10 +228,17 @@ def _compute_lease():
 
 
 def _watchdog_status():
+    """The same shape the real Watchdog returns: flat <name>_ok flags plus a `checks` dict (the Overview card reads
+    `checks` and `timestamp`; an empty `checks` makes it say "Unavailable"). Invented details, reserved example addresses."""
     now = NOW().strftime("%Y-%m-%d %H:%M:%S")
-    return {"internet_ok": True, "lan_ok": True, "tailscale_ok": True, "api_ok": True, "shelly_ok": True,
-            "cloudflare_ok": True, "prefect_ok": True, "ssh_pc_ok": True, "last_check_at": now,
-            "consecutive_failures": 0, "prefect_failures": 0, "maintenance_mode": False, "checks": {}}
+    details = {"internet": "", "lan": "192.0.2.1 reachable", "tailscale": "demo node online", "api": "200 in 42 ms",
+               "shelly": "192.0.2.20 on", "cloudflare": "tunnel up", "prefect": "", "ssh_tailscale": "demo", "ssh_lan": "demo"}
+    out = {"consecutive_failures": 0, "prefect_failures": 0, "maintenance_mode": False, "last_check_at": now, "timestamp": now,
+           "checks": {k: {"ok": True, "detail": d} for k, d in details.items()}}
+    for k, d in details.items():
+        out[f"{k}_ok"] = True
+        out[f"{k}_detail"] = d
+    return out
 
 
 def _watchdog_logs(lines):
