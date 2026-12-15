@@ -4,8 +4,8 @@ import { cpSync, existsSync, mkdirSync } from 'node:fs'
 
 const OUT = 'dist-demo'
 if (!existsSync(OUT)) throw new Error(`${OUT} not found: run the vite build first`)
-cpSync('demo/watchdog/index.html', `${OUT}/watchdog/index.html`)
-console.log(`Copied demo/watchdog/index.html -> ${OUT}/watchdog/index.html`)
+for (const f of ['index.html', 'app.css', 'app.js', 'shim.js']) cpSync(`demo/watchdog/${f}`, `${OUT}/watchdog/${f}`)
+console.log(`Copied the Watchdog demo page (index.html, app.css, app.js, shim.js) -> ${OUT}/watchdog/`)
 // The pages host has no Flask routes, so the install manifest and its icon are plain files here.
 cpSync('demo/pages/manifest.json', `${OUT}/manifest.json`)
 mkdirSync(`${OUT}/static`, { recursive: true })
