@@ -132,7 +132,8 @@ def _places(db):
         kp.visit_count, kp.total_time_mins, kp.radius_m, p.display_name, p.geocoded_at, p.timezone FROM known_places kp
         LEFT JOIN places p ON p.id = kp.place_id WHERE kp.deleted_at IS NULL ORDER BY kp.first_seen""").fetchall()
     # Same shape as the ingest API: effective_radius_m falls back to the default radius (500 m).
-    return {"places": [{**dict(r), "effective_radius_m": r["radius_m"] or 500} for r in rows]}
+    return {"places": [{**dict(r), "effective_radius_m": r["radius_m"] or 500,
+                        "sub_place_count": 0, "sub_places_missing_coords": 0} for r in rows]}
 
 
 CARD_COLUMNS = ("date", "timezone", "country", "city", "steps", "distance_km", "spend_gbp", "transaction_count",

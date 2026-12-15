@@ -796,6 +796,8 @@ export default function Places() {
   const [selectedId, setSelectedId]   = useState(null)
   const [unlabelledOnly, setUnlabelled] = useState(false)
   const [noNotesOnly, setNoNotesOnly]   = useState(false)
+  const [hasSubsOnly, setHasSubsOnly]   = useState(false)
+  const [subsNoCoordsOnly, setSubsNoCoordsOnly] = useState(false)
   const [query, setQuery]               = useState('')
   const [sortKey, setSortKey]           = useState('recent')
   const [loading, setLoading]         = useState(true)
@@ -878,10 +880,12 @@ export default function Places() {
   }
 
   const q = query.trim().toLowerCase()
-  const filtering = unlabelledOnly || noNotesOnly || q !== ''
+  const filtering = unlabelledOnly || noNotesOnly || hasSubsOnly || subsNoCoordsOnly || q !== ''
   const visiblePlaces = (places ?? [])
     .filter(p => !unlabelledOnly || p.label === null)
     .filter(p => !noNotesOnly || !p.notes)
+    .filter(p => !hasSubsOnly || (p.sub_place_count ?? 0) > 0)
+    .filter(p => !subsNoCoordsOnly || (p.sub_places_missing_coords ?? 0) > 0)
     .filter(p => q === '' || [String(p.id), p.label, p.notes, p.display_name]
       .some(v => v && String(v).toLowerCase().includes(q)))
     .sort(SORTS[sortKey].cmp)
@@ -967,9 +971,23 @@ export default function Places() {
                 <input type="checkbox" checked={noNotesOnly} onChange={e => setNoNotesOnly(e.target.checked)} />
                 No notes only
               </label>
+              <label style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                fontSize: '11px', color: 'var(--text-dim)', cursor: 'pointer',
+              }}>
+                <input type="checkbox" checked={hasSubsOnly} onChange={e => setHasSubsOnly(e.target.checked)} />
+                Has sub-places
+              </label>
+              <label style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                fontSize: '11px', color: 'var(--text-dim)', cursor: 'pointer',
+              }}>
+                <input type="checkbox" checked={subsNoCoordsOnly} onChange={e => setSubsNoCoordsOnly(e.target.checked)} />
+                Sub-places missing coordinates
+              </label>
               {filtering && (
                 <button className="btn btn-ghost btn-sm"
-                  onClick={() => { setQuery(''); setUnlabelled(false); setNoNotesOnly(false) }}>
+                  onClick={() => { setQuery(''); setUnlabelled(false); setNoNotesOnly(false); setHasSubsOnly(false); setSubsNoCoordsOnly(false) }}>
                   Clear
                 </button>
               )}
