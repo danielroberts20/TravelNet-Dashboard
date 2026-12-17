@@ -6,18 +6,14 @@ import { StatTile } from '../components/StatTile'
 import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
 import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
-import { Time } from '../components/Time'
 import { useTime } from '../contexts/TimeContext'
-import { timeSince, groupTablesByDomain, defaultGroupExpanded } from '../utils'
-
-const SOURCE_LABELS = {
-  location_shortcuts: 'Location (Shortcuts)',
-  location_overland:  'Location (Overland)',
-  health:             'Health',
-  transactions:       'Transactions',
-  fx_rates:           'FX Rates',
-  workouts:           'Workouts',
-}
+import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
+import { usePolling } from '../hooks/usePolling'
+import { attentionItems, domainCards } from '../hubStatus'
+import NeedsAttention from '../components/overview/NeedsAttention'
+import DomainCards from '../components/overview/DomainCards'
+import WatchdogCard from '../components/overview/WatchdogCard'
+import Collapsible from '../components/overview/Collapsible'
 
 const API_LIMITS = { 'exchangerate.host': 100, 'open-meteo': 300000 }
 
@@ -28,19 +24,6 @@ const formatPct = v =>
       <span style={{ fontSize: '14px', color: 'var(--text-dim)' }}> %</span>
     </>
   ) : '—';
-
-function staleVariant(ts, limitDays) {
-  if (limitDays && ts) {
-    // Sources with their own limit (FX rates lag 2 days by design): red past it, yellow in its last day.
-    const h = (Date.now() - (typeof ts === "number" ? new Date(ts * 1000) : new Date(ts))) / 3600000
-    return h > limitDays * 24 ? "red" : h > (limitDays - 1) * 24 ? "yellow" : "green"
-  }
-  if (!ts) return 'red'
-  const hrs = (Date.now() - (typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts))) / 3600000
-  if (hrs > 48) return 'red'
-  if (hrs > 25) return 'yellow'
-  return 'green'
-}
 
 function DiskRow({ label, pct, usedGb, totalGb, smart, isSsd }) {
   const barClass = pct != null && !isNaN(pct) ? (pct > 85 ? ' danger' : pct > 70 ? ' warn' : '') : ''
@@ -178,15 +161,6 @@ function OverviewDbGroups({ tables }) {
   )
 }
 
-const WATCHDOG_CHECK_ORDER = ['internet', 'tailscale', 'api', 'shelly', 'cloudflare', 'prefect', 'ssh_tailscale', 'ssh_lan']
-
-function formatWatchdogTime(ts) {
-  if (!ts) return null
-  const parts = ts.split(' ')
-  if (parts.length < 2) return ts
-  return parts[1].split(',')[0]
-}
-
 export default function Overview() {
   const [overview,   setOverview]   = useState(null)
   const { fmt } = useTime()
@@ -195,8 +169,11 @@ export default function Overview() {
   const [watchdog,   setWatchdog]   = useState(null)
   const [sysHealth,  setSysHealth]  = useState(null)
   const [fetchError, setFetchError] = useState(null)
-  const [wdExpanded, setWdExpanded] = useState(false)
   const [openaiBudget, setOpenaiBudget] = useState(null)
+  const counts   = usePolling('/api/review-queue/counts', 30000)
+  const finance  = usePolling('/api/hub/finance', 30000)
+  const location = usePolling('/api/hub/location', 30000)
+  const health   = usePolling('/api/hub/health', 30000)
 
   useEffect(() => {
     apiJson('/api/overview').then(setOverview).catch(() => setFetchError('Failed to load overview data'))
@@ -219,11 +196,18 @@ export default function Overview() {
   const now = overview?.now ? new Date(overview.now) : new Date()
   const nowStr = fmt(now)
 
+  const attention = attentionItems({
+    counts: counts.data, watchdog, status, backups, logs: overview?.recent_logs,
+  })
+  const attentionReady = Boolean(overview && status && backups && counts.data)
+  const cards = domainCards({ finance: finance.data, location: location.data, health: health.data, backups })
+  const errorLogs = (overview?.recent_logs || []).length
+
   return (
     <>
       <div className="page-header">
         <h1>Overview</h1>
-        <p>System health and quick stats — {nowStr}</p>
+        <p>What needs a look, then Finance, Location and Health, the Pi and the Watchdog — {nowStr}</p>
       </div>
 
       {fetchError && (
@@ -232,7 +216,37 @@ export default function Overview() {
         </div>
       )}
 
-      {/* System health */}
+      <NeedsAttention items={attention} ready={attentionReady} />
+      <DomainCards cards={cards} />
+
+      {/* Watchdog and Server status side by side */}
+      <div className="grid grid-2" style={{ marginBottom: '24px', alignItems: 'start' }}>
+        <div id="watchdog">
+          <div style={{ marginBottom: '8px' }}><span className="card-title">Watchdog</span></div>
+          <WatchdogCard watchdog={watchdog} />
+        </div>
+        <div>
+          <div style={{ marginBottom:'8px', display:'flex', alignItems:'center', gap:'12px' }}>
+            <span className="card-title">Server Status</span>
+            {!status && <span style={{ fontSize:'11px', color:'var(--text-dim)', fontFamily:'var(--mono)' }}>Loading…</span>}
+          </div>
+          <div className="grid grid-2">
+            <StatTile label="Pi Uptime"  value={status?.uptime?.pi  || '—'} valueStyle={{ fontSize:'18px' }} />
+            <StatTile label="App Uptime" value={status?.uptime?.app || '—'} valueStyle={{ fontSize:'18px' }} />
+            <StatTile label="DB Size"    value={status?.db?.size_mb ? status.db.size_mb + ' MB' : '—'}
+                      sub={status?.db?.query_latency_ms ? status.db.query_latency_ms + 'ms latency' : undefined}
+                      valueStyle={{ fontSize:'18px' }} />
+            <StatTile label="Pending Digest"
+                      value={<span style={{ color: (status?.pending_digest_records ?? 0) > 0 ? 'var(--yellow)' : 'var(--green)' }}>
+                               {status?.pending_digest_records ?? '—'}
+                             </span>}
+                      sub="undigested warnings"
+                      valueStyle={{ fontSize:'18px' }} />
+          </div>
+        </div>
+      </div>
+
+      {/* Capacity and usage */}
       <div style={{ marginBottom: '8px' }}><span className="card-title">System Health</span></div>
       <div className="grid grid-4" style={{ marginBottom: '24px' }}>
         <StatTile label="CPU"        value={formatPct(h.cpu_pct)} valueStyle={{ fontSize: '26px' }}
@@ -263,100 +277,6 @@ export default function Overview() {
           : <StatTile label="Temperature" value={<span className="dim" style={{ fontSize:'16px' }}>N/A</span>} sub='' />
         }
       </div>
-
-      {/* Watchdog */}
-      {(() => {
-        const checks  = watchdog?.checks || {}
-        const hasData = Object.keys(checks).length > 0
-        const timeStr = formatWatchdogTime(watchdog?.timestamp)
-        const ordered = [
-          ...WATCHDOG_CHECK_ORDER.filter(k => k in checks),
-          ...Object.keys(checks).filter(k => !WATCHDOG_CHECK_ORDER.includes(k)),
-        ]
-        const healthy = ordered.filter(k => checks[k].ok === true).length
-        const failed  = ordered.filter(k => checks[k].ok === false).length
-        const total   = healthy + failed
-        const summaryColor = total === 0 ? 'var(--text-dim)' : failed > 0 ? 'var(--red)' : 'var(--green)'
-        return (
-          <>
-            <style>{`
-              @keyframes wd-pulse {
-                0%, 100% { opacity: 1; box-shadow: 0 0 0 0 currentColor; }
-                50%       { opacity: .7; box-shadow: 0 0 0 5px transparent; }
-              }
-              .wd-dot { animation: wd-pulse 4.8s ease-in-out infinite; }
-            `}</style>
-            <div style={{ marginBottom: '8px' }}><span className="card-title">Watchdog</span></div>
-            <Card style={{ marginBottom: '24px' }}>
-              {!hasData ? (
-                <span style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-dim)' }}>
-                  Unavailable
-                </span>
-              ) : (
-                <>
-                <div
-                  onClick={() => setWdExpanded(v => !v)}
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', userSelect: 'none' }}
-                >
-                  <div style={{ width: '9px', height: '9px', borderRadius: '50%', background: summaryColor, flexShrink: 0 }} />
-                  <span style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: summaryColor }}>
-                    {total === 0 ? 'No data yet' : `${healthy}/${total} healthy`}
-                  </span>
-                  {timeStr && (
-                    <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-dim)', marginLeft: 'auto' }}>
-                      Last check: {timeStr}
-                    </span>
-                  )}
-                  <span style={{
-                    fontSize: '10px', color: 'var(--text-dim)', marginLeft: timeStr ? '0' : 'auto',
-                    transform: wdExpanded ? 'rotate(90deg)' : 'none', transition: 'transform .15s',
-                  }}>
-                    &#9656;
-                  </span>
-                </div>
-                {wdExpanded && (
-                  <div style={{
-                    display: 'flex', flexDirection: 'column', marginTop: '16px',
-                    border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden',
-                  }}>
-                    {ordered.map((key, i) => {
-                      const check = checks[key]
-                      const color = check.ok === true ? 'var(--green)' : check.ok === false ? 'var(--red)' : 'var(--text-dim)'
-                      return (
-                        <div
-                          key={key}
-                          title={check.detail || ''}
-                          style={{
-                            display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px',
-                            borderTop: i === 0 ? 'none' : '1px solid var(--border)', cursor: 'default',
-                          }}
-                        >
-                          <div className="wd-dot" style={{
-                            width: '9px', height: '9px', borderRadius: '50%',
-                            background: color, color, flexShrink: 0,
-                          }} />
-                          <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-hi)', textTransform: 'uppercase', letterSpacing: '.03em', flex: 1 }}>
-                            {key}
-                          </span>
-                          {check.detail && (
-                            <span style={{
-                              fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-dim)',
-                              maxWidth: '50%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                            }}>
-                              {check.detail}
-                            </span>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                </>
-              )}
-            </Card>
-          </>
-        )
-      })()}
 
       {/* API Usage */}
       {overview?.api_usage && Object.keys(overview.api_usage).length > 0 && (
@@ -393,91 +313,9 @@ export default function Overview() {
         </>
       )}
 
-      {/* OpenAI credit (estimate; hidden when TravelNet has no key configured) */}
+
       <OpenAiBudgetCard budget={openaiBudget} />
       <ComputePcCard />
-
-      {/* Server status */}
-      <div style={{ marginBottom:'8px', display:'flex', alignItems:'center', gap:'12px' }}>
-        <span className="card-title">Server Status</span>
-        {!status && <span style={{ fontSize:'11px', color:'var(--text-dim)', fontFamily:'var(--mono)' }}>Loading…</span>}
-      </div>
-      <div className="grid grid-4" style={{ marginBottom:'24px' }}>
-        <StatTile label="Pi Uptime"  value={status?.uptime?.pi  || '—'} valueStyle={{ fontSize:'18px' }} />
-        <StatTile label="App Uptime" value={status?.uptime?.app || '—'} valueStyle={{ fontSize:'18px' }} />
-        <StatTile label="DB Size"    value={status?.db?.size_mb ? status.db.size_mb + ' MB' : '—'}
-                  sub={status?.db?.query_latency_ms ? status.db.query_latency_ms + 'ms latency' : undefined}
-                  valueStyle={{ fontSize:'18px' }} />
-        <StatTile label="Pending Digest"
-                  value={<span style={{ color: (status?.pending_digest_records ?? 0) > 0 ? 'var(--yellow)' : 'var(--green)' }}>
-                           {status?.pending_digest_records ?? '—'}
-                         </span>}
-                  sub="undigested warnings"
-                  valueStyle={{ fontSize:'18px' }} />
-      </div>
-
-      {/* Last upload */}
-      <div style={{ marginBottom:'8px' }}><span className="card-title">Last Upload</span></div>
-      <Card style={{ marginBottom:'24px' }}>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Source</th><th>Last Upload</th><th>Time Since</th></tr></thead>
-            <tbody>
-              {!status
-                ? <tr><td colSpan={3} className="dim">Loading…</td></tr>
-                : Object.entries(SOURCE_LABELS).map(([key, label]) => {
-                    const ts    = status.last_upload?.[key]
-                    return (
-                      <tr key={key}>
-                        <td style={{ color:'var(--text-hi)' }}>{label}</td>
-                        <td className="dim">{ts ? <Time value={ts} precision="second" /> : '—'}</td>
-                        <td><Badge variant={staleVariant(ts, key === "fx_rates" ? backups?.stale_days_by_source?.fx : undefined)}>{timeSince(ts)}</Badge></td>
-                      </tr>
-                    )
-                  })
-              }
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* DB tables */}
-      <div style={{ marginBottom:'8px' }}><span className="card-title">Database Tables</span></div>
-      <div style={{ marginBottom:'24px' }}>
-        {!overview
-          ? <Card><span className="dim">Loading…</span></Card>
-          : <OverviewDbGroups tables={overview.tables || []} />
-        }
-      </div>
-
-      {/* Recent log events */}
-      {overview?.recent_logs?.length > 0 && (
-        <>
-          <div style={{ marginBottom:'8px' }}><span className="card-title">Recent Log Events</span></div>
-          <Card>
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>Level</th><th>Logger</th><th>Message</th><th>Time</th></tr></thead>
-                <tbody>
-                  {overview.recent_logs.map((row, i) => {
-                    const lvl = row.levelname || row.level || ''
-                    const v   = lvl === 'ERROR' || lvl === 'CRITICAL' ? 'red'
-                              : lvl === 'WARNING' ? 'yellow' : 'dim'
-                    return (
-                      <tr key={i}>
-                        <td><Badge variant={v}>{lvl || '—'}</Badge></td>
-                        <td className="dim">{row.name || row.logger || '—'}</td>
-                        <td>{(row.message || row.msg || '—').slice(0, 120)}</td>
-                        <td className="dim">{row.ts || row.created || row.timestamp || '—'}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </>
-      )}
 
       {/* Backup summary */}
       <div style={{ marginBottom:'8px', display:'flex', alignItems:'center', gap:'12px' }}>
@@ -529,6 +367,40 @@ export default function Overview() {
           </table>
         </div>
       </Card>
+
+      <Collapsible title="Database Tables" hint={overview ? `${(overview.tables || []).length} tables` : ''}>
+        {!overview
+          ? <Card><span className="dim">Loading…</span></Card>
+          : <OverviewDbGroups tables={overview.tables || []} />
+        }
+      </Collapsible>
+
+      <Collapsible title="Recent Log Events" hint={errorLogs ? `${errorLogs} events` : ''}>
+        {errorLogs > 0 ? (
+          <Card>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Level</th><th>Logger</th><th>Message</th><th>Time</th></tr></thead>
+                <tbody>
+                  {overview.recent_logs.map((row, i) => {
+                    const lvl = row.levelname || row.level || ''
+                    const v   = lvl === 'ERROR' || lvl === 'CRITICAL' ? 'red'
+                              : lvl === 'WARNING' ? 'yellow' : 'dim'
+                    return (
+                      <tr key={i}>
+                        <td><Badge variant={v}>{lvl || '—'}</Badge></td>
+                        <td className="dim">{row.name || row.logger || '—'}</td>
+                        <td>{(row.message || row.msg || '—').slice(0, 120)}</td>
+                        <td className="dim">{row.ts || row.created || row.timestamp || '—'}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : <Card><span className="dim">No recent events.</span></Card>}
+      </Collapsible>
     </>
   )
 }
