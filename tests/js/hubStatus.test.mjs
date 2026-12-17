@@ -5,6 +5,7 @@ import {
   categoriserCard, queueCard, money, sparkPoints, previewLabel, hintText, STATUS,
   lastFixCard, pointsCard, geocodeCard, unnamedPlacesCard, whereCard, gapVariant, minutesLabel,
   hoursLabel, humanize, healthSyncCard, sleepCard, gapsCard, workoutsCard, moodCard, signedLinePoints,
+  staleVariant, attentionItems, domainCards,
 } from '../../src/hubStatus.js'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -174,4 +175,71 @@ test('signed line points fill the box for negative values', () => {
   assert.equal(pts[0], '0.0,18.0')
   assert.equal(pts[2], '100.0,2.0')
   assert.equal(signedLinePoints([0.3], 100, 20), '0.0,18.0')
+})
+
+test('staleVariant: thresholds and per-source limit', () => {
+  const at = (h) => new Date(NOW - h * 3600000).toISOString()
+  assert.equal(staleVariant(at(2), undefined, NOW), 'green')
+  assert.equal(staleVariant(at(30), undefined, NOW), 'yellow')
+  assert.equal(staleVariant(at(60), undefined, NOW), 'red')
+  assert.equal(staleVariant(null, undefined, NOW), 'red')
+  assert.equal(staleVariant(at(30), 2, NOW), 'yellow')
+  assert.equal(staleVariant(at(60), 2, NOW), 'red')
+  assert.equal(staleVariant(at(10), 2, NOW), 'green')
+  assert.equal(staleVariant(NOW / 1000 - 3600, undefined, NOW), 'green')
+})
+
+test('attentionItems: empty when all is well, worst first when not', () => {
+  const at = (h) => new Date(NOW - h * 3600000).toISOString()
+  const fine = {
+    counts: { finance: { total: 0 }, location: { total: 0 }, health: { total: 0 } },
+    watchdog: { checks: { api: { ok: true }, internet: { ok: true } } },
+    status: { pending_digest_records: 0, last_upload: { health: at(3), fx_rates: at(5) } },
+    backups: { local: { db: { stale: false } }, remote: { stale: false } },
+    logs: [{ level: 'INFO', ts: at(1) }],
+    now: NOW,
+  }
+  assert.deepEqual(attentionItems(fine), [])
+  assert.deepEqual(attentionItems({}), [])
+
+  const bad = attentionItems({
+    ...fine,
+    counts: { finance: { total: 2 }, location: { total: 1 }, health: { total: 0 } },
+    watchdog: { checks: { api: { ok: false }, shelly: { ok: false }, internet: { ok: true } } },
+    status: { pending_digest_records: 1, last_upload: { health: at(3), location_overland: at(100) } },
+    backups: { local: { db: { stale: true }, wise: { error: 'x' } }, remote: { stale: false } },
+    logs: [{ level: 'ERROR', ts: at(2) }, { levelname: 'CRITICAL', ts: at(30) }, { level: 'ERROR', ts: at(5) }, { level: 'WARNING', ts: at(1) }],
+  })
+  assert.deepEqual(bad.map((i) => i.key), ['watchdog', 'backups', 'uploads', 'errors', 'digest', 'review-finance', 'review-location'])
+  assert.equal(bad[0].severity, 'bad')
+  assert.equal(bad[0].to, '#watchdog')
+  assert.match(bad[0].text, /2 checks failing \(api, shelly\)/)
+  assert.match(bad[1].text, /database, Wise/)
+  assert.match(bad[2].text, /Location \(Overland\)/)
+  assert.match(bad[3].text, /2 errors/)
+  assert.match(bad[4].text, /1 undigested warning$/)
+  assert.equal(bad[5].to, '/finance/review')
+  assert.equal(bad.filter((i) => i.severity === 'warn').length, 5)
+})
+
+test('attentionItems: unloaded inputs are not problems', () => {
+  assert.deepEqual(attentionItems({ watchdog: null, status: null, backups: null, logs: undefined, counts: null }), [])
+  assert.deepEqual(attentionItems({ watchdog: { checks: {} } }), [])
+})
+
+test('domainCards: unknown until loaded, worst line decides', () => {
+  const none = domainCards({})
+  assert.deepEqual(none.map((c) => [c.key, c.status, c.lines.length]), [['finance', STATUS.UNKNOWN, 0], ['location', STATUS.UNKNOWN, 0], ['health', STATUS.UNKNOWN, 0]])
+  const health = {
+    latest: { heart_rate: iso(1), quantity: iso(2) },
+    today: { sleep: { hours: 7, stages: {} } },
+    gaps: { open: 1, confirmed: 0, critical_open: 1, resolved: 0, unrecoverable: 0 },
+    queue: { total: 0, kinds: {} },
+  }
+  const cards = domainCards({ health, now: NOW })
+  const h = cards.find((c) => c.key === 'health')
+  assert.equal(h.status, STATUS.BAD)
+  assert.deepEqual(h.lines.map((l) => l.label), ['Last data', 'Sleep last night', 'Data gaps', 'Review'])
+  assert.equal(h.to, '/health')
+  assert.equal(cards.find((c) => c.key === 'finance').lines.length, 0)
 })

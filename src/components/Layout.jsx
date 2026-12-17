@@ -10,21 +10,26 @@ import HelpBox from './HelpBox'
 import { TimeModeSwitch } from './Time'
 import { useTime } from '../contexts/TimeContext'
 
+// Grouped: the day-to-day pages first (Overview, then one hub each for Finance, Location and Health, and the Journal),
+// then the machine, then the assistants. A `heading` entry is a small label, not a link.
 const NAV_LINKS = [
   { to: '/',        icon: '🏠', label: 'Overview',  end: true },
+  { heading: 'Data' },
+  { to: '/finance', icon: '💳', label: 'Finance' },
+  { to: '/location',icon: '📍', label: 'Location' },
+  { to: '/health',  icon: '❤️', label: 'Health' },
+  { to: '/journal', icon: '📓', label: 'Journal' },
+  { heading: 'System' },
   { to: '/db',      icon: '🗄️', label: 'Database' },
   { to: '/crons',   icon: '🗓️', label: 'Schedule' },
   { to: '/logs',    icon: '📜', label: 'Logs' },
   { to: '/backups', icon: '💾', label: 'Backups' },
-  { to: '/location',icon: '📍', label: 'Location' },
-  { to: '/tools',   icon: '🧰', label: 'Tools' },
   { to: '/config',  icon: '⚙️', label: 'Config' },
+  { to: '/tools',   icon: '🧰', label: 'Tools' },
+  { heading: 'Assistants' },
   { to: '/trevor',  icon: '🤖', label: 'Trevor' },
-  { to: '/codex',   icon: '📚', label: 'Codex' },
   { to: '/ml',      icon: '🧠', label: 'Machine Learning' },
-  { to: '/journal', icon: '📓', label: 'Journal' },
-  { to: '/finance', icon: '💳', label: 'Finance' },
-  { to: '/health',  icon: '❤️', label: 'Health' },
+  { to: '/codex',   icon: '📚', label: 'Codex' },
 ]
 
 // Internal documentation (runbooks), hosted outside the Pi so it stays readable when the Pi is down. It replaces
@@ -77,8 +82,10 @@ export function Layout() {
         </div>
 
         <ul className="nav-links">
-          {NAV_LINKS.map(({ to, icon, label, end }) => (
-            to === '/codex' && DOCS_URL ? (
+          {NAV_LINKS.map(({ to, icon, label, end, heading }) => (
+            heading ? (
+              <li key={heading} className="nav-heading" aria-hidden="true">{heading}</li>
+            ) : to === '/codex' && DOCS_URL ? (
               <li key="docs">
                 <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" onClick={closeNav}>
                   <span className="icon">📖</span> Docs

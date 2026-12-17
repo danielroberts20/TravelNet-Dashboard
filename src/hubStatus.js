@@ -332,3 +332,118 @@ export function signedLinePoints(values, width = 240, height = 48) {
   const step = values.length > 1 ? width / (values.length - 1) : 0
   return values.map((v, i) => `${(i * step).toFixed(1)},${(height - 2 - ((v - lo) / span) * (height - 4)).toFixed(1)}`).join(' ')
 }
+
+// ---------------------------------------------------------------- Overview
+
+export const UPLOAD_LABELS = {
+  location_shortcuts: 'Location (Shortcuts)',
+  location_overland: 'Location (Overland)',
+  health: 'Health',
+  transactions: 'Transactions',
+  fx_rates: 'FX Rates',
+  workouts: 'Workouts',
+}
+
+/** Colour word for how old an upload is: red past 48 h, yellow past 25 h. A source with its own limit (days) turns red past it. */
+export function staleVariant(ts, limitDays, now = Date.now()) {
+  const t = ts == null ? NaN : typeof ts === 'number' ? ts * 1000 : Date.parse(ts)
+  if (limitDays && !Number.isNaN(t)) {
+    const h = (now - t) / 3600000
+    return h > limitDays * 24 ? 'red' : h > (limitDays - 1) * 24 ? 'yellow' : 'green'
+  }
+  if (Number.isNaN(t)) return 'red'
+  const hrs = (now - t) / 3600000
+  if (hrs > 48) return 'red'
+  if (hrs > 25) return 'yellow'
+  return 'green'
+}
+
+const LABEL_OF = { finance: 'Finance', location: 'Location', health: 'Health' }
+
+/**
+ * Everything that needs a look, worst first: failing Watchdog checks, stale backups and uploads, error log lines in the
+ * last day, undigested warnings and open review items. Each is { key, severity ('bad' | 'warn'), text, to } where `to` is
+ * a route, or an in-page anchor starting with '#'. Empty means all clear. Inputs that have not loaded yet are skipped,
+ * so a slow route never reads as a problem.
+ */
+export function attentionItems({ counts, watchdog, status, backups, logs, now = Date.now() } = {}) {
+  const items = []
+
+  const checks = watchdog?.checks || {}
+  const failing = Object.keys(checks).filter((k) => checks[k].ok === false)
+  if (failing.length) {
+    items.push({ key: 'watchdog', severity: 'bad', to: '#watchdog',
+      text: `Watchdog: ${failing.length} check${failing.length === 1 ? '' : 's'} failing (${failing.join(', ')})` })
+  }
+
+  if (backups) {
+    const local = backups.local || {}
+    const rows = [['database', local.db], ['remote database', backups.remote], ['health', local.health], ['workouts', local.workouts],
+      ['Shortcuts location', local.location?.shortcut], ['Overland location', local.location?.overland],
+      ['Revolut', local.revolut], ['Wise', local.wise], ['FX', local.fx]]
+    const stale = rows.filter(([, info]) => info && (info.stale || info.error)).map(([name]) => name)
+    if (stale.length) items.push({ key: 'backups', severity: 'bad', to: '/backups', text: `Stale backups: ${stale.join(', ')}` })
+  }
+
+  if (status?.last_upload) {
+    const stale = Object.entries(UPLOAD_LABELS)
+      .filter(([key]) => status.last_upload[key] !== undefined)
+      .filter(([key]) => staleVariant(status.last_upload[key], key === 'fx_rates' ? backups?.stale_days_by_source?.fx : undefined, now) === 'red')
+      .map(([, label]) => label)
+    if (stale.length) items.push({ key: 'uploads', severity: 'warn', to: '/backups', text: `No recent upload: ${stale.join(', ')}` })
+  }
+
+  if (Array.isArray(logs)) {
+    const errors = logs.filter((r) => {
+      const lvl = r.levelname || r.level || ''
+      if (lvl !== 'ERROR' && lvl !== 'CRITICAL') return false
+      const t = Date.parse(r.ts || r.created || r.timestamp || '')
+      return Number.isNaN(t) || now - t <= 24 * 3600 * 1000
+    })
+    if (errors.length) items.push({ key: 'errors', severity: 'warn', to: '/logs', text: `${errors.length} error${errors.length === 1 ? '' : 's'} in the logs in the last day` })
+  }
+
+  const digest = status?.pending_digest_records || 0
+  if (digest > 0) items.push({ key: 'digest', severity: 'warn', to: '/logs', text: `${digest} undigested warning${digest === 1 ? '' : 's'}` })
+
+  for (const domain of ['finance', 'location', 'health']) {
+    const n = counts?.[domain]?.total || 0
+    if (n > 0) items.push({ key: `review-${domain}`, severity: 'warn', to: `/${domain}/review`, text: `${LABEL_OF[domain]}: ${n} item${n === 1 ? '' : 's'} to review` })
+  }
+
+  return items.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'bad' ? -1 : 1))
+}
+
+/**
+ * The three domain cards on the Overview: { key, title, to, status, lines: [{ label, status, value }] } from each hub's
+ * summary, reusing the hubs' own card builders so the two pages never disagree. A summary that has not loaded gives
+ * an unknown card.
+ */
+export function domainCards({ finance, location, health, backups, now = Date.now() } = {}) {
+  const line = (label, card) => ({ label, status: card.status, value: card.value })
+  const make = (key, title, to, s, build) => {
+    if (!s) return { key, title, to, status: STATUS.UNKNOWN, lines: [] }
+    const lines = build(s)
+    return { key, title, to, status: worst(lines.map((l) => l.status)), lines }
+  }
+  return [
+    make('finance', 'Finance', '/finance', finance, (s) => [
+      line('Bank API', bankApiCard(s.accounts, now)),
+      line('Manual uploads', uploadsCard(s.sources, backups, now)),
+      line('Categoriser', categoriserCard(s.categoriser)),
+      line('Review', queueCard(s.queue)),
+    ]),
+    make('location', 'Location', '/location', location, (s) => [
+      line('Last fix', lastFixCard(s.latest, now)),
+      line('Where', whereCard(s.country, s.timezone, s.places)),
+      line('Address lookups', geocodeCard(s.geocode_backlog)),
+      line('Review', queueCard(s.queue)),
+    ]),
+    make('health', 'Health', '/health', health, (s) => [
+      line('Last data', healthSyncCard(s.latest, now)),
+      line('Sleep last night', sleepCard(s.today?.sleep)),
+      line('Data gaps', gapsCard(s.gaps)),
+      line('Review', queueCard(s.queue)),
+    ]),
+  ]
+}

@@ -99,6 +99,14 @@ nav {
   border-right: 2px solid var(--accent);
 }
 .nav-links li a .icon { font-size: 15px; width: 18px; text-align: center; line-height: 1; }
+.nav-links li.nav-heading {
+  padding: 14px 20px 4px;
+  font-size: 10px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  opacity: .7;
+}
 
 .nav-footer {
   padding: 16px 20px;
