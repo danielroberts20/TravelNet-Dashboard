@@ -11,13 +11,12 @@ import DatabaseTable    from './pages/DatabaseTable'
 import Schedule         from './pages/Schedule'
 import Logs             from './pages/Logs'
 import Backups          from './pages/Backups'
-import Location         from './pages/Location'
+import LocationHub      from './pages/LocationHub'
 import Tools            from './pages/Tools'
 import Config           from './pages/Config'
 import Trevor           from './pages/Trevor'
 import Codex           from './pages/Codex'
 import ML              from './pages/ML'
-import Places          from './pages/Places'
 import Journal         from './pages/Journal'
 import Finance         from './pages/Finance'
 
@@ -39,13 +38,13 @@ export default function App() {
           <Route path="/crons"           element={<Schedule />} />
           <Route path="/logs"            element={<Logs />} />
           <Route path="/backups"         element={<Backups />} />
-          <Route path="/location"        element={<Location />} />
+          <Route path="/location/:tab?"  element={<LocationHub />} />
           <Route path="/tools"           element={<Tools />} />
           <Route path="/config"          element={<Config />} />
           <Route path="/trevor"          element={<Trevor />} />
           <Route path="/codex"           element={<Codex />} />
           <Route path="/ml"              element={<ML />} />
-          <Route path="/places"          element={<Places />} />
+          <Route path="/places"          element={<Navigate to="/location/places" replace />} />
           <Route path="/journal"         element={<Journal />} />
           <Route path="/finance/:tab?"   element={<Finance />} />
           <Route path="/categories"      element={<Navigate to="/finance/categories" replace />} />

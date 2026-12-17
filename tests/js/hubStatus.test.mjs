@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ageMs, agoLabel, daysUntil, freshness, worst, accountCounts, bankApiCard, uploadsCard, backupsCard, fxCard,
   categoriserCard, queueCard, money, sparkPoints, previewLabel, hintText, STATUS,
+  lastFixCard, pointsCard, geocodeCard, unnamedPlacesCard, whereCard, gapVariant, minutesLabel,
 } from '../../src/hubStatus.js'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -93,4 +94,39 @@ test('category hint text', () => {
     '3 similar transactions (e.g. VELUDO (-24 AUD)) were previously categorised as Food & Dining / Bar. Use the same?')
   assert.match(hintText({ ...base, hint: { suggestion: { ...s, count: 1 }, unique: false } }), /^VELUDO \(-24 AUD\) was previously/)
   assert.equal(hintText({ ...base, hint: { suggestion: { ...s, category: 'Shopping', sub_category: 'General' }, unique: false } }), null)
+})
+
+test('location cards: last fix age, points today, geocode backlog, unnamed places, where', () => {
+  assert.equal(lastFixCard(null, NOW).status, STATUS.UNKNOWN)
+  const fresh = lastFixCard({ timestamp: iso(0.2), source: 'overland', battery: 81.4 }, NOW)
+  assert.equal(fresh.status, STATUS.OK)
+  assert.match(fresh.sub, /overland · battery 81%/)
+  assert.equal(lastFixCard({ timestamp: iso(5), source: 'overland' }, NOW).status, STATUS.WARN)
+  assert.equal(lastFixCard({ timestamp: iso(20), source: 'overland' }, NOW).status, STATUS.BAD)
+
+  assert.equal(pointsCard({ total: 3083 }, { overland: 20000, shortcuts: 0 }, NOW).status, STATUS.OK)
+  assert.match(pointsCard({ total: 3083 }, { overland: 20000, shortcuts: 12 }, NOW).sub, /20000 overland · 12 shortcuts/)
+  assert.equal(pointsCard({ total: 0 }, {}, NOW).status, STATUS.WARN)                          // noon UTC, nothing yet
+  assert.equal(pointsCard({ total: 0 }, {}, Date.parse('2026-12-18T02:00:00Z')).status, STATUS.UNKNOWN)
+
+  assert.equal(geocodeCard(0).status, STATUS.OK)
+  assert.equal(geocodeCard(12).status, STATUS.WARN)
+  assert.equal(geocodeCard(500).status, STATUS.BAD)
+  assert.equal(unnamedPlacesCard({ unnamed: 0, known: 148 }).value, 'All named')
+  assert.equal(unnamedPlacesCard({ unnamed: 2, known: 148 }).status, STATUS.WARN)
+
+  assert.equal(whereCard(null).status, STATUS.UNKNOWN)
+  const w = whereCard({ country: 'Australia', days: 96 }, { to_tz: 'Australia/Melbourne' }, { current: { label: 'Nomads' } })
+  assert.equal(w.value, 'Australia')
+  assert.equal(w.sub, 'at Nomads · day 97 · Australia/Melbourne')
+})
+
+test('gap badge colours and duration labels', () => {
+  assert.equal(gapVariant('In flight'), 'blue')
+  assert.equal(gapVariant('Unknown'), 'yellow')
+  assert.equal(gapVariant('Phone off'), 'dim')
+  assert.equal(minutesLabel(45), '45m')
+  assert.equal(minutesLabel(200), '3h 20m')
+  assert.equal(minutesLabel(120), '2h')
+  assert.equal(minutesLabel(null), '—')
 })

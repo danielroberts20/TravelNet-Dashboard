@@ -22,7 +22,6 @@ const NAV_LINKS = [
   { to: '/trevor',  icon: '🤖', label: 'Trevor' },
   { to: '/codex',   icon: '📚', label: 'Codex' },
   { to: '/ml',      icon: '🧠', label: 'Machine Learning' },
-  { to: '/places',  icon: '🏷️', label: 'Places' },
   { to: '/journal', icon: '📓', label: 'Journal' },
   { to: '/finance', icon: '💳', label: 'Finance' },
 ]

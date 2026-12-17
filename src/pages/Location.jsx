@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiJson } from '../api'
 import { timeSince } from '../utils'
 import { buildPlacePopup, fmtDuration } from './placePopup'
@@ -22,12 +23,15 @@ const chip = (on) => ({
   border: `1px solid ${on ? 'var(--accent)' : 'var(--border2)'}`,
 })
 
-export default function Location() {
+/** The live map. `embedded` hides the page title (the Location hub supplies its own) and fits the map under the hub's cards. */
+export default function Location({ embedded = false }) {
+  const [params] = useSearchParams()
   const { fmt, range } = useTime()
   const { Toast, showToast } = useToast()
   const today = new Date().toISOString().split('T')[0]
 
-  const [selectedDate, setSelectedDate] = useState(today)
+  const wantedDate = params.get('date')
+  const [selectedDate, setSelectedDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(wantedDate || '') ? wantedDate : today)
   const [windowHours,  setWindowHours]  = useState(24)
   const [pointsData,   setPointsData]   = useState(null)
   const [places,       setPlaces]       = useState([])
@@ -55,6 +59,12 @@ export default function Location() {
   }, [])
 
   useEffect(() => { loadPoints() }, [loadPoints])
+  // Today's map keeps itself fresh; an older day does not change.
+  useEffect(() => {
+    if (selectedDate !== today) return undefined
+    const id = setInterval(() => { if (!document.hidden) loadPoints() }, 60000)
+    return () => clearInterval(id)
+  }, [selectedDate, today, loadPoints])
   useEffect(() => { loadPlaces() }, [loadPlaces])
 
   const segments = pointsData?.segments || []
@@ -104,7 +114,7 @@ export default function Location() {
     <>
       <div className="page-header" style={{ paddingBottom: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-          <h1>Location</h1>
+          {embedded ? <span /> : <h1>Location</h1>}
           {latest && (
             <span style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text-dim)' }}>
               <Time value={latest.timestamp} /> · {timeSince(latest.timestamp)}
@@ -155,7 +165,7 @@ export default function Location() {
         segments={segments} stays={stays} places={mapPlaces} latest={latest} scrubber
         placePopup={placePopup} contextMenu={contextMenu}
         fitTo={fitTo} fitKey={pointsData} maxFitZoom={16}
-        height="calc(100dvh - 250px)"
+        height={embedded ? 'max(420px, calc(100dvh - 520px))' : 'calc(100dvh - 250px)'}
       >
         <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 2, display: 'flex', gap: 10, fontSize: 10,
           background: 'rgba(13,15,20,.8)', color: '#e8edf8', padding: '4px 8px', borderRadius: 4, fontFamily: 'var(--mono)' }}>

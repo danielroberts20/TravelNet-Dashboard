@@ -26,6 +26,30 @@ function Summary({ item }) {
       </>
     )
   }
+  if (item.kind === 'unnamed_place') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
+          visited {p.visits}× · {p.minutes} min in total · last {String(p.last_visited || '').slice(0, 10) || 'never'}
+        </div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>The map has a circle here but no name yet.</div>
+      </>
+    )
+  }
+  if (item.kind === 'suspicious_jump') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
+          {String(p.timestamp || '').slice(0, 16).replace('T', ' ')} UTC · about {p.distance_km} km{p.speed_kmh ? `, roughly ${p.speed_kmh} km/h` : ''}
+        </div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+          Faster than a plane with no flight on record, so probably a bad GPS fix the noise checks missed.
+        </div>
+      </>
+    )
+  }
   const simple = Object.entries(p).filter(([, v]) => ['string', 'number'].includes(typeof v)).slice(0, 5)
   return (
     <>

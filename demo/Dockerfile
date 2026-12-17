@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py finance_hub.py ./
+COPY app.py finance_hub.py location_hub.py ./
 COPY templates/ ./templates/
 COPY demo/ ./demo/
 

@@ -57,10 +57,27 @@ def _review_sample():
 
 
 # ------------------------------------------------------------------ review queue (invented items)
+def _location_review_items(base):
+    return [
+        {"id": 101, "domain": "location", "kind": "unnamed_place", "ref_key": "2", "title": "Unnamed place near Sample Harbour",
+         "status": "open", "resolution": None, "created_at": base.isoformat(), "resolved_at": None,
+         "payload": {"known_place_id": 2, "latitude": 0.0, "longitude": 0.0, "visits": 3, "minutes": 240,
+                     "last_visited": base.isoformat(), "near": "Sample Harbour"}},
+        {"id": 102, "domain": "location", "kind": "suspicious_jump", "ref_key": "9001", "title": "GPS jumped 840 km in 6 min",
+         "status": "open", "resolution": None, "created_at": (base - timedelta(days=1)).isoformat(), "resolved_at": None,
+         "payload": {"overland_id": 9001, "timestamp": (base - timedelta(days=1)).isoformat(),
+                     "from_timestamp": (base - timedelta(days=1, minutes=6)).isoformat(), "distance_km": 840.0,
+                     "speed_kmh": 8400, "latitude": 0.0, "longitude": 0.0}},
+    ]
+
+
 def _review_queue_items(qs):
-    if (qs.get("domain") or ["finance"])[0] != "finance" or (qs.get("status") or ["open"])[0] not in ("open", "all"):
+    domain = (qs.get("domain") or ["finance"])[0]
+    if domain not in ("finance", "location") or (qs.get("status") or ["open"])[0] not in ("open", "all"):
         return []
     base = NOW().replace(hour=9, minute=0, second=0, microsecond=0)
+    if domain == "location":
+        return _location_review_items(base)
     return [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
              "title": "Unusual amount for Demo Cafe", "status": "open", "resolution": None,
              "created_at": (base - timedelta(days=i)).isoformat(), "resolved_at": None,
@@ -461,7 +478,8 @@ class FakeRequests:
                 return {"items": _review_queue_items(qs)}
             if path == "/upload/review-queue/counts":
                 return {"finance": {"total": 2, "kinds": {"unique_amount": 2}},
-                        "location": {"total": 0, "kinds": {}}, "health": {"total": 0, "kinds": {}}}
+                        "location": {"total": 2, "kinds": {"unnamed_place": 1, "suspicious_jump": 1}},
+                        "health": {"total": 0, "kinds": {}}}
             if path == "/upload/transaction/review/sample":
                 return {"items": _review_sample()}
             if path == "/upload/transaction/review/categories":

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Card } from '../components/Card'
 import { Badge } from '../components/Badge'
 import { Modal } from '../components/Modal'
@@ -791,7 +792,10 @@ function DetailPanel({ place, onPlaceUpdate, onDeleted, subs, onSubsChange, subs
   )
 }
 
-export default function Places() {
+/** Places list and map. `embedded` hides the title (the Location hub supplies its own); `?place=<id>` opens that place. */
+export default function Places({ embedded = false }) {
+  const [params] = useSearchParams()
+  const wantedPlace = Number(params.get('place')) || null
   const [places, setPlaces]           = useState(null)
   const [selectedId, setSelectedId]   = useState(null)
   const [unlabelledOnly, setUnlabelled] = useState(false)
@@ -829,7 +833,7 @@ export default function Places() {
     loadPlaces().then(() => d.place?.id && selectPlace(d.place.id))
   }
 
-  useEffect(() => { loadPlaces() }, [])
+  useEffect(() => { loadPlaces().then(() => { if (wantedPlace) selectPlace(wantedPlace) }) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleAddCurrent() {
     if (!window.confirm('Add your current location as a known place now?')) return
@@ -895,8 +899,8 @@ export default function Places() {
   return (
     <>
       <div className="page-header">
-        <h1>Places</h1>
-        <p>Label stay locations, see their radius and sub-places on the map, and tick places to compare or merge them.</p>
+        {!embedded && <h1>Places</h1>}
+        {!embedded && <p>Label stay locations, see their radius and sub-places on the map, and tick places to compare or merge them.</p>}
         <button className="btn btn-primary" onClick={handleAddCurrent} disabled={adding}>
           {adding ? 'Adding…' : '📍 Add current location'}
         </button>
