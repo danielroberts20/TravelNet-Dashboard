@@ -1,0 +1,316 @@
+"""Finance hub routes: the numbers and lists behind the Finance page, and relays for its writes.
+
+Reads come straight from the database (mounted read-only). Writes never do: each one is forwarded to TravelNet, and only
+the fields the page is expected to send are passed on. ``register`` is called once from app.py, which passes in its own
+helpers so this file needs nothing from app.py at import time.
+
+    GET  /api/hub/finance                   readiness cards and stats in one call
+    GET  /api/finance/transactions          the transaction list, with names and places, filtered
+    GET  /api/finance/aliases               the name rules and how many transactions each named
+    GET  /api/finance/unnamed-merchants     frequent merchants nobody has named yet (the best rules to make)
+    GET  /api/finance/places                known places and their sub-places, for the picker
+    GET  /api/finance/similar               look-alike counts for one transaction (relay)
+    GET  /api/review-queue[/counts]         the shared review queue (relay)
+    POST /api/review-queue/<id>/<action>    resolve, dismiss or reopen an item (relay)
+    POST /api/finance/aliases/preview       what a rule would match (relay)
+    POST /api/finance/aliases               make a rule and apply it (relay)
+    DELETE /api/finance/aliases/<id>        remove a rule and what it applied (relay)
+    POST /api/finance/aliases/apply         run every rule again (relay)
+    PUT  /api/finance/annotation            name or place one transaction (relay)
+    POST /api/finance/annotation/clear      clear one transaction's name and place (relay)
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from flask import jsonify, request  # type: ignore
+
+LIST_MAX = 200
+SPEND_DAYS = 30
+TX_KEY = ("id", "source", "currency")
+REVIEW_ACTIONS = ("resolve", "dismiss", "reopen")
+
+
+def _rows(conn, sql, args=()):
+    return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+
+def _merchant_expr(alias=""):
+    p = f"{alias}." if alias else ""
+    return f"COALESCE(NULLIF({p}merchant, ''), NULLIF({p}payee, ''), NULLIF({p}description, ''), '(no description)')"
+
+
+def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
+    """Everything the hub's status strip and Overview tab show. Tolerates tables that do not exist yet."""
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=SPEND_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    has = lambda t: table_exists(conn, t)  # noqa: E731
+    out: dict = {"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "spend_days": SPEND_DAYS}
+
+    if has("transactions"):
+        t = conn.execute(
+            "SELECT COUNT(*) AS n, MIN(timestamp) AS first, MAX(timestamp) AS last FROM transactions"
+        ).fetchone()
+        out["totals"] = dict(t)
+        cat = conn.execute(
+            "SELECT COALESCE(SUM(category IS NULL), 0) AS uncategorised, "
+            "COALESCE(SUM(category IS NOT NULL AND confidence IS NOT NULL AND confidence <= 0.5), 0) AS low_confidence "
+            "FROM transactions WHERE is_internal = 0 AND COALESCE(state, '') != 'PENDING'"
+        ).fetchone()
+        out["categoriser"] = dict(cat)
+        out["categoriser"]["reviewed"] = (
+            conn.execute("SELECT COUNT(*) FROM category_feedback").fetchone()[0] if has("category_feedback") else 0
+        )
+        out["spend_by_category"] = _rows(
+            conn,
+            "SELECT COALESCE(category, 'Uncategorised') AS category, ROUND(-SUM(amount_gbp), 2) AS gbp, COUNT(*) AS n "
+            "FROM transactions WHERE is_internal = 0 AND amount_gbp < 0 AND timestamp >= ? "
+            "GROUP BY 1 ORDER BY gbp DESC LIMIT 12", (since,))
+        out["daily_spend"] = _rows(
+            conn,
+            "SELECT substr(timestamp, 1, 10) AS day, ROUND(-SUM(amount_gbp), 2) AS gbp FROM transactions "
+            "WHERE is_internal = 0 AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY 1", (since,))
+        out["top_merchants"] = _rows(
+            conn,
+            f"SELECT {_merchant_expr()} AS name, ROUND(-SUM(amount_gbp), 2) AS gbp, COUNT(*) AS n FROM transactions "
+            "WHERE is_internal = 0 AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY gbp DESC LIMIT 8", (since,))
+        row = conn.execute(
+            "SELECT ROUND(COALESCE(-SUM(CASE WHEN amount_gbp < 0 THEN amount_gbp END), 0), 2) AS spent, "
+            "ROUND(COALESCE(SUM(CASE WHEN amount_gbp > 0 THEN amount_gbp END), 0), 2) AS received "
+            "FROM transactions WHERE is_internal = 0 AND timestamp >= ?", (since,)).fetchone()
+        out["window"] = dict(row)
+        sources = {r["source"]: r for r in _rows(
+            conn, "SELECT source, COUNT(*) AS rows, MAX(timestamp) AS last_txn FROM transactions GROUP BY source")}
+    else:
+        out.update(totals={"n": 0, "first": None, "last": None}, categoriser={"uncategorised": 0, "low_confidence": 0,
+                   "reviewed": 0}, spend_by_category=[], daily_spend=[], top_merchants=[],
+                   window={"spent": 0, "received": 0})
+        sources = {}
+
+    if has("upload_log"):
+        for r in _rows(conn, "SELECT source, MAX(uploaded_at) AS last_upload, MAX(period_end) AS covered_to, "
+                             "COUNT(*) AS uploads FROM upload_log GROUP BY source"):
+            sources.setdefault(r["source"], {"source": r["source"], "rows": 0, "last_txn": None}).update(r)
+    out["sources"] = sorted(sources.values(), key=lambda s: s["source"])
+
+    shadow = {}
+    if has("transactions_staging"):
+        shadow = {r["bank_account_id"]: r for r in _rows(
+            conn, "SELECT bank_account_id, COUNT(*) AS rows, MAX(timestamp) AS last_txn FROM transactions_staging "
+                  "GROUP BY bank_account_id")}
+    accounts = []
+    if has("bank_accounts"):
+        accounts = _rows(
+            conn,
+            "SELECT id, provider, institution, name, account_type, currency, sandbox, provider_status, mode, "
+            "consent_renewal_due, data_received_at, synced_through, last_sync_at, last_error "
+            "FROM bank_accounts ORDER BY sandbox, CASE mode WHEN 'live' THEN 0 WHEN 'shadow' THEN 1 ELSE 2 END, id")
+        for a in accounts:
+            s = shadow.get(a["id"], {})
+            a["shadow_rows"] = s.get("rows", 0)
+            a["shadow_last_txn"] = s.get("last_txn")
+    out["accounts"] = accounts
+
+    out["fx_latest"] = (
+        conn.execute("SELECT MAX(date) FROM fx_rates").fetchone()[0] if has("fx_rates") else None
+    )
+    out["names"] = {
+        "rules": conn.execute("SELECT COUNT(*) FROM transaction_aliases").fetchone()[0] if has("transaction_aliases") else 0,
+        "named": conn.execute("SELECT COUNT(*) FROM transaction_annotations").fetchone()[0] if has("transaction_annotations") else 0,
+    }
+    queue = {"total": 0, "kinds": {}}
+    if has("review_queue"):
+        for r in conn.execute("SELECT kind, COUNT(*) AS n FROM review_queue WHERE domain = 'finance' AND status = 'open' "
+                              "GROUP BY kind"):
+            queue["kinds"][r["kind"]] = r["n"]
+            queue["total"] += r["n"]
+    out["queue"] = queue
+    return out
+
+
+def list_transactions(conn, table_exists, args) -> dict:
+    """The transaction list for the Transactions tab. ``args`` is the query string (a werkzeug MultiDict)."""
+    annotated = table_exists(conn, "transaction_annotations")
+    where, params = ["1 = 1"], []
+    q = (args.get("q") or "").strip()
+    if q:
+        cols = ["t.merchant", "t.description", "t.payee"] + (["a.display_name"] if annotated else [])
+        where.append("(" + " OR ".join(f"{c} LIKE ?" for c in cols) + ")")
+        params += [f"%{q}%"] * len(cols)
+    for col, key in (("t.source", "source"), ("t.currency", "currency")):
+        if args.get(key):
+            where.append(f"{col} = ?")
+            params.append(args[key])
+    cat = args.get("category")
+    if cat == "__none__":
+        where.append("t.category IS NULL")
+    elif cat:
+        where.append("t.category = ?")
+        params.append(cat)
+    if annotated and args.get("named") in ("yes", "no"):
+        where.append("a.id IS NOT NULL" if args["named"] == "yes" else "a.id IS NULL")
+    if args.get("internal") != "1":
+        where.append("t.is_internal = 0")
+    try:
+        limit = max(1, min(int(args.get("limit", 50)), LIST_MAX))
+        offset = max(0, int(args.get("offset", 0)))
+    except ValueError:
+        limit, offset = 50, 0
+    named_cols = (
+        "a.display_name, a.origin, a.alias_id, a.known_place_id, a.sub_place_id, kp.label AS place, sp.name AS sub_place"
+        if annotated else
+        "NULL AS display_name, NULL AS origin, NULL AS alias_id, NULL AS known_place_id, NULL AS sub_place_id, "
+        "NULL AS place, NULL AS sub_place"
+    )
+    joins = (
+        "LEFT JOIN transaction_annotations a ON a.id = t.id AND a.source = t.source AND a.currency = t.currency "
+        "LEFT JOIN known_places kp ON kp.id = a.known_place_id LEFT JOIN sub_places sp ON sp.id = a.sub_place_id"
+        if annotated else ""
+    )
+    sql_from = f"FROM transactions t {joins} WHERE {' AND '.join(where)}"
+    total = conn.execute(f"SELECT COUNT(*) {sql_from}", params).fetchone()[0]
+    items = _rows(
+        conn,
+        f"SELECT t.id, t.source, t.currency, t.timestamp, t.amount, t.amount_gbp, t.merchant, t.description, t.payee, "
+        f"t.category, t.sub_category, t.confidence, t.is_internal, t.state, {named_cols} {sql_from} "
+        f"ORDER BY t.timestamp DESC, t.id LIMIT ? OFFSET ?", [*params, limit, offset])
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+def register(app, *, get_db, table_exists, login_required, relay):
+    """Add the Finance hub routes to ``app``. ``relay(method, path, params=None, json_body=None)`` forwards to TravelNet."""
+
+    def _db_json(fn):
+        try:
+            conn = get_db()
+            try:
+                return jsonify(fn(conn))
+            finally:
+                conn.close()
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/api/hub/finance")
+    @login_required
+    def hub_finance_summary():
+        return _db_json(lambda c: build_summary(c, table_exists))
+
+    @app.route("/api/finance/transactions")
+    @login_required
+    def finance_transactions():
+        return _db_json(lambda c: list_transactions(c, table_exists, request.args))
+
+    @app.route("/api/finance/aliases", methods=["GET"])
+    @login_required
+    def finance_aliases_list():
+        def run(c):
+            if not table_exists(c, "transaction_aliases"):
+                return {"rules": []}
+            return {"rules": _rows(
+                c,
+                "SELECT a.*, kp.label AS place, sp.name AS sub_place, "
+                "(SELECT COUNT(*) FROM transaction_annotations n WHERE n.alias_id = a.id) AS applied_count "
+                "FROM transaction_aliases a LEFT JOIN known_places kp ON kp.id = a.known_place_id "
+                "LEFT JOIN sub_places sp ON sp.id = a.sub_place_id ORDER BY a.created_at DESC, a.id DESC")}
+        return _db_json(run)
+
+    @app.route("/api/finance/unnamed-merchants")
+    @login_required
+    def finance_unnamed_merchants():
+        def run(c):
+            join = ""
+            where = ""
+            if table_exists(c, "transaction_annotations"):
+                join = ("LEFT JOIN transaction_annotations a ON a.id = t.id AND a.source = t.source "
+                        "AND a.currency = t.currency")
+                where = "AND a.id IS NULL"
+            name = _merchant_expr("t")
+            return {"merchants": _rows(
+                c,
+                f"SELECT name, n, gbp, id, source, currency, amount FROM ("
+                f"SELECT {name} AS name, t.id, t.source, t.currency, t.amount, "
+                f"COUNT(*) OVER (PARTITION BY {name}) AS n, "
+                f"ROUND(-SUM(COALESCE(t.amount_gbp, 0)) OVER (PARTITION BY {name}), 2) AS gbp, "
+                f"ROW_NUMBER() OVER (PARTITION BY {name} ORDER BY t.timestamp DESC) AS rn "
+                f"FROM transactions t {join} WHERE t.is_internal = 0 AND t.amount < 0 {where}) "
+                f"WHERE rn = 1 AND n >= 2 ORDER BY n DESC, gbp DESC LIMIT 30")}
+        return _db_json(run)
+
+    @app.route("/api/finance/places")
+    @login_required
+    def finance_places():
+        def run(c):
+            if not table_exists(c, "known_places"):
+                return {"places": []}
+            places = _rows(c, "SELECT id, label FROM known_places WHERE deleted_at IS NULL ORDER BY label")
+            subs = (_rows(c, "SELECT id, known_place_id, name FROM sub_places WHERE archived_at IS NULL ORDER BY name")
+                    if table_exists(c, "sub_places") else [])
+            for p in places:
+                p["sub_places"] = [{"id": s["id"], "name": s["name"]} for s in subs if s["known_place_id"] == p["id"]]
+            return {"places": places}
+        return _db_json(run)
+
+    # ---- relays to TravelNet ------------------------------------------------------------------------------------
+
+    @app.route("/api/finance/similar")
+    @login_required
+    def finance_similar():
+        return relay("GET", "/upload/transaction/aliases/similar", params={k: request.args.get(k) for k in TX_KEY})
+
+    @app.route("/api/review-queue")
+    @login_required
+    def review_queue_list():
+        keys = ("domain", "kind", "status", "limit", "offset")
+        return relay("GET", "/upload/review-queue", params={k: request.args[k] for k in keys if k in request.args})
+
+    @app.route("/api/review-queue/counts")
+    @login_required
+    def review_queue_counts():
+        return relay("GET", "/upload/review-queue/counts")
+
+    @app.route("/api/review-queue/<int:item_id>/<action>", methods=["POST"])
+    @login_required
+    def review_queue_act(item_id, action):
+        if action not in REVIEW_ACTIONS:
+            return jsonify({"error": "Unknown action"}), 404
+        body = request.get_json(silent=True) or {}
+        payload = {"resolution": body.get("resolution")} if action != "reopen" else None
+        return relay("POST", f"/upload/review-queue/{item_id}/{action}", json_body=payload)
+
+    def _pick(body, keys):
+        return {k: body.get(k) for k in keys if k in body}
+
+    @app.route("/api/finance/aliases/preview", methods=["POST"])
+    @login_required
+    def finance_alias_preview():
+        body = request.get_json(silent=True) or {}
+        return relay("POST", "/upload/transaction/aliases/preview", json_body=_pick(body, (*TX_KEY, "tol_pct", "tol_abs")))
+
+    @app.route("/api/finance/aliases", methods=["POST"])
+    @login_required
+    def finance_alias_create():
+        body = request.get_json(silent=True) or {}
+        keys = (*TX_KEY, "friendly_name", "known_place_id", "sub_place_id", "apply", "tol_pct", "tol_abs")
+        return relay("POST", "/upload/transaction/aliases", json_body=_pick(body, keys))
+
+    @app.route("/api/finance/aliases/<int:rule_id>", methods=["DELETE"])
+    @login_required
+    def finance_alias_delete(rule_id):
+        return relay("DELETE", f"/upload/transaction/aliases/{rule_id}")
+
+    @app.route("/api/finance/aliases/apply", methods=["POST"])
+    @login_required
+    def finance_alias_apply():
+        return relay("POST", "/upload/transaction/aliases/apply")
+
+    @app.route("/api/finance/annotation", methods=["PUT"])
+    @login_required
+    def finance_annotation_set():
+        body = request.get_json(silent=True) or {}
+        return relay("PUT", "/upload/transaction/aliases/annotation",
+                     json_body=_pick(body, (*TX_KEY, "display_name", "known_place_id", "sub_place_id")))
+
+    @app.route("/api/finance/annotation/clear", methods=["POST"])
+    @login_required
+    def finance_annotation_clear():
+        body = request.get_json(silent=True) or {}
+        return relay("POST", "/upload/transaction/aliases/annotation/clear", json_body=_pick(body, TX_KEY))

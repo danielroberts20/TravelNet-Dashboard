@@ -1,0 +1,181 @@
+// Pure helpers for the hub pages (kept free of React so node:test can run them).
+
+export const STATUS = { OK: 'ok', WARN: 'warn', BAD: 'bad', UNKNOWN: 'unknown' }
+
+const HOUR = 3600 * 1000
+const DAY = 24 * HOUR
+
+/** Whole milliseconds since a timestamp, or null when it is missing or unreadable. */
+export function ageMs(ts, now = Date.now()) {
+  if (!ts) return null
+  const t = typeof ts === 'number' ? ts * 1000 : Date.parse(ts)
+  return Number.isNaN(t) ? null : Math.max(0, now - t)
+}
+
+/** "5m ago", "3h ago", "2d ago"; "never" when there is no timestamp. */
+export function agoLabel(ts, now = Date.now()) {
+  const age = ageMs(ts, now)
+  if (age == null) return 'never'
+  if (age < HOUR) return `${Math.floor(age / 60000)}m ago`
+  if (age < DAY) return `${Math.floor(age / HOUR)}h ago`
+  return `${Math.floor(age / DAY)}d ago`
+}
+
+/** Days until an ISO date-time (negative when past), or null. */
+export function daysUntil(ts, now = Date.now()) {
+  const t = ts ? Date.parse(ts) : NaN
+  return Number.isNaN(t) ? null : Math.ceil((t - now) / DAY)
+}
+
+/** ok / warn / bad for how old something is: warn past `warnHours`, bad past `badHours`. */
+export function freshness(ts, warnHours, badHours, now = Date.now()) {
+  const age = ageMs(ts, now)
+  if (age == null) return STATUS.UNKNOWN
+  if (age > badHours * HOUR) return STATUS.BAD
+  if (age > warnHours * HOUR) return STATUS.WARN
+  return STATUS.OK
+}
+
+/** The worst of several statuses (bad over warn over ok; unknown only if nothing else is known). */
+export function worst(statuses) {
+  const rank = { [STATUS.BAD]: 3, [STATUS.WARN]: 2, [STATUS.OK]: 1, [STATUS.UNKNOWN]: 0 }
+  return statuses.reduce((a, b) => (rank[b] > rank[a] ? b : a), STATUS.UNKNOWN)
+}
+
+/** Bank accounts the owner can actually use: the provider's own test accounts are left out. */
+export function realAccounts(accounts) {
+  return (accounts || []).filter((a) => !a.sandbox)
+}
+
+/** {live, shadow, off} counts over the real accounts. */
+export function accountCounts(accounts) {
+  const counts = { live: 0, shadow: 0, off: 0 }
+  for (const a of realAccounts(accounts)) counts[a.mode] = (counts[a.mode] || 0) + 1
+  return counts
+}
+
+/** The Endute / bank API card: any error is bad, a stale sync or a consent renewal inside two weeks is a warning. */
+export function bankApiCard(accounts, now = Date.now()) {
+  const real = realAccounts(accounts)
+  const active = real.filter((a) => a.mode !== 'off')
+  const counts = accountCounts(accounts)
+  if (!active.length) {
+    return { status: STATUS.UNKNOWN, value: 'Not syncing', sub: `${real.length} account${real.length === 1 ? '' : 's'} found, all off` }
+  }
+  const errored = active.filter((a) => a.last_error)
+  const lastSync = active.map((a) => a.last_sync_at).filter(Boolean).sort().pop()
+  const renewals = active.map((a) => daysUntil(a.consent_renewal_due, now)).filter((d) => d != null)
+  const soonest = renewals.length ? Math.min(...renewals) : null
+  let status = freshness(lastSync, 6, 24, now)         // the sync runs every 3 hours
+  if (status === STATUS.UNKNOWN) status = STATUS.WARN
+  if (soonest != null && soonest <= 14 && status === STATUS.OK) status = STATUS.WARN
+  if (soonest != null && soonest <= 0) status = STATUS.BAD
+  if (errored.length) status = STATUS.BAD
+  const parts = [counts.live && `${counts.live} live`, counts.shadow && `${counts.shadow} shadow`, counts.off && `${counts.off} off`]
+  const sub = errored.length
+    ? `${errored.length} account${errored.length === 1 ? '' : 's'} failing`
+    : `synced ${agoLabel(lastSync, now)}` + (soonest != null && soonest <= 30 ? ` · consent renews in ${soonest}d` : '')
+  return { status, value: parts.filter(Boolean).join(' · '), sub }
+}
+
+/** The staleness flag the Backups API reports for a source ("revolut", "wise", "fx", ...), or undefined. */
+function backupInfo(backups, key) {
+  const local = backups && backups.local
+  return local ? local[key] : undefined
+}
+
+/** Manual-upload card. TravelNet decides what "stale" means per source; this only reads its verdict. */
+export function uploadsCard(sources, backups, now = Date.now()) {
+  const manual = (sources || []).filter((s) => s.uploads || s.last_upload)
+  if (!manual.length) return { status: STATUS.UNKNOWN, value: 'No uploads yet', sub: '' }
+  const rows = manual.map((s) => {
+    const key = s.source.startsWith('wise') ? 'wise' : s.source
+    const info = backupInfo(backups, key)
+    const stale = info ? Boolean(info.stale || info.error) : null
+    return { source: s.source, stale, age: agoLabel(s.last_upload, now), covered_to: s.covered_to }
+  })
+  const staleOnes = rows.filter((r) => r.stale)
+  const status = staleOnes.length ? STATUS.WARN : rows.every((r) => r.stale === null) ? STATUS.UNKNOWN : STATUS.OK
+  const newest = manual.map((s) => s.last_upload).filter(Boolean).sort().pop()
+  return {
+    status,
+    value: staleOnes.length ? `${staleOnes.length} stale` : 'Up to date',
+    sub: staleOnes.length ? staleOnes.map((r) => r.source).join(', ') : `last upload ${agoLabel(newest, now)}`,
+  }
+}
+
+/** Backup card from the Backups API: every database and upload backup it lists. */
+export function backupsCard(backups) {
+  if (!backups) return { status: STATUS.UNKNOWN, value: 'Loading', sub: '' }
+  const local = backups.local || {}
+  const infos = [local.db, backups.remote, local.revolut, local.wise, local.fx].filter(Boolean)
+  if (!infos.length) return { status: STATUS.UNKNOWN, value: 'No backups listed', sub: '' }
+  const bad = infos.filter((i) => i.error || i.stale)
+  return {
+    status: bad.length ? STATUS.BAD : STATUS.OK,
+    value: bad.length ? `${bad.length} of ${infos.length} stale` : `${infos.length} fresh`,
+    sub: local.db && local.db.modified ? `database: ${local.db.modified}` : '',
+  }
+}
+
+/** Exchange-rate card: TravelNet's own staleness verdict, plus the newest rate date. */
+export function fxCard(fxLatest, backups) {
+  const info = backupInfo(backups, 'fx')
+  const status = !fxLatest ? STATUS.UNKNOWN : info ? (info.stale || info.error ? STATUS.WARN : STATUS.OK) : STATUS.UNKNOWN
+  return { status, value: fxLatest || 'No rates', sub: 'newest rate date' }
+}
+
+export function categoriserCard(c) {
+  const open = (c?.uncategorised || 0)
+  const low = (c?.low_confidence || 0)
+  return {
+    status: open > 0 ? STATUS.WARN : low > 0 ? STATUS.WARN : STATUS.OK,
+    value: open > 0 ? `${open} uncategorised` : 'All categorised',
+    sub: `${low} low confidence · ${c?.reviewed || 0} reviewed`,
+  }
+}
+
+export function queueCard(queue) {
+  const n = queue?.total || 0
+  const kinds = Object.entries(queue?.kinds || {}).map(([k, v]) => `${v} ${k.replaceAll('_', ' ')}`).join(', ')
+  return { status: n > 0 ? STATUS.WARN : STATUS.OK, value: n > 0 ? `${n} to review` : 'Nothing to review', sub: kinds }
+}
+
+/** "£1,234" style money for GBP figures; other currencies keep their code. */
+export function money(n, currency = 'GBP') {
+  const v = Number(n)
+  if (Number.isNaN(v)) return '—'
+  const abs = Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const sign = v < 0 ? '-' : ''
+  return currency === 'GBP' ? `${sign}£${abs}` : `${sign}${abs} ${currency}`
+}
+
+/** SVG polyline points for a small line chart of `values` inside width x height. */
+export function sparkPoints(values, width = 240, height = 48) {
+  if (!values || values.length === 0) return ''
+  const max = Math.max(...values, 1)
+  const step = values.length > 1 ? width / (values.length - 1) : 0
+  return values.map((v, i) => `${(i * step).toFixed(1)},${(height - (v / max) * (height - 4) - 2).toFixed(1)}`).join(' ')
+}
+
+/** One line for what a name rule would do: "14 rows match (1 flagged as an unusual amount, 2 already named)". */
+export function previewLabel(p) {
+  if (!p) return ''
+  const bits = []
+  if (p.unique) bits.push(`${p.unique} flagged as an unusual amount`)
+  if (p.already_named) bits.push(`${p.already_named} already named`)
+  return `${p.matches} row${p.matches === 1 ? '' : 's'} match` + (bits.length ? ` (${bits.join(', ')})` : '')
+}
+
+/** The category hint banner text, or null when there is nothing useful to say. */
+export function hintText(item) {
+  const h = item && item.hint
+  if (!h) return null
+  if (h.unique) return 'This merchant has been seen before, but never for an amount like this. It may be a different kind of purchase.'
+  const s = h.suggestion
+  if (!s) return null
+  if (s.category === item.category && s.sub_category === item.sub_category) return null
+  const where = s.example ? `${s.example.merchant} (${s.example.amount} ${s.example.currency})` : 'a similar transaction'
+  const times = s.count === 1 ? `${where} was` : `${s.count} similar transactions (e.g. ${where}) were`
+  return `${times} previously categorised as ${s.category} / ${s.sub_category}. Use the same?`
+}

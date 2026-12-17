@@ -3,6 +3,7 @@
 *
 !requirements.txt
 !app.py
+!finance_hub.py
 !templates/**
 !demo/**
 demo/Dockerfile*

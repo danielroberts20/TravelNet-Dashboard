@@ -56,6 +56,19 @@ def _review_sample():
             for i, (name, c, s, conf, a) in enumerate(rows)]
 
 
+# ------------------------------------------------------------------ review queue (invented items)
+def _review_queue_items(qs):
+    if (qs.get("domain") or ["finance"])[0] != "finance" or (qs.get("status") or ["open"])[0] not in ("open", "all"):
+        return []
+    base = NOW().replace(hour=9, minute=0, second=0, microsecond=0)
+    return [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
+             "title": "Unusual amount for Demo Cafe", "status": "open", "resolution": None,
+             "created_at": (base - timedelta(days=i)).isoformat(), "resolved_at": None,
+             "payload": {"id": f"demo-{i + 1}", "source": "demo", "currency": "GBP", "amount": -240.0 - i,
+                         "timestamp": (base - timedelta(days=i)).isoformat(), "merchant": "Demo Cafe",
+                         "usual_amount": -4.5, "alias_id": 1}} for i in range(2)]
+
+
 # ------------------------------------------------------------------ Prefect
 _DEPLOYMENTS = [
     ("11111111-0000-4000-8000-000000000001", "daily-summary", "Daily summary", "Build the daily summary rows", "0 3 * * *"),
@@ -442,6 +455,13 @@ class FakeRequests:
                 rows = db.execute("SELECT id, arrived_at, departed_at, duration_mins, notes FROM place_visits_cleaned "
                                   "WHERE known_place_id = ? ORDER BY arrived_at DESC", (int(m[1]),)).fetchall()
                 return {"timezone": "Etc/UTC", "visits": [dict(r) for r in rows]}
+            if path == "/upload/transaction/aliases/similar":
+                return {"same": 2, "distant": 0, "unique": 0, "names": ["Demo Cafe"]}
+            if path == "/upload/review-queue":
+                return {"items": _review_queue_items(qs)}
+            if path == "/upload/review-queue/counts":
+                return {"finance": {"total": 2, "kinds": {"unique_amount": 2}},
+                        "location": {"total": 0, "kinds": {}}, "health": {"total": 0, "kinds": {}}}
             if path == "/upload/transaction/review/sample":
                 return {"items": _review_sample()}
             if path == "/upload/transaction/review/categories":

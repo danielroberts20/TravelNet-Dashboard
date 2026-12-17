@@ -23,6 +23,8 @@ import logging
 import re
 import yaml
 
+import finance_hub
+
 class SilenceGetRequests(logging.Filter):
     def filter(self, record):
         msg = record.getMessage()
@@ -2888,6 +2890,22 @@ def category_review_save():
     body = request.get_json(silent=True) or {}
     keys = ("id", "source", "currency", "category", "sub_category")
     return _category_review_proxy("POST", "", json_body={k: body.get(k) for k in keys})
+
+
+def _relay(method, path, params=None, json_body=None):
+    """Forward one request to TravelNet and hand back its answer unchanged (503 JSON if it cannot be reached)."""
+    try:
+        resp = requests.request(
+            method, f"{FASTAPI_URL}{path}", headers=fastapi_headers(),
+            params={k: v for k, v in (params or {}).items() if v is not None}, json=json_body, timeout=20,
+        )
+        return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+# The Finance hub's reads and writes live in finance_hub.py (see its docstring for the routes).
+finance_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")

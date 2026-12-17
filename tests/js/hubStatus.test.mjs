@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  ageMs, agoLabel, daysUntil, freshness, worst, accountCounts, bankApiCard, uploadsCard, backupsCard, fxCard,
+  categoriserCard, queueCard, money, sparkPoints, previewLabel, hintText, STATUS,
+} from '../../src/hubStatus.js'
+
+const NOW = Date.parse('2026-12-18T12:00:00Z')
+const iso = (hoursAgo) => new Date(NOW - hoursAgo * 3600 * 1000).toISOString()
+
+test('ago and freshness', () => {
+  assert.equal(agoLabel(iso(0.5), NOW), '30m ago')
+  assert.equal(agoLabel(iso(5), NOW), '5h ago')
+  assert.equal(agoLabel(iso(60), NOW), '2d ago')
+  assert.equal(agoLabel(null, NOW), 'never')
+  assert.equal(ageMs('not a date', NOW), null)
+  assert.equal(freshness(iso(1), 6, 24, NOW), STATUS.OK)
+  assert.equal(freshness(iso(7), 6, 24, NOW), STATUS.WARN)
+  assert.equal(freshness(iso(30), 6, 24, NOW), STATUS.BAD)
+  assert.equal(freshness(undefined, 6, 24, NOW), STATUS.UNKNOWN)
+  assert.equal(worst([STATUS.OK, STATUS.BAD, STATUS.WARN]), STATUS.BAD)
+  assert.equal(worst([STATUS.UNKNOWN]), STATUS.UNKNOWN)
+  assert.equal(daysUntil('2026-12-28T12:00:00Z', NOW), 10)
+  assert.equal(daysUntil(null, NOW), null)
+})
+
+const acct = (over) => ({ id: 1, mode: 'shadow', sandbox: 0, last_sync_at: iso(1), last_error: null, consent_renewal_due: null, ...over })
+
+test('bank API card: sandbox accounts do not count, errors are bad, stale syncs and near renewals warn', () => {
+  assert.deepEqual(accountCounts([acct({ mode: 'live' }), acct({ mode: 'off' }), acct({ sandbox: 1, mode: 'shadow' })]),
+    { live: 1, shadow: 0, off: 1 })
+  assert.equal(bankApiCard([acct({ mode: 'off' })], NOW).status, STATUS.UNKNOWN)
+  assert.equal(bankApiCard([acct()], NOW).status, STATUS.OK)
+  assert.equal(bankApiCard([acct({ last_sync_at: iso(8) })], NOW).status, STATUS.WARN)
+  assert.equal(bankApiCard([acct({ last_sync_at: iso(30) })], NOW).status, STATUS.BAD)
+  assert.equal(bankApiCard([acct({ last_error: 'boom' })], NOW).status, STATUS.BAD)
+  const soon = bankApiCard([acct({ consent_renewal_due: '2026-12-25T00:00:00Z' })], NOW)
+  assert.equal(soon.status, STATUS.WARN)
+  assert.match(soon.sub, /consent renews in/)
+  assert.equal(bankApiCard([acct({ consent_renewal_due: '2026-12-01T00:00:00Z' })], NOW).status, STATUS.BAD)
+  assert.equal(bankApiCard([acct({ last_sync_at: null })], NOW).status, STATUS.WARN)
+})
+
+test('uploads, backups and fx cards read the Backups API verdict', () => {
+  const sources = [{ source: 'revolut', uploads: 2, last_upload: iso(10) }, { source: 'wise_usd', uploads: 1, last_upload: iso(900) }]
+  const fresh = { local: { revolut: { stale: false }, wise: { stale: false }, fx: { stale: false }, db: { modified: 'today' } }, remote: {} }
+  assert.equal(uploadsCard(sources, fresh, NOW).status, STATUS.OK)
+  const stale = { local: { revolut: { stale: false }, wise: { stale: true } } }
+  const u = uploadsCard(sources, stale, NOW)
+  assert.equal(u.status, STATUS.WARN)
+  assert.equal(u.sub, 'wise_usd')
+  assert.equal(uploadsCard([], fresh, NOW).status, STATUS.UNKNOWN)
+  assert.equal(uploadsCard(sources, null, NOW).status, STATUS.UNKNOWN)
+  assert.equal(backupsCard(null).status, STATUS.UNKNOWN)
+  assert.equal(backupsCard(fresh).status, STATUS.OK)
+  assert.equal(backupsCard(stale).status, STATUS.BAD)          // a stale upload backup counts too
+  assert.equal(backupsCard({ local: { db: { stale: true } } }).status, STATUS.BAD)
+  assert.equal(fxCard('2026-12-15', fresh).status, STATUS.OK)
+  assert.equal(fxCard('2026-12-01', { local: { fx: { stale: true } } }).status, STATUS.WARN)
+  assert.equal(fxCard(null, fresh).status, STATUS.UNKNOWN)
+})
+
+test('categoriser and queue cards', () => {
+  assert.equal(categoriserCard({ uncategorised: 0, low_confidence: 0, reviewed: 5 }).status, STATUS.OK)
+  assert.equal(categoriserCard({ uncategorised: 3, low_confidence: 0 }).value, '3 uncategorised')
+  assert.equal(categoriserCard({ uncategorised: 0, low_confidence: 2 }).status, STATUS.WARN)
+  assert.equal(queueCard({ total: 0, kinds: {} }).status, STATUS.OK)
+  const q = queueCard({ total: 3, kinds: { unique_amount: 3 } })
+  assert.equal(q.status, STATUS.WARN)
+  assert.equal(q.sub, '3 unique amount')
+})
+
+test('money, sparkline and labels', () => {
+  assert.equal(money(1234.5), '£1,234.50')
+  assert.equal(money(-3), '-£3.00')
+  assert.equal(money(-3.4, 'AUD'), '-3.40 AUD')
+  assert.equal(money('x'), '—')
+  assert.equal(sparkPoints([]), '')
+  assert.equal(sparkPoints([5]).split(' ').length, 1)
+  assert.equal(sparkPoints([1, 2, 3]).split(' ').length, 3)
+  assert.equal(previewLabel({ matches: 1, unique: 0, already_named: 0 }), '1 row match')
+  assert.equal(previewLabel({ matches: 14, unique: 1, already_named: 2 }), '14 rows match (1 flagged as an unusual amount, 2 already named)')
+  assert.equal(previewLabel(null), '')
+})
+
+test('category hint text', () => {
+  const base = { category: 'Shopping', sub_category: 'General' }
+  assert.equal(hintText(base), null)
+  assert.equal(hintText({ ...base, hint: { suggestion: null, unique: false } }), null)
+  assert.match(hintText({ ...base, hint: { unique: true } }), /never for an amount like this/)
+  const s = { category: 'Food & Dining', sub_category: 'Bar', count: 3, of: 3, example: { merchant: 'VELUDO', amount: -24, currency: 'AUD' } }
+  assert.equal(hintText({ ...base, hint: { suggestion: s, unique: false } }),
+    '3 similar transactions (e.g. VELUDO (-24 AUD)) were previously categorised as Food & Dining / Bar. Use the same?')
+  assert.match(hintText({ ...base, hint: { suggestion: { ...s, count: 1 }, unique: false } }), /^VELUDO \(-24 AUD\) was previously/)
+  assert.equal(hintText({ ...base, hint: { suggestion: { ...s, category: 'Shopping', sub_category: 'General' }, unique: false } }), null)
+})

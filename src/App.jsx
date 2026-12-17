@@ -19,7 +19,7 @@ import Codex           from './pages/Codex'
 import ML              from './pages/ML'
 import Places          from './pages/Places'
 import Journal         from './pages/Journal'
-import CategoryReview  from './pages/CategoryReview'
+import Finance         from './pages/Finance'
 
 // The real build renders the routes directly; the demo build puts its start screen and session banner around them.
 const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
@@ -47,7 +47,8 @@ export default function App() {
           <Route path="/ml"              element={<ML />} />
           <Route path="/places"          element={<Places />} />
           <Route path="/journal"         element={<Journal />} />
-          <Route path="/categories"      element={<CategoryReview />} />
+          <Route path="/finance/:tab?"   element={<Finance />} />
+          <Route path="/categories"      element={<Navigate to="/finance/categories" replace />} />
         </Route>
       </Routes>
       </Gate>

@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast'
 import {
   subOptions, isValidChoice, isChange, agreementLabel, formatAmount, confidenceTone, answerLabel,
 } from '../categoryReview'
+import { hintText } from '../hubStatus'
 
 const SAMPLE_SIZE = 10
 const keyOf = (t) => `${t.source}|${t.currency}|${t.id}`
@@ -22,6 +23,8 @@ function ReviewRow({ item, categories, saved, onSave, busy }) {
     setSub(subOptions(categories, c)[0] || '')
   }
   const valid = isValidChoice(categories, category, sub)
+  const hint = hintText(item)
+  const suggestion = item.hint && item.hint.suggestion
 
   return (
     <Card style={{ marginBottom: 10, opacity: saved ? 0.6 : 1 }}>
@@ -43,6 +46,20 @@ function ReviewRow({ item, categories, saved, onSave, busy }) {
           </Badge>
         </div>
       </div>
+
+      {hint && !saved && (
+        <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 5, fontSize: 13,
+                      background: item.hint.unique ? 'var(--yellow-lo)' : 'var(--accent-lo)',
+                      color: item.hint.unique ? 'var(--yellow)' : 'var(--accent)' }}>
+          {hint}
+          {!item.hint.unique && suggestion && (
+            <button className="btn btn-primary btn-sm" style={{ marginLeft: 10 }} disabled={busy}
+                    onClick={() => onSave(item, suggestion.category, suggestion.sub_category)}>
+              Use {suggestion.category} / {suggestion.sub_category}
+            </button>
+          )}
+        </div>
+      )}
 
       {saved ? (
         <div style={{ marginTop: 10, color: 'var(--green)', fontFamily: 'var(--mono)', fontSize: 12 }}>
@@ -75,7 +92,7 @@ function ReviewRow({ item, categories, saved, onSave, busy }) {
  * Category review: a random sample of auto-categorised transactions to confirm or correct. Answers are stored in
  * TravelNet and fed back to the categoriser as examples, so the model gets the owner's choices right next time.
  */
-export default function CategoryReview() {
+export default function CategoryReview({ embedded = false }) {
   const [items, setItems] = useState([])
   const [categories, setCategories] = useState({})
   const [stats, setStats] = useState(null)
@@ -133,10 +150,16 @@ export default function CategoryReview() {
 
   return (
     <div>
-      <div className="page-header">
-        <h1>Category review</h1>
-        <p>Check how the categoriser did. Your answers are saved and used as examples the next time it runs.</p>
-      </div>
+      {embedded ? (
+        <p className="dim" style={{ marginTop: 0 }}>
+          Check how the categoriser did. Your answers are saved and used as examples the next time it runs.
+        </p>
+      ) : (
+        <div className="page-header">
+          <h1>Category review</h1>
+          <p>Check how the categoriser did. Your answers are saved and used as examples the next time it runs.</p>
+        </div>
+      )}
 
       {stats && (
         <div className="grid grid-3" style={{ marginBottom: 18 }}>

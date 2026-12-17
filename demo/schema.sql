@@ -719,6 +719,20 @@ CREATE TABLE power_daily (
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE review_queue (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        domain      TEXT NOT NULL CHECK (domain IN ('finance', 'location', 'health')),
+        kind        TEXT NOT NULL,
+        ref_key     TEXT NOT NULL,
+        title       TEXT NOT NULL,
+        payload     TEXT,
+        status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
+        resolution  TEXT,
+        created_at  TEXT NOT NULL,
+        resolved_at TEXT,
+        UNIQUE (domain, kind, ref_key)
+    );
+
 CREATE TABLE schema_version (
                     version     INTEGER PRIMARY KEY,
                     applied_at  TEXT NOT NULL
@@ -756,6 +770,33 @@ CREATE TABLE sub_places (
                     created_at     TEXT NOT NULL,
                     archived_at    TEXT
                 );
+
+CREATE TABLE transaction_aliases (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        merchant_key    TEXT NOT NULL,
+        currency        TEXT NOT NULL,
+        amount_centre   REAL NOT NULL,
+        tol_pct         REAL NOT NULL DEFAULT 0.25,
+        tol_abs         REAL NOT NULL DEFAULT 5,
+        friendly_name   TEXT,
+        known_place_id  INTEGER,
+        sub_place_id    INTEGER,
+        created_at      TEXT NOT NULL,
+        CHECK (friendly_name IS NOT NULL OR known_place_id IS NOT NULL)
+    );
+
+CREATE TABLE transaction_annotations (
+        id              TEXT NOT NULL,
+        source          TEXT NOT NULL,
+        currency        TEXT NOT NULL,
+        display_name    TEXT,
+        known_place_id  INTEGER,
+        sub_place_id    INTEGER,
+        alias_id        INTEGER,
+        origin          TEXT NOT NULL CHECK (origin IN ('rule', 'manual')),
+        applied_at      TEXT NOT NULL,
+        PRIMARY KEY (id, currency, source)
+    );
 
 CREATE TABLE transactions (
         id                  TEXT NOT NULL,
@@ -1178,6 +1219,8 @@ CREATE INDEX idx_power_daily_date
                 ON power_daily(date)
             ;
 
+CREATE INDEX idx_review_queue_open ON review_queue(domain, status, created_at);
+
 CREATE INDEX idx_som_classification
                     ON state_of_mind(classification);
 
@@ -1194,6 +1237,10 @@ CREATE INDEX idx_transition_timezone_place_id ON transition_timezone(place_id);
 
 CREATE INDEX idx_trigger_log_trigger_fired
                 ON trigger_log(trigger, fired_at);
+
+CREATE INDEX idx_txn_alias_key ON transaction_aliases(merchant_key);
+
+CREATE INDEX idx_txn_annot_alias ON transaction_annotations(alias_id);
 
 CREATE INDEX idx_txn_category   ON transactions(category);
 
