@@ -1,0 +1,202 @@
+"""The Finance hub routes: summary numbers, the transaction list, name rules, and the relays to TravelNet.
+
+Reads run against a real SQLite file built from demo/schema.sql. Writes are checked by catching what the Dashboard
+would forward to TravelNet: only the fields the page is meant to send, and always behind the login.
+"""
+import os
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+import app as dashboard
+
+TOKEN = os.environ["DASHBOARD_TOKEN"]
+XHR = {"X-Requested-With": "XMLHttpRequest"}
+SCHEMA = Path(__file__).resolve().parents[1] / "demo" / "schema.sql"
+NOW = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+
+
+def ts(days_ago):
+    return (NOW - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@pytest.fixture
+def db(tmp_path):
+    path = tmp_path / "travel.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(SCHEMA.read_text())
+    conn.commit()
+    with patch.object(dashboard, "DB_PATH", str(path)):
+        yield conn
+    conn.close()
+
+
+@pytest.fixture
+def client():
+    dashboard.app.config["TESTING"] = True
+    c = dashboard.app.test_client()
+    c.set_cookie("tn_auth", TOKEN)
+    return c
+
+
+def tx(conn, tx_id, merchant, amount, *, source="revolut", currency="AUD", days_ago=1, category=None,
+       sub_category=None, confidence=None, internal=0, gbp=None, state=None):
+    conn.execute(
+        "INSERT INTO transactions (id, source, bank, timestamp, amount, currency, amount_gbp, merchant, description, "
+        "category, sub_category, confidence, is_internal, state, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (tx_id, source, "Revolut", ts(days_ago), amount, currency, amount * 0.5 if gbp is None else gbp, merchant,
+         "Card payment", category, sub_category, confidence, internal, state, "{}"))
+    conn.commit()
+
+
+def test_summary_on_an_empty_database(client, db):
+    body = client.get("/api/hub/finance").get_json()
+    assert body["totals"]["n"] == 0 and body["accounts"] == [] and body["sources"] == []
+    assert body["queue"] == {"total": 0, "kinds": {}}
+    assert body["categoriser"]["uncategorised"] == 0 and body["fx_latest"] is None
+
+
+def test_summary_numbers(client, db):
+    tx(db, "a", "Coles", -20.0, category="Groceries", sub_category="Supermarket", confidence=0.95)
+    tx(db, "b", "Veludo", -40.0, category="Food & Dining", sub_category="Bar", confidence=0.4)
+    tx(db, "c", "Mystery", -10.0)                                              # uncategorised
+    tx(db, "d", "Salary", 100.0, category="Income", sub_category="Wages", confidence=1.0)
+    tx(db, "e", "Move to savings", -500.0, internal=1)                         # internal: never counted
+    tx(db, "f", "Old", -999.0, days_ago=90, category="Travel", sub_category="Flights", confidence=0.9)
+    db.execute("INSERT INTO upload_log (source, period_start, period_end, row_count, uploaded_at) "
+               "VALUES ('revolut', '2026-11-01', '2026-11-30', 5, '2026-12-01T00:00:00Z')")
+    db.execute("INSERT INTO fx_rates (date, source_currency, target_currency, rate, timestamp) "
+               "VALUES ('2026-12-15', 'GBP', 'AUD', 2.0, '2026-12-17T00:00:00Z')")
+    db.execute("INSERT INTO bank_accounts (provider, external_id, name, currency, mode, last_sync_at) "
+               "VALUES ('endute', 'x1', 'Main', 'AUD', 'shadow', '2026-12-18T09:00:00Z')")
+    db.execute("INSERT INTO review_queue (domain, kind, ref_key, title, created_at) "
+               "VALUES ('finance', 'unique_amount', 'k', 'Unusual', '2026-12-18T00:00:00Z')")
+    db.commit()
+    with patch.object(dashboard.finance_hub, "datetime", wraps=datetime) as d:
+        d.now.return_value = NOW
+        body = client.get("/api/hub/finance").get_json()
+    assert body["window"] == {"spent": 35.0, "received": 50.0}                  # 10+20+5 spent in GBP; internal and old excluded
+    assert body["categoriser"] == {"uncategorised": 1, "low_confidence": 1, "reviewed": 0}
+    assert [c["category"] for c in body["spend_by_category"]][0] == "Food & Dining"
+    assert body["top_merchants"][0]["name"] == "Veludo"
+    [src] = [s for s in body["sources"] if s["source"] == "revolut"]
+    assert src["uploads"] == 1 and src["covered_to"] == "2026-11-30" and src["rows"] == 6
+    assert body["fx_latest"] == "2026-12-15"
+    assert body["accounts"][0]["mode"] == "shadow" and body["accounts"][0]["shadow_rows"] == 0
+    assert body["queue"] == {"total": 1, "kinds": {"unique_amount": 1}}
+
+
+def test_transaction_list_filters_and_names(client, db):
+    db.execute("INSERT INTO known_places (id, label, latitude, longitude, first_seen) VALUES (1, 'Nomads', -37.8, 144.9, 'x')")
+    db.execute("INSERT INTO sub_places (id, known_place_id, name, created_at) VALUES (10, 1, 'Jekyll and Hyde', 'x')")
+    tx(db, "a", "VELUDO", -24.0, category="Food & Dining", sub_category="Bar")
+    tx(db, "b", "Coles", -30.0, source="wise_gbp", currency="GBP")
+    tx(db, "i", "Internal", -5.0, internal=1)
+    db.execute("INSERT INTO transaction_annotations (id, source, currency, display_name, known_place_id, sub_place_id, "
+               "alias_id, origin, applied_at) VALUES ('a','revolut','AUD','Jekyll and Hyde',1,10,NULL,'manual','x')")
+    db.commit()
+    get = lambda q="": client.get("/api/finance/transactions" + q).get_json()  # noqa: E731
+    assert get()["total"] == 2                                                  # internal hidden by default
+    assert get("?internal=1")["total"] == 3
+    [named] = get("?named=yes")["items"]
+    assert (named["display_name"], named["place"], named["sub_place"]) == ("Jekyll and Hyde", "Nomads", "Jekyll and Hyde")
+    assert [i["id"] for i in get("?named=no")["items"]] == ["b"]
+    assert [i["id"] for i in get("?q=jekyll")["items"]] == ["a"]                 # searches the friendly name too
+    assert [i["id"] for i in get("?currency=GBP")["items"]] == ["b"]
+    assert [i["id"] for i in get("?category=__none__")["items"]] == ["b"]
+    assert get("?limit=1")["items"][0]["id"] in ("a", "b") and len(get("?limit=1")["items"]) == 1
+    assert get("?limit=abc")["limit"] == 50
+
+
+def test_transaction_list_works_before_the_new_tables_exist(client, db):
+    db.executescript("DROP TABLE transaction_annotations; DROP TABLE transaction_aliases;")
+    tx(db, "a", "Coles", -30.0)
+    body = client.get("/api/finance/transactions?q=coles&named=yes").get_json()
+    assert body["total"] == 1 and body["items"][0]["display_name"] is None
+    assert client.get("/api/finance/aliases").get_json() == {"rules": []}
+    assert client.get("/api/hub/finance").get_json()["names"] == {"rules": 0, "named": 0}
+
+
+def test_unnamed_merchants_need_repeats_and_skip_named_rows(client, db):
+    for i in range(3):
+        tx(db, f"v{i}", "VELUDO", -24.0, days_ago=i + 1)
+    tx(db, "once", "One-off", -9.0)
+    for i in range(2):
+        tx(db, f"c{i}", "Coles", -30.0, days_ago=i + 1)
+    db.execute("INSERT INTO transaction_annotations (id, source, currency, origin, display_name, applied_at) "
+               "VALUES ('c0','revolut','AUD','manual','Coles','x'), ('c1','revolut','AUD','manual','Coles','x')")
+    db.commit()
+    names = client.get("/api/finance/unnamed-merchants").get_json()["merchants"]
+    assert [m["name"] for m in names] == ["VELUDO"] and names[0]["n"] == 3 and names[0]["id"] == "v0"
+
+
+def test_places_picker_nests_sub_places_and_hides_archived(client, db):
+    db.execute("INSERT INTO known_places (id, label, latitude, longitude, first_seen) VALUES (1, 'Nomads', 0, 0, 'x'), "
+               "(2, 'Gone', 0, 0, 'x')")
+    db.execute("UPDATE known_places SET deleted_at = 'x' WHERE id = 2") if "deleted_at" in [
+        r[1] for r in db.execute("PRAGMA table_info(known_places)")] else None
+    db.execute("INSERT INTO sub_places (id, known_place_id, name, created_at, archived_at) VALUES "
+               "(10, 1, 'Jekyll', 'x', NULL), (11, 1, 'Old', 'x', 'x')")
+    db.commit()
+    places = client.get("/api/finance/places").get_json()["places"]
+    nomads = [p for p in places if p["label"] == "Nomads"][0]
+    assert nomads["sub_places"] == [{"id": 10, "name": "Jekyll"}]
+    assert all(p["label"] != "Gone" for p in places)
+
+
+# ---- relays ----------------------------------------------------------------------------------------------------
+
+def upstream(status=200, body=b"{}"):
+    return SimpleNamespace(status_code=status, content=body, headers={"Content-Type": "application/json"})
+
+
+ROUTES = [
+    ("get", "/api/hub/finance"), ("get", "/api/finance/transactions"), ("get", "/api/finance/aliases"),
+    ("get", "/api/finance/unnamed-merchants"), ("get", "/api/finance/places"), ("get", "/api/finance/similar"),
+    ("get", "/api/review-queue"), ("get", "/api/review-queue/counts"),
+    ("post", "/api/review-queue/1/resolve"), ("post", "/api/finance/aliases/preview"), ("post", "/api/finance/aliases"),
+    ("delete", "/api/finance/aliases/1"), ("post", "/api/finance/aliases/apply"), ("put", "/api/finance/annotation"),
+    ("post", "/api/finance/annotation/clear"),
+]
+
+
+@pytest.mark.parametrize("method,path", ROUTES)
+def test_every_route_needs_the_login(method, path):
+    dashboard.app.config["TESTING"] = True
+    r = getattr(dashboard.app.test_client(), method)(path, headers=XHR)
+    assert r.status_code == 401
+
+
+def test_rule_creation_forwards_only_the_expected_fields(client):
+    body = {"id": "a", "source": "revolut", "currency": "AUD", "friendly_name": "J&H", "known_place_id": 1,
+            "sub_place_id": 10, "apply": True, "is_admin": True, "evil": "x"}
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"id": 3}')) as req:
+        r = client.post("/api/finance/aliases", json=body, headers=XHR)
+    assert r.status_code == 200 and r.get_json() == {"id": 3}
+    args, kw = req.call_args
+    assert args[0] == "POST" and args[1].endswith("/upload/transaction/aliases")
+    assert set(kw["json"]) == {"id", "source", "currency", "friendly_name", "known_place_id", "sub_place_id", "apply"}
+
+
+def test_queue_actions_are_limited_and_pass_the_status_through(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(404, b'{"detail":"No such review item"}')) as req:
+        r = client.post("/api/review-queue/9/dismiss", json={"resolution": "fine", "x": 1}, headers=XHR)
+    assert r.status_code == 404
+    assert req.call_args.kwargs["json"] == {"resolution": "fine"}
+    assert client.post("/api/review-queue/9/delete", headers=XHR).status_code == 404   # not an action
+
+
+def test_queue_list_forwards_only_known_filters(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"items": []}')) as req:
+        client.get("/api/review-queue?domain=finance&status=open&secret=1")
+    assert req.call_args.kwargs["params"] == {"domain": "finance", "status": "open"}
+
+
+def test_relay_reports_an_unreachable_travelnet(client):
+    with patch.object(dashboard.requests, "request", side_effect=RuntimeError("down")):
+        r = client.get("/api/review-queue/counts")
+    assert r.status_code == 503 and "down" in r.get_json()["error"]
