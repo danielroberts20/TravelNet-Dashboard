@@ -50,6 +50,30 @@ function Summary({ item }) {
       </>
     )
   }
+  if (item.kind === 'hr_spike') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
+          {String(p.timestamp || '').slice(0, 16).replace('T', ' ')} UTC · {p.min_bpm} to {p.max_bpm} bpm, average {p.avg_bpm}{p.source ? ` · ${p.source}` : ''}
+        </div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Outside what a heart does, so probably a bad sensor reading.</div>
+      </>
+    )
+  }
+  if (item.kind === 'sleep_overlap') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
+          {p.overlaps} overlapping record{p.overlaps === 1 ? '' : 's'}{(p.sources || []).length ? ` · ${p.sources.join(', ')}` : ''}
+        </div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+          Two sleep records cover the same time, so that night's sleep may be counted twice.
+        </div>
+      </>
+    )
+  }
   const simple = Object.entries(p).filter(([, v]) => ['string', 'number'].includes(typeof v)).slice(0, 5)
   return (
     <>

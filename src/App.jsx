@@ -12,6 +12,7 @@ import Schedule         from './pages/Schedule'
 import Logs             from './pages/Logs'
 import Backups          from './pages/Backups'
 import LocationHub      from './pages/LocationHub'
+import Health           from './pages/Health'
 import Tools            from './pages/Tools'
 import Config           from './pages/Config'
 import Trevor           from './pages/Trevor'
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/logs"            element={<Logs />} />
           <Route path="/backups"         element={<Backups />} />
           <Route path="/location/:tab?"  element={<LocationHub />} />
+          <Route path="/health/:tab?"    element={<Health />} />
           <Route path="/tools"           element={<Tools />} />
           <Route path="/config"          element={<Config />} />
           <Route path="/trevor"          element={<Trevor />} />

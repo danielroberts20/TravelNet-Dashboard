@@ -255,3 +255,80 @@ export function minutesLabel(mins) {
   const m = Math.round(n % 60)
   return m ? `${h}h ${m}m` : `${h}h`
 }
+
+// ---------------------------------------------------------------- Health hub
+
+/** "6h 10m" for a number of hours; "—" when missing. */
+export function hoursLabel(h) {
+  const n = Number(h)
+  if (h == null || Number.isNaN(n)) return '—'
+  const total = Math.round(n * 60)
+  const hh = Math.floor(total / 60)
+  const mm = total % 60
+  return hh ? (mm ? `${hh}h ${mm}m` : `${hh}h`) : `${mm}m`
+}
+
+/** "slightly_pleasant" becomes "Slightly pleasant". */
+export function humanize(s) {
+  if (!s) return ''
+  const t = String(s).replaceAll('_', ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+/** Newest health data from any stream. The watch syncs through the day, so hours of silence are worth a look. */
+export function healthSyncCard(latest, now = Date.now()) {
+  const stamps = Object.entries(latest || {}).filter(([k, v]) => v && (k === 'heart_rate' || k === 'quantity'))
+  if (!stamps.length) return { status: STATUS.UNKNOWN, value: 'No data yet', sub: '' }
+  const [key, ts] = stamps.sort((a, b) => Date.parse(b[1]) - Date.parse(a[1]))[0]
+  return { status: freshness(ts, 6, 24, now), value: agoLabel(ts, now), sub: key === 'heart_rate' ? 'heart rate' : 'measurements' }
+}
+
+/** Last night's sleep: under six hours is worth a note, under four is poor. */
+export function sleepCard(sleep) {
+  if (!sleep) return { status: STATUS.UNKNOWN, value: 'No sleep recorded', sub: '' }
+  const st = sleep.stages || {}
+  const bits = ['Deep', 'REM', 'Core'].filter((k) => st[k]).map((k) => `${k.toLowerCase()} ${hoursLabel(st[k])}`)
+  return {
+    status: sleep.hours < 4 ? STATUS.BAD : sleep.hours < 6 ? STATUS.WARN : STATUS.OK,
+    value: hoursLabel(sleep.hours),
+    sub: bits.join(' · '),
+  }
+}
+
+/** Data gaps: a critical open one is bad, any open one is a warning. */
+export function gapsCard(gaps) {
+  const open = (gaps?.open || 0) + (gaps?.confirmed || 0)
+  const crit = gaps?.critical_open || 0
+  return {
+    status: crit > 0 ? STATUS.BAD : open > 0 ? STATUS.WARN : STATUS.OK,
+    value: open > 0 ? `${open} open` : 'No open gaps',
+    sub: crit > 0 ? `${crit} critical` : `${gaps?.resolved || 0} resolved · ${gaps?.unrecoverable || 0} lost`,
+  }
+}
+
+export function workoutsCard(w, now = Date.now()) {
+  if (!w || !w.week_count) return { status: STATUS.UNKNOWN, value: 'None this week', sub: w?.last ? `last ${agoLabel(w.last.start_ts, now)}` : '' }
+  return {
+    status: STATUS.OK,
+    value: `${w.week_count} this week`,
+    sub: `${w.week_minutes} min${w.last ? ` · last ${agoLabel(w.last.start_ts, now)}` : ''}`,
+  }
+}
+
+/** Mood: how long since the last entry (a prompt to log one), with the 14-day average. */
+export function moodCard(mood, now = Date.now()) {
+  const last = mood?.last
+  if (!last) return { status: STATUS.UNKNOWN, value: 'No entries', sub: '' }
+  const avg = mood.avg_14d != null ? ` · 14-day average ${mood.avg_14d > 0 ? '+' : ''}${mood.avg_14d}` : ''
+  return { status: freshness(last.start_ts, 48, 96, now), value: humanize(last.classification), sub: `${agoLabel(last.start_ts, now)}${avg}` }
+}
+
+/** Points for a line through values that can be negative (mood, from -1 to 1), scaled to fill the box. */
+export function signedLinePoints(values, width = 240, height = 48) {
+  if (!values || !values.length) return ''
+  const lo = Math.min(...values)
+  const hi = Math.max(...values)
+  const span = hi - lo || 1
+  const step = values.length > 1 ? width / (values.length - 1) : 0
+  return values.map((v, i) => `${(i * step).toFixed(1)},${(height - 2 - ((v - lo) / span) * (height - 4)).toFixed(1)}`).join(' ')
+}

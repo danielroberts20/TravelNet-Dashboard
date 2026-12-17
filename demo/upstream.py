@@ -71,13 +71,41 @@ def _location_review_items(base):
     ]
 
 
+def _health_review_items(base):
+    return [
+        {"id": 201, "domain": "health", "kind": "sleep_overlap", "ref_key": "2026-01-02", "title": "Overlapping sleep records on 2026-01-02 (95 min)",
+         "status": "open", "resolution": None, "created_at": base.isoformat(), "resolved_at": None,
+         "payload": {"night": "2026-01-02", "overlaps": 4, "minutes": 95, "sources": ["Demo Watch", "Demo Phone"]}},
+        {"id": 202, "domain": "health", "kind": "hr_spike", "ref_key": "9002", "title": "Implausible heart rate: 238 bpm high",
+         "status": "open", "resolution": None, "created_at": (base - timedelta(days=1)).isoformat(), "resolved_at": None,
+         "payload": {"id": 9002, "timestamp": (base - timedelta(days=1)).isoformat(), "min_bpm": 70, "avg_bpm": 120, "max_bpm": 238,
+                     "source": "Demo Watch"}},
+    ]
+
+
+def _health_gap_events():
+    now = NOW()
+    return [
+        {"id": 1, "status": "confirmed", "critical": 1, "metrics": ["Heart Rate Variability", "heart_rate"],
+         "window_start": (now - timedelta(days=2, hours=6)).isoformat(), "window_end": (now - timedelta(days=2)).isoformat(),
+         "exported_at": None, "pulled_at": None, "pull_attempts": 0,
+         "export_range": [(now - timedelta(days=2, hours=8)).isoformat(), (now - timedelta(days=1, hours=22)).isoformat()]},
+        {"id": 2, "status": "open", "critical": 0, "metrics": ["Step Count"],
+         "window_start": (now - timedelta(hours=9)).isoformat(), "window_end": None,
+         "exported_at": None, "pulled_at": None, "pull_attempts": 0,
+         "export_range": [(now - timedelta(hours=11)).isoformat(), now.isoformat()]},
+    ]
+
+
 def _review_queue_items(qs):
     domain = (qs.get("domain") or ["finance"])[0]
-    if domain not in ("finance", "location") or (qs.get("status") or ["open"])[0] not in ("open", "all"):
+    if domain not in ("finance", "location", "health") or (qs.get("status") or ["open"])[0] not in ("open", "all"):
         return []
     base = NOW().replace(hour=9, minute=0, second=0, microsecond=0)
     if domain == "location":
         return _location_review_items(base)
+    if domain == "health":
+        return _health_review_items(base)
     return [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
              "title": "Unusual amount for Demo Cafe", "status": "open", "resolution": None,
              "created_at": (base - timedelta(days=i)).isoformat(), "resolved_at": None,
@@ -448,6 +476,9 @@ class FakeRequests:
                 return _status(db)
             if path == "/metadata/backups":
                 return _backups()
+            if path == "/metadata/health-gaps":
+                wanted = (qs.get("status") or [None])[0]
+                return [g for g in _health_gap_events() if not wanted or g["status"] == wanted]
             if path == "/metadata/openai-budget":
                 return _openai_budget()
             if path == "/compute/lease":
@@ -479,7 +510,7 @@ class FakeRequests:
             if path == "/upload/review-queue/counts":
                 return {"finance": {"total": 2, "kinds": {"unique_amount": 2}},
                         "location": {"total": 2, "kinds": {"unnamed_place": 1, "suspicious_jump": 1}},
-                        "health": {"total": 0, "kinds": {}}}
+                        "health": {"total": 2, "kinds": {"sleep_overlap": 1, "hr_spike": 1}}}
             if path == "/upload/transaction/review/sample":
                 return {"items": _review_sample()}
             if path == "/upload/transaction/review/categories":

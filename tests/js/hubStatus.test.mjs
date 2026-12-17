@@ -4,6 +4,7 @@ import {
   ageMs, agoLabel, daysUntil, freshness, worst, accountCounts, bankApiCard, uploadsCard, backupsCard, fxCard,
   categoriserCard, queueCard, money, sparkPoints, previewLabel, hintText, STATUS,
   lastFixCard, pointsCard, geocodeCard, unnamedPlacesCard, whereCard, gapVariant, minutesLabel,
+  hoursLabel, humanize, healthSyncCard, sleepCard, gapsCard, workoutsCard, moodCard, signedLinePoints,
 } from '../../src/hubStatus.js'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
@@ -129,4 +130,48 @@ test('gap badge colours and duration labels', () => {
   assert.equal(minutesLabel(200), '3h 20m')
   assert.equal(minutesLabel(120), '2h')
   assert.equal(minutesLabel(null), '—')
+})
+
+test('health cards: sync age, sleep, gaps, workouts, mood', () => {
+  assert.equal(hoursLabel(6.17), '6h 10m')
+  assert.equal(hoursLabel(8), '8h')
+  assert.equal(hoursLabel(0.5), '30m')
+  assert.equal(hoursLabel(null), '—')
+  assert.equal(humanize('slightly_pleasant'), 'Slightly pleasant')
+
+  assert.equal(healthSyncCard(null, NOW).status, STATUS.UNKNOWN)
+  const fresh = healthSyncCard({ heart_rate: iso(0.5), quantity: iso(3), sleep: iso(1) }, NOW)
+  assert.equal(fresh.status, STATUS.OK)
+  assert.equal(fresh.sub, 'heart rate')
+  assert.equal(healthSyncCard({ heart_rate: iso(10), quantity: iso(8) }, NOW).status, STATUS.WARN)
+  assert.equal(healthSyncCard({ heart_rate: iso(40), quantity: iso(30) }, NOW).status, STATUS.BAD)
+
+  assert.equal(sleepCard(null).status, STATUS.UNKNOWN)
+  const slept = sleepCard({ hours: 7.5, stages: { Core: 4, Deep: 1.5, REM: 2 } })
+  assert.equal(slept.status, STATUS.OK)
+  assert.equal(slept.sub, 'deep 1h 30m · rem 2h · core 4h')
+  assert.equal(sleepCard({ hours: 5, stages: {} }).status, STATUS.WARN)
+  assert.equal(sleepCard({ hours: 3, stages: {} }).status, STATUS.BAD)
+
+  assert.equal(gapsCard({ open: 0, confirmed: 0, resolved: 4, unrecoverable: 2 }).status, STATUS.OK)
+  assert.equal(gapsCard({ open: 1, confirmed: 1, critical_open: 0 }).value, '2 open')
+  assert.equal(gapsCard({ open: 1, critical_open: 1 }).status, STATUS.BAD)
+
+  assert.equal(workoutsCard({ week_count: 0, last: null }, NOW).status, STATUS.UNKNOWN)
+  assert.match(workoutsCard({ week_count: 3, week_minutes: 95, last: { start_ts: iso(5) } }, NOW).sub, /95 min · last 5h ago/)
+
+  assert.equal(moodCard({ last: null }, NOW).status, STATUS.UNKNOWN)
+  const m = moodCard({ last: { start_ts: iso(5), classification: 'slightly_pleasant' }, avg_14d: 0.2 }, NOW)
+  assert.equal(m.value, 'Slightly pleasant')
+  assert.match(m.sub, /14-day average \+0.2/)
+  assert.equal(moodCard({ last: { start_ts: iso(60), classification: 'neutral' } }, NOW).status, STATUS.WARN)
+  assert.equal(moodCard({ last: { start_ts: iso(120), classification: 'neutral' } }, NOW).status, STATUS.BAD)
+})
+
+test('signed line points fill the box for negative values', () => {
+  assert.equal(signedLinePoints([], 100, 20), '')
+  const pts = signedLinePoints([-1, 0, 1], 100, 20).split(' ')
+  assert.equal(pts[0], '0.0,18.0')
+  assert.equal(pts[2], '100.0,2.0')
+  assert.equal(signedLinePoints([0.3], 100, 20), '0.0,18.0')
 })
