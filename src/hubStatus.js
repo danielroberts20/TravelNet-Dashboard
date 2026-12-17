@@ -179,3 +179,79 @@ export function hintText(item) {
   const times = s.count === 1 ? `${where} was` : `${s.count} similar transactions (e.g. ${where}) were`
   return `${times} previously categorised as ${s.category} / ${s.sub_category}. Use the same?`
 }
+
+// ---------------------------------------------------------------- Location hub
+
+/** Last GPS fix: how old it is. The phone reports every few minutes, so a few hours of silence is worth a look. */
+export function lastFixCard(latest, now = Date.now()) {
+  if (!latest) return { status: STATUS.UNKNOWN, value: 'No fixes yet', sub: '' }
+  const battery = latest.battery != null ? ` · battery ${Math.round(latest.battery)}%` : ''
+  return {
+    status: freshness(latest.timestamp, 3, 12, now),
+    value: agoLabel(latest.timestamp, now),
+    sub: `${latest.source}${battery}`,
+  }
+}
+
+/** Fixes received since midnight UTC. Zero is only worrying once the day is well under way. */
+export function pointsCard(today, mix, now = Date.now()) {
+  const total = today?.total || 0
+  const hour = new Date(now).getUTCHours()
+  const mixText = Object.entries(mix || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(' · ')
+  return {
+    status: total > 0 ? STATUS.OK : hour >= 6 ? STATUS.WARN : STATUS.UNKNOWN,
+    value: `${total.toLocaleString()} today`,
+    sub: mixText ? `7 days: ${mixText}` : '',
+  }
+}
+
+/** Places still waiting for a reverse-geocode lookup. A handful is normal between runs; a pile is not. */
+export function geocodeCard(backlog) {
+  const n = backlog || 0
+  return {
+    status: n === 0 ? STATUS.OK : n > 200 ? STATUS.BAD : STATUS.WARN,
+    value: n === 0 ? 'None waiting' : `${n} waiting`,
+    sub: 'places without an address lookup',
+  }
+}
+
+/** Visited places with no name. */
+export function unnamedPlacesCard(places) {
+  const n = places?.unnamed || 0
+  return {
+    status: n === 0 ? STATUS.OK : STATUS.WARN,
+    value: n === 0 ? 'All named' : `${n} unnamed`,
+    sub: `${places?.known || 0} known places`,
+  }
+}
+
+/** Where the trip is now: country and how long, with the current place if inside one. */
+export function whereCard(country, tz, places) {
+  if (!country) return { status: STATUS.UNKNOWN, value: 'Unknown', sub: '' }
+  const bits = [`day ${country.days + 1}`]
+  if (tz?.to_tz) bits.push(tz.to_tz)
+  const here = places?.current?.label
+  return {
+    status: STATUS.OK,
+    value: country.country,
+    sub: (here ? `at ${here} · ` : '') + bits.join(' · '),
+  }
+}
+
+/** The likely cause of a silence in the data, as a badge colour. */
+export function gapVariant(reason) {
+  if (reason === 'In flight') return 'blue'
+  if (reason === 'Unknown') return 'yellow'
+  return 'dim'
+}
+
+/** "3h 20m" for a duration in minutes; "—" when missing. */
+export function minutesLabel(mins) {
+  const n = Number(mins)
+  if (!mins && mins !== 0) return '—'
+  if (Number.isNaN(n)) return '—'
+  if (n < 60) return `${Math.round(n)}m`
+  const h = Math.floor(n / 60)
+  const m = Math.round(n % 60)
+  return m ? `${h}h ${m}m` : `${h}h`
+}

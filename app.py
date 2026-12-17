@@ -24,6 +24,7 @@ import re
 import yaml
 
 import finance_hub
+import location_hub
 
 class SilenceGetRequests(logging.Filter):
     def filter(self, record):
@@ -2906,6 +2907,8 @@ def _relay(method, path, params=None, json_body=None):
 
 # The Finance hub's reads and writes live in finance_hub.py (see its docstring for the routes).
 finance_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
+# The Location hub's reads and the scan relay live in location_hub.py (see its docstring for the routes).
+location_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")

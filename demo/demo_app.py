@@ -175,7 +175,7 @@ ALLOWED_GET = {
     "codex_tree", "codex_file", "trevor_health", "journal_days", "journal_day_brief", "journal_day",
     "journal_entries", "journal_export",
     "category_review_sample", "category_review_categories", "category_review_stats",
-    "hub_finance_summary", "finance_transactions", "finance_aliases_list", "finance_unnamed_merchants", "finance_places",
+    "hub_finance_summary", "hub_location_summary", "location_trips", "location_quality", "finance_transactions", "finance_aliases_list", "finance_unnamed_merchants", "finance_places",
     "review_queue_list", "review_queue_counts", "finance_similar", "photo_file", "db_download", "openai_budget", "compute_state", "timezones",
 }
 # POSTs that do nothing but ask a canned question (the fake Trevor answers); they still count as requests.
