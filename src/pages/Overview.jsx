@@ -29,7 +29,12 @@ const formatPct = v =>
     </>
   ) : '—';
 
-function staleVariant(ts) {
+function staleVariant(ts, limitDays) {
+  if (limitDays && ts) {
+    // Sources with their own limit (FX rates lag 2 days by design): red past it, yellow in its last day.
+    const h = (Date.now() - (typeof ts === "number" ? new Date(ts * 1000) : new Date(ts))) / 3600000
+    return h > limitDays * 24 ? "red" : h > (limitDays - 1) * 24 ? "yellow" : "green"
+  }
   if (!ts) return 'red'
   const hrs = (Date.now() - (typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts))) / 3600000
   if (hrs > 48) return 'red'
@@ -426,7 +431,7 @@ export default function Overview() {
                       <tr key={key}>
                         <td style={{ color:'var(--text-hi)' }}>{label}</td>
                         <td className="dim">{ts ? <Time value={ts} precision="second" /> : '—'}</td>
-                        <td><Badge variant={staleVariant(ts)}>{timeSince(ts)}</Badge></td>
+                        <td><Badge variant={staleVariant(ts, key === "fx_rates" ? backups?.stale_days_by_source?.fx : undefined)}>{timeSince(ts)}</Badge></td>
                       </tr>
                     )
                   })

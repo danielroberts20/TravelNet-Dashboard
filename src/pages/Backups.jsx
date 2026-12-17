@@ -602,7 +602,7 @@ export default function Backups() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <h1>Backups</h1>
-            <p>Local and remote backup status. Stale threshold: {staleDays} days.</p>
+            <p>Local and remote backup status. Stale threshold: {staleDays} days (Revolut {data?.stale_days_by_source?.revolut ?? staleDays}, Wise {data?.stale_days_by_source?.wise ?? staleDays}).</p>
           </div>
           <button className="btn btn-ghost" onClick={load}>↺ Refresh</button>
         </div>
