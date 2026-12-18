@@ -3,7 +3,7 @@
 // Does NOT cache the SPA shell, /api/* calls, or EventSource streams —
 // only ever intercepts top-level navigations.
 
-const CACHE_NAME = 'watchdog-fallback-v1';
+const CACHE_NAME = 'watchdog-fallback-v2';
 const FALLBACK_URL = '/static/fallback.html';
 
 self.addEventListener('install', (event) => {
