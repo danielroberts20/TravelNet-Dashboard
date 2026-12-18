@@ -17,12 +17,15 @@ export function timeSince(ts) {
 // Any table not listed here falls into an "Other" group at render time.
 export const DOMAIN_GROUPS = [
   { label: 'Daily Summary', tables: ['daily_summary'] },
-  { label: 'Location',      tables: ['places', 'location_overland', 'location_shortcuts', 'location_unified', 'known_places', 'place_visits', 'cellular_state', 'country_transitions'] },
-  { label: 'Health',        tables: ['health_quantity', 'health_heart_rate', 'health_sleep', 'workouts', 'workout_route', 'state_of_mind'] },
-  { label: 'Finance',       tables: ['transactions', 'fx_rates', 'cost_of_living'] },
-  { label: 'Weather',       tables: ['weather_hourly', 'weather_daily'] },
-  { label: 'ML',            tables: ['ml_location_clusters', 'ml_location_segments', 'ml_day_embeddings', 'ml_anomalies', 'ml_causal_graph'] },
-  { label: 'System',        tables: ['api_usage', 'compute', 'trigger_log', 'log_digest', 'cron_results', 'flights'] },
+  { label: 'Location',      tables: ['location_overland', 'location_shortcuts', 'location_unified', 'location_noise', 'cellular_state', 'country_transitions', 'transition_timezone', 'location_track_smoothed', 'periods', 'flights'] },
+  { label: 'Places',        tables: ['places', 'known_places', 'place_visits', 'sub_places', 'sub_place_types', 'visit_sub_places'] },
+  { label: 'Health',        tables: ['health_quantity', 'health_heart_rate', 'health_sleep', 'workouts', 'workout_route', 'health_gap_events', 'gap_annotations'] },
+  { label: 'Mood & Journal', tables: ['state_of_mind', 'mood_labels', 'mood_associations', 'journal_entries', 'journal_draft_edits', 'journal_day_locks'] },
+  { label: 'Photos',        tables: ['photo_files', 'photo_metadata', 'photo_descriptions', 'photo_comments', 'photo_redescribe_queue'] },
+  { label: 'Finance',       tables: ['transactions', 'transactions_staging', 'bank_accounts', 'category_feedback', 'fx_rates', 'cost_of_living', 'transaction_aliases', 'transaction_annotations'] },
+  { label: 'Weather',       tables: ['weather_hourly', 'weather_daily', 'weather_fetch_log'] },
+  { label: 'ML',            tables: ['ml_location_clusters', 'ml_location_cluster_members', 'ml_location_segments', 'ml_segments', 'ml_day_embeddings', 'ml_anomalies', 'ml_causal_graph', 'ml_daily_features', 'ml_feature_correlations', 'ml_destination_profiles', 'ml_runs'] },
+  { label: 'System',        tables: ['api_usage', 'compute_power', 'power_daily', 'trigger_log', 'log_digest', 'cron_results', 'upload_log', 'schema_version', 'watchdog_heartbeat', 'review_queue'] },
 ]
 
 const _KNOWN_TABLES = new Set(DOMAIN_GROUPS.flatMap(g => g.tables))
