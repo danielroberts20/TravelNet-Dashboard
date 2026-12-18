@@ -68,6 +68,38 @@ function Message({ m, isLast, onRetry, onAsk }) {
   )
 }
 
+const INSIGHTS_KEY = 'TREVOR_INSIGHTS_ENABLED'
+
+// Master switch for Trevor-powered insights (a runtime setting, no restart). Off means no background model calls;
+// chat and the journal interview are not affected.
+function InsightsSwitch() {
+  const [on, setOn] = useState(null)       // null while loading or unreadable
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    apiFetch('/api/config').then(r => r.json()).then(d => setOn(d?.[INSIGHTS_KEY]?.value ?? null)).catch(() => setOn(null))
+  }, [])
+  async function toggle(value) {
+    setBusy(true)
+    try {
+      const resp = await apiFetch('/api/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: INSIGHTS_KEY, value }),
+      })
+      if (resp.ok) setOn(value)
+    } finally { setBusy(false) }
+  }
+  if (on === null) return null
+  return (
+    <>
+      <label className="tv-settings-row">
+        <span>Insights <b>{on ? 'on' : 'paused'}</b></span>
+        <input type="checkbox" checked={on} disabled={busy} onChange={e => toggle(e.target.checked)} />
+      </label>
+      <p className="tv-settings-help">Background briefs, explanations and proposals. Paused means no background model calls, so no spend; chat and the journal interview keep working.</p>
+    </>
+  )
+}
+
 function Settings({ creativity, setCreativity, onClose }) {
   return (
     <div className="tv-settings" role="dialog" aria-label="Trevor settings">
@@ -76,6 +108,7 @@ function Settings({ creativity, setCreativity, onClose }) {
         <input type="range" min={0} max={10} step={1} value={creativity} onChange={e => setCreativity(clampCreativity(e.target.value))} />
       </label>
       <p className="tv-settings-help">Higher gives freer wording. The facts still come from your data.</p>
+      <InsightsSwitch />
       <button type="button" className="tv-action" onClick={onClose}>Done</button>
     </div>
   )
