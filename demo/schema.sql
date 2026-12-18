@@ -424,6 +424,15 @@ CREATE TABLE location_shortcuts (
                 UNIQUE(timestamp, device)
             );
 
+CREATE TABLE location_track_smoothed (
+                overland_id INTEGER PRIMARY KEY REFERENCES location_overland(id) ON DELETE CASCADE,
+                latitude    REAL NOT NULL,      -- smoothed (RTS) position
+                longitude   REAL NOT NULL,
+                speed_ms    REAL,               -- smoothed speed
+                snapped     INTEGER NOT NULL DEFAULT 0,   -- 1 = part of a stationary stretch collapsed to one point
+                computed_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+            );
+
 CREATE TABLE log_digest (
                     id        INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts        TEXT NOT NULL,
@@ -446,6 +455,20 @@ CREATE TABLE ml_anomalies (
                     created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE ml_baselines (
+                    scope       TEXT NOT NULL CHECK (scope IN ('kind', 'country')),
+                    scope_key   TEXT NOT NULL,
+                    feature     TEXT NOT NULL,
+                    window_days INTEGER NOT NULL,
+                    median      REAL,
+                    spread      REAL,
+                    n           INTEGER NOT NULL,
+                    first_date  TEXT,
+                    last_date   TEXT,
+                    computed_at TEXT NOT NULL,
+                    PRIMARY KEY (scope, scope_key, feature)
+                );
+
 CREATE TABLE ml_causal_graph (
                     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
                     version              TEXT NOT NULL,
@@ -463,7 +486,7 @@ CREATE TABLE ml_daily_features (
                     feature  TEXT NOT NULL,
                     value    REAL,
                     baseline REAL,
-                    country_code TEXT,
+                    country_code TEXT, period_id INTEGER,
                     PRIMARY KEY (run_id, date, feature)
                 );
 
@@ -1333,6 +1356,14 @@ CREATE VIEW location_overland_cleaned AS
                     SELECT 1 FROM location_noise n WHERE n.overland_id = o.id
                 );
 
+CREATE VIEW location_track AS
+                SELECT o.id AS overland_id, o.timestamp,
+                       t.latitude, t.longitude, t.speed_ms, t.snapped,
+                       o.latitude AS raw_latitude, o.longitude AS raw_longitude,
+                       o.horizontal_accuracy AS accuracy, o.place_id
+                FROM location_track_smoothed t
+                JOIN location_overland o ON o.id = t.overland_id;
+
 CREATE VIEW location_unified AS
                 SELECT
                     'overland'            AS source,
@@ -1348,6 +1379,48 @@ CREATE VIEW location_unified AS
                     o.horizontal_accuracy AS accuracy,
                     o.place_id
                 FROM location_overland o
+
+                UNION ALL
+
+                SELECT
+                    'shortcuts'                      AS source,
+                    s.id                             AS source_id,
+                    s.timestamp,
+                    s.latitude,
+                    s.longitude,
+                    s.altitude,
+                    NULL                             AS activity,
+                    CAST(s.battery AS REAL) / 100.0  AS battery,
+                    NULL                             AS speed,
+                    s.device                         AS device,
+                    NULL                             AS accuracy,
+                    s.place_id
+                FROM location_shortcuts s
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM location_overland o
+                    WHERE o.timestamp BETWEEN
+                        strftime('%Y-%m-%dT%H:%M:%SZ', s.timestamp, '-3 minutes') AND
+                        strftime('%Y-%m-%dT%H:%M:%SZ', s.timestamp, '+3 minutes')
+                )
+
+                ORDER BY timestamp ASC;
+
+CREATE VIEW location_unified_clean AS
+                SELECT
+                    'overland'            AS source,
+                    o.id                  AS source_id,
+                    o.timestamp,
+                    o.latitude,
+                    o.longitude,
+                    o.altitude,
+                    o.motion              AS activity,
+                    o.battery_level       AS battery,
+                    o.speed,
+                    o.device_id           AS device,
+                    o.horizontal_accuracy AS accuracy,
+                    o.place_id
+                FROM location_overland o
+                WHERE NOT EXISTS (SELECT 1 FROM location_noise n WHERE n.overland_id = o.id)
 
                 UNION ALL
 
