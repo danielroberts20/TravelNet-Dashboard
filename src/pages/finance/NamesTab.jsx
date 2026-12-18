@@ -12,6 +12,8 @@ export default function NamesTab({ onName, refreshKey, showToast, onChange }) {
   const rules = usePolling(`/api/finance/aliases?k=${refreshKey}`, 60000)
   const unnamed = usePolling(`/api/finance/unnamed-merchants?k=${refreshKey}`, 120000)
   const [busy, setBusy] = useState(false)
+  const [sugg, setSugg] = useState({})
+  const [asking, setAsking] = useState(false)
 
   const call = async (path, method, okMessage) => {
     setBusy(true)
@@ -19,6 +21,41 @@ export default function NamesTab({ onName, refreshKey, showToast, onChange }) {
       const r = await apiJson(path, { method, headers: { 'Content-Type': 'application/json' } })
       if (r.error || r.detail) throw new Error(typeof r.detail === 'string' ? r.detail : r.error)
       showToast(okMessage(r), 'var(--green)')
+      await Promise.all([rules.reload(), unnamed.reload()])
+      onChange()
+    } catch (e) {
+      showToast(`Failed: ${e.message}`, 'var(--red)')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const suggest = async () => {
+    setAsking(true)
+    try {
+      const r = await apiJson('/api/trevor/propose-names', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ merchants: candidates.slice(0, 12).map((m) => ({ name: m.name, n: m.n, amount: m.amount, currency: m.currency })) }),
+      })
+      if (r.error) throw new Error(r.error)
+      setSugg(r.proposals || {})
+      showToast(r.paused ? 'Trevor insights are paused' : 'Suggestions ready', r.paused ? 'var(--yellow)' : 'var(--green)')
+    } catch (e) {
+      showToast(`Failed: ${e.message}`, 'var(--red)')
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  const accept = async (m, name) => {
+    setBusy(true)
+    try {
+      const r = await apiJson('/api/finance/aliases', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: m.id, source: m.source, currency: m.currency, friendly_name: name, apply: true }),
+      })
+      if (r.error || r.detail) throw new Error(typeof r.detail === 'string' ? r.detail : r.error)
+      showToast(`Rule saved: ${r.applied} named` + (r.flagged ? `, ${r.flagged} flagged for review` : ''), 'var(--green)')
       await Promise.all([rules.reload(), unnamed.reload()])
       onChange()
     } catch (e) {
@@ -71,7 +108,12 @@ export default function NamesTab({ onName, refreshKey, showToast, onChange }) {
       </Card>
 
       <Card title="Merchants worth naming">
-        <div className="dim" style={{ fontSize: 12, marginBottom: 8 }}>Seen at least twice, with no name yet. Most frequent first.</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+          <span className="dim" style={{ fontSize: 12 }}>Seen at least twice, with no name yet. Most frequent first.</span>
+          <button className="btn btn-ghost btn-sm" disabled={asking || candidates.length === 0} onClick={suggest}>
+            {asking ? 'Asking Trevor…' : 'Suggest names with Trevor'}
+          </button>
+        </div>
         <div className="table-wrap">
           <table>
             <thead><tr><th>Merchant</th><th>Times</th><th>Total (GBP)</th><th /></tr></thead>
@@ -84,6 +126,12 @@ export default function NamesTab({ onName, refreshKey, showToast, onChange }) {
                   <td className="mono">{m.n}</td>
                   <td className="mono">{money(m.gbp)}</td>
                   <td>
+                    {sugg[m.name] && (
+                      <button className="btn btn-sm" disabled={busy} title={sugg[m.name].why}
+                              onClick={() => accept(m, sugg[m.name].friendly_name)}>
+                        Save as “{sugg[m.name].friendly_name}”
+                      </button>
+                    )}{' '}
                     <button className="btn btn-ghost btn-sm"
                             onClick={() => onName({ id: m.id, source: m.source, currency: m.currency, amount: m.amount, merchant: m.name })}>
                       Name…
