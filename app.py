@@ -68,11 +68,11 @@ WATCHDOG_IP        = os.environ.get("WATCHDOG_IP", "")
 # Bearer token for the Watchdog's log routes (its WATCHDOG_ADMIN_TOKEN). Without it the log panel shows "unavailable".
 WATCHDOG_ADMIN_TOKEN = os.environ.get("WATCHDOG_ADMIN_TOKEN", "")
 TREVOR_API_KEY     = os.environ.get("TREVOR_API_KEY", "")
-PREFECT_API_URL    = os.environ.get("PREFECT_API_URL", "http://travelnet.tail186ff8.ts.net:4200/api")
+PREFECT_API_URL    = os.environ.get("PREFECT_API_URL", "https://travelnet.tail186ff8.ts.net:8443/api")
 # Browser-facing Prefect UI base. Separate from PREFECT_API_URL, which is the
 # container-internal address (http://prefect-server:4200/api) and not reachable
 # from a browser.
-PREFECT_UI_URL     = os.environ.get("PREFECT_UI_URL", "http://travelnet.tail186ff8.ts.net:4200").rstrip("/")
+PREFECT_UI_URL     = os.environ.get("PREFECT_UI_URL", "https://travelnet.tail186ff8.ts.net:8443").rstrip("/")
 # HTTP Basic credentials for the Prefect server, as "user:password" (same variable the
 # Prefect SDK reads). None while the server is still open, so this is safe to roll out first.
 _prefect_auth = os.environ.get("PREFECT_API_AUTH_STRING", "")
