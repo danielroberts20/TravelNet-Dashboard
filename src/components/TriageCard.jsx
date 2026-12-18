@@ -15,8 +15,8 @@ export default function TriageCard() {
   if (items.length === 0) return null
   return (
     <>
-      <div style={{ marginBottom: 8 }}><span className="card-title">Recent failures, explained</span></div>
-      <Card style={{ marginBottom: 24 }}>
+      <div style={{ marginBottom: 8 }}><span className="card-title tv-insight-title">Recent failures, explained</span></div>
+      <Card className="tv-insight" style={{ marginBottom: 24 }}>
         {items.map((i) => (
           <div key={i.id} style={{ marginBottom: 10, fontSize: 13 }}>
             <div style={{ color: 'var(--text-hi)' }}>{i.explanation.summary}</div>

@@ -17,16 +17,16 @@ export default function TrevorBriefCard() {
   if (!data) return null
   const brief = data.insight?.brief
   if (!brief) return data.paused ? null : (
-    <Card style={{ marginBottom: '24px' }}><div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Trevor's brief arrives each morning once it has run.</div></Card>
+    <Card className="tv-insight" style={{ marginBottom: '24px' }}><div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Trevor's brief arrives each morning once it has run.</div></Card>
   )
   return (
     <>
       <div style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span className="card-title">Trevor's brief</span>
+        <span className="card-title tv-insight-title">Trevor's brief</span>
         {data.paused && <Badge variant="yellow">paused</Badge>}
         <span style={{ fontSize: '11px', color: 'var(--text-dim)' }}>{data.insight.subject} · written {agoLabel(data.insight.created_at)}</span>
       </div>
-      <Card style={{ marginBottom: '24px' }}>
+      <Card className="tv-insight" style={{ marginBottom: '24px' }}>
         <div style={{ fontSize: '14px', color: 'var(--text-hi)', marginBottom: brief.items.length ? '8px' : 0 }}>{brief.headline}</div>
         {brief.items.length > 0 && (
           <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: 'var(--text)' }}>
