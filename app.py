@@ -2813,6 +2813,19 @@ def trevor_health():
     except Exception as e:
         return jsonify({"error": str(e), "status": "unreachable"}), 503
 
+@app.route("/api/trevor/brief")
+@login_required
+def trevor_brief_latest():
+    """The Overview brief card: Trevor's latest daily brief, marked paused while insights are off or capped."""
+    try:
+        resp = requests.get(f"{TREVOR_URL}/insights/brief/latest", headers=trevor_headers(), timeout=8)
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/trevor/chat", methods=["POST"])
 @login_required
 def trevor_chat():

@@ -559,6 +559,12 @@ class FakeRequests:
     def _trevor(self, method, path, qs, body):
         if method == "GET" and path == "/health":
             return {"status": "ok", "demo": True}
+        if method == "GET" and path == "/insights/brief/latest":
+            return {"paused": False, "reason": None, "insight": {
+                "id": 1, "subject": "2026-01-01", "created_at": "2026-01-02T07:15:30Z", "model": "demo", "cost_usd": 0,
+                "evidence": [], "brief": {"headline": "A quiet, healthy day: everything is reporting.",
+                                          "items": [{"text": "Nothing needs your attention.", "fact": "needs_you"}],
+                                          "highlight": "This is a demo brief."}}}
         if method == "POST" and path == "/chat":
             return _trevor_chat(body or {})
         if method == "POST" and path == "/journal/interview":
