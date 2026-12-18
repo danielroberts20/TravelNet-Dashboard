@@ -89,7 +89,7 @@
     <p>The TravelNet backend isn't responding right now. Try again shortly, or check the Watchdog for status.</p>
     <div class="actions">
       <button class="retry-btn" id="retry-btn">↺ Retry Connection</button>
-      <a class="watchdog-link" href="http://watchdog.tail186ff8.ts.net:9001" target="_blank" rel="noopener noreferrer">
+      <a class="watchdog-link" href="https://watchdog.tail186ff8.ts.net" target="_blank" rel="noopener noreferrer">
         🐕 Open Watchdog
       </a>
     </div>
@@ -112,9 +112,12 @@
         const res = await fetch(location.origin + '/', {
           method: 'GET',
           cache: 'no-store',
+          // An expired Cloudflare Access session answers with a redirect to its login page, which the browser
+          // blocks if followed. Treat that redirect as "the backend is up": reloading takes the user to the login.
+          redirect: 'manual',
           signal: controller.signal,
         });
-        return res.ok;
+        return res.ok || res.type === 'opaqueredirect';
       } catch (err) {
         return false;
       } finally {

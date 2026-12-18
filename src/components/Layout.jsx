@@ -5,7 +5,7 @@ import { useRestartContainer } from '../hooks/useRestartContainer'
 import { API_BASE } from '../api'
 import { DEMO, WATCHDOG_URL } from '../demo'
 import { useBackend } from '../contexts/BackendContext'
-import { BackendOffline } from './BackendOffline'
+import { BackendOffline, SessionExpired } from './BackendOffline'
 import HelpBox from './HelpBox'
 import { TimeModeSwitch } from './Time'
 import { useTime } from '../contexts/TimeContext'
@@ -44,7 +44,7 @@ export function Layout() {
   const { fmt }                      = useTime()
   const stats                        = useSidebarStats()
   const { restartContainer, Toast }  = useRestartContainer()
-  const { offline, retry }           = useBackend()
+  const { offline, expired, detail, retry } = useBackend()
 
   // Clock in the chosen time mode (trip time, UTC or both) — update every 30s
   useEffect(() => {
@@ -147,7 +147,7 @@ export function Layout() {
 
       {/* Main content — React Router fills this via <Outlet /> */}
       <main>
-        {offline ? <BackendOffline onRetry={retry} /> : <Outlet />}
+        {expired ? <SessionExpired /> : offline ? <BackendOffline onRetry={retry} detail={detail} /> : <Outlet />}
       </main>
 
       {/* Right sidebar */}
