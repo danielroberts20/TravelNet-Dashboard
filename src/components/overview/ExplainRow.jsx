@@ -26,9 +26,9 @@ export default function ExplainRow({ cards }) {
   return (
     <div style={{ margin: '-8px 0 24px', fontSize: 12 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span className="dim">Ask Trevor to explain:</span>
+        <span className="tv-insight-title">Ask Trevor to explain:</span>
         {ready.map((c) => (
-          <button key={c.key} className="btn btn-sm" disabled={state[c.key]?.busy} onClick={() => ask(c)}>
+          <button key={c.key} className="btn btn-sm tv-insight-btn" disabled={state[c.key]?.busy} onClick={() => ask(c)}>
             {state[c.key]?.busy ? 'Thinking…' : c.title}
           </button>
         ))}
@@ -37,7 +37,7 @@ export default function ExplainRow({ cards }) {
         const s = state[c.key]
         if (!s || s.busy) return null
         return (
-          <div key={c.key} style={{ marginTop: 8 }}>
+          <div key={c.key} className="tv-insight-note" style={{ marginTop: 8 }}>
             <strong>{c.title}</strong>{' '}
             {s.msg ? <span className="dim">{s.msg}</span> : (
               <>

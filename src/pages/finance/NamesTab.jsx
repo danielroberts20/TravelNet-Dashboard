@@ -110,7 +110,7 @@ export default function NamesTab({ onName, refreshKey, showToast, onChange }) {
       <Card title="Merchants worth naming">
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
           <span className="dim" style={{ fontSize: 12 }}>Seen at least twice, with no name yet. Most frequent first.</span>
-          <button className="btn btn-ghost btn-sm" disabled={asking || candidates.length === 0} onClick={suggest}>
+          <button className="btn btn-sm tv-insight-btn" disabled={asking || candidates.length === 0} onClick={suggest}>
             {asking ? 'Asking Trevor…' : 'Suggest names with Trevor'}
           </button>
         </div>
@@ -127,7 +127,7 @@ export default function NamesTab({ onName, refreshKey, showToast, onChange }) {
                   <td className="mono">{money(m.gbp)}</td>
                   <td>
                     {sugg[m.name] && (
-                      <button className="btn btn-sm" disabled={busy} title={sugg[m.name].why}
+                      <button className="btn btn-sm tv-insight-btn" disabled={busy} title={sugg[m.name].why}
                               onClick={() => accept(m, sugg[m.name].friendly_name)}>
                         Save as “{sugg[m.name].friendly_name}”
                       </button>

@@ -1163,3 +1163,11 @@ td:hover { white-space: normal; word-break: break-all; }
 .system-badge-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .system-badge-list li { display: flex; align-items: center; gap: 6px; }
 .system-badge-age { margin-left: auto; opacity: .7; }
+
+/* Trevor insights: everything Trevor writes or suggests (brief, failure notes, explanations, name suggestions) wears the
+   same purple as the Trevor page, so it is clear at a glance what came from the model. */
+.tv-insight { background: var(--trevor-lo) !important; border: 1px solid var(--trevor-line) !important; border-left: 3px solid var(--trevor) !important; }
+.tv-insight-title { color: var(--trevor) !important; }
+.tv-insight-btn { color: var(--trevor) !important; border: 1px solid var(--trevor-line) !important; background: var(--trevor-lo) !important; }
+.tv-insight-btn:hover:not(:disabled) { border-color: var(--trevor) !important; }
+.tv-insight-note { border-left: 2px solid var(--trevor-line); padding-left: 10px; }
