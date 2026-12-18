@@ -2493,14 +2493,15 @@ def travel_yml_post():
         if key not in parsed:
             return jsonify({"error": f"Missing required key: {key}"}), 400
 
+    # The period (TravelNet's periods table) owns the trip start. meta.trip_start stays in the file as a published
+    # mirror for the web build's countdown, so it is optional here, but a value that is present must still be a date.
     meta = parsed.get("meta") or {}
     trip_start = meta.get("trip_start")
-    if not trip_start:
-        return jsonify({"error": "meta.trip_start is required"}), 400
-    try:
-        datetime.strptime(str(trip_start), "%Y-%m-%d")
-    except ValueError:
-        return jsonify({"error": f"meta.trip_start must be YYYY-MM-DD, got: {trip_start!r}"}), 400
+    if trip_start:
+        try:
+            datetime.strptime(str(trip_start), "%Y-%m-%d")
+        except ValueError:
+            return jsonify({"error": f"meta.trip_start must be YYYY-MM-DD, got: {trip_start!r}"}), 400
 
     legs = parsed.get("legs") or []
     for i, leg in enumerate(legs):
