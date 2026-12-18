@@ -1326,10 +1326,60 @@ def crons_api():
     return jsonify({"jobs": jobs, "api_usage": api_usage})
 
 
+# Schedule page cache. Prefect's list calls take 1 to 4 s on the Pi (SQLite), so the combined
+# result is kept for a short time. A manual trigger clears it so the new run shows at once.
+_PREFECT_CACHE_TTL = 30
+_prefect_cache: dict = {"at": 0.0, "data": None}
+
+
+def _prefect_last_runs(dep_ids: list) -> tuple[dict, dict]:
+    """Most recent auto-scheduled and manual run per deployment.
+
+    One small query per deployment, run in parallel. A single global "newest 200 runs"
+    window is wrong here: the three flows that run every 5 to 15 minutes fill it, so
+    monthly and weekly deployments never appeared in it.
+    auto_scheduled=True is a run created by the Prefect scheduler; False is a manual trigger.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(dep_id):
+        resp = requests.post(
+            f"{PREFECT_API_URL}/flow_runs/filter",
+            auth=PREFECT_AUTH,
+            json={
+                "limit": 10,
+                "sort": "START_TIME_DESC",
+                "flow_runs": {
+                    "deployment_id": {"any_": [dep_id]},
+                    # Exclude pre-created cron runs (null start_time) so they
+                    # don't shadow PENDING/RUNNING/COMPLETED runs as last_run.
+                    "state": {"type": {"not_any_": ["SCHEDULED"]}},
+                },
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        return dep_id, resp.json()
+
+    last_auto: dict = {}
+    last_manual: dict = {}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for dep_id, runs in pool.map(one, dep_ids):
+            for run in runs:
+                if run.get("auto_scheduled", False):
+                    last_auto.setdefault(dep_id, run)
+                else:
+                    last_manual.setdefault(dep_id, run)
+    return last_auto, last_manual
+
+
 @app.route("/api/prefect/deployments")
 @login_required
 def prefect_deployments():
     """Proxy Prefect deployment list with last-run status for the Schedule page."""
+    cached = _prefect_cache["data"]
+    if cached is not None and time.time() - _prefect_cache["at"] < _PREFECT_CACHE_TTL:
+        return jsonify(cached)
     try:
         deps_resp = requests.post(
             f"{PREFECT_API_URL}/deployments/filter",
@@ -1343,39 +1393,7 @@ def prefect_deployments():
         if not deployments:
             return jsonify([])
 
-        dep_ids = [d["id"] for d in deployments]
-
-        runs_resp = requests.post(
-            f"{PREFECT_API_URL}/flow_runs/filter",
-            auth=PREFECT_AUTH,
-            json={
-                "limit": 200,
-                "sort": "START_TIME_DESC",
-                "flow_runs": {
-                    "deployment_id": {"any_": dep_ids},
-                    # Exclude pre-created cron runs (null start_time) so they
-                    # don't shadow PENDING/RUNNING/COMPLETED runs as last_run.
-                    "state": {"type": {"not_any_": ["SCHEDULED"]}},
-                },
-            },
-            timeout=10,
-        )
-        runs_resp.raise_for_status()
-
-        # Track most recent auto-scheduled run and most recent manual run separately.
-        # auto_scheduled=True  → created by the Prefect scheduler
-        # auto_scheduled=False → triggered manually (e.g. from this dashboard)
-        last_auto_by_dep:   dict = {}
-        last_manual_by_dep: dict = {}
-        for run in runs_resp.json():
-            dep_id   = run.get("deployment_id")
-            is_auto  = run.get("auto_scheduled", False)
-            if not dep_id:
-                continue
-            if is_auto and dep_id not in last_auto_by_dep:
-                last_auto_by_dep[dep_id] = run
-            elif not is_auto and dep_id not in last_manual_by_dep:
-                last_manual_by_dep[dep_id] = run
+        last_auto_by_dep, last_manual_by_dep = _prefect_last_runs([d["id"] for d in deployments])
 
         result = []
         for dep in sorted(deployments, key=lambda d: (d.get("name") or "").lower()):
@@ -1408,6 +1426,7 @@ def prefect_deployments():
                 "last_manual_run":_format_prefect_run(manual_run, tz_name) if manual_run else None,
             })
 
+        _prefect_cache["data"], _prefect_cache["at"] = result, time.time()
         return jsonify(result)
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect API error {e.response.status_code}"}), 502
@@ -1430,6 +1449,7 @@ def prefect_trigger_run(deployment_id):
         )
         resp.raise_for_status()
         data = resp.json()
+        _prefect_cache["data"] = None   # the Schedule page must show the new run on its next load
         return jsonify({"ok": True, "flow_run_id": data.get("id"), "name": data.get("name")})
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect returned {e.response.status_code}"}), 502
