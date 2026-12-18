@@ -7,6 +7,8 @@ import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
 import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
 import TrevorBriefCard from '../components/TrevorBriefCard'
+import TriageCard from '../components/TriageCard'
+import ExplainRow from '../components/overview/ExplainRow'
 import { useTime } from '../contexts/TimeContext'
 import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
 import { usePolling } from '../hooks/usePolling'
@@ -218,8 +220,10 @@ export default function Overview() {
       )}
 
       <TrevorBriefCard />
+      <TriageCard />
       <NeedsAttention items={attention} ready={attentionReady} />
       <DomainCards cards={cards} />
+      <ExplainRow cards={cards} />
 
       {/* Watchdog and Server status side by side */}
       <div className="grid grid-2" style={{ marginBottom: '24px', alignItems: 'start' }}>
