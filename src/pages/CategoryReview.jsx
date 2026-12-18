@@ -35,7 +35,7 @@ function ReviewRow({ item, categories, saved, onSave, busy }) {
             <div className="dim" style={{ fontSize: 12, wordBreak: 'break-word' }}>{item.description}</div>
           )}
           <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
-            {String(item.timestamp).slice(0, 10)} · {formatAmount(item)}
+            {item.source ? `${String(item.source).toUpperCase()} · ` : ''}{String(item.timestamp).slice(0, 10)} · {formatAmount(item)}
             {item.transaction_detail ? ` · ${item.transaction_detail}` : ''}
           </div>
         </div>
