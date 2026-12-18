@@ -6,6 +6,7 @@ import { StatTile } from '../components/StatTile'
 import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
 import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
+import TrevorBriefCard from '../components/TrevorBriefCard'
 import { useTime } from '../contexts/TimeContext'
 import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
 import { usePolling } from '../hooks/usePolling'
@@ -216,6 +217,7 @@ export default function Overview() {
         </div>
       )}
 
+      <TrevorBriefCard />
       <NeedsAttention items={attention} ready={attentionReady} />
       <DomainCards cards={cards} />
 
