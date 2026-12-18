@@ -2497,11 +2497,13 @@ def travel_yml_post():
     # mirror for the web build's countdown, so it is optional here, but a value that is present must still be a date.
     meta = parsed.get("meta") or {}
     trip_start = meta.get("trip_start")
-    if trip_start:
-        try:
-            datetime.strptime(str(trip_start), "%Y-%m-%d")
-        except ValueError:
-            return jsonify({"error": f"meta.trip_start must be YYYY-MM-DD, got: {trip_start!r}"}), 400
+    for key in ("trip_start", "trip_end"):   # trip_end is null while the trip is open
+        value = meta.get(key)
+        if value:
+            try:
+                datetime.strptime(str(value), "%Y-%m-%d")
+            except ValueError:
+                return jsonify({"error": f"meta.{key} must be YYYY-MM-DD, got: {value!r}"}), 400
 
     legs = parsed.get("legs") or []
     for i, leg in enumerate(legs):

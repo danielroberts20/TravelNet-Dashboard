@@ -51,3 +51,10 @@ def test_a_bad_trip_start_is_still_refused(client):
 def test_the_other_required_keys_are_still_required(client):
     r = client.post("/api/travel-yml", json={"content": "meta: {}\nlegs: []\n"}, headers=XHR)
     assert r.status_code == 400 and "map_route" in r.get_json()["error"]
+
+
+def test_trip_end_null_or_a_date_is_accepted_and_a_bad_one_refused(client):
+    assert _post(client, "  trip_end: null").status_code == 200
+    assert _post(client, '  trip_end: "2029-05-31"').status_code == 200
+    r = _post(client, '  trip_end: "next year"')
+    assert r.status_code == 400 and "meta.trip_end" in r.get_json()["error"]
