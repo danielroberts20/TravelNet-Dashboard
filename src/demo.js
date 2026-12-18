@@ -11,4 +11,4 @@ export const WATCHDOG_URL = DEMO
   : (import.meta.env.VITE_WATCHDOG_URL ?? 'https://watchdog.tail186ff8.ts.net')
 export const PREFECT_UI_URL = DEMO
   ? ''   // no Prefect UI exists in the demo; the Schedule page hides its link
-  : 'http://travelnet.tail186ff8.ts.net:4200/deployments'
+  : 'https://travelnet.tail186ff8.ts.net:8443/deployments'
