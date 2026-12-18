@@ -53,8 +53,8 @@ def add_run(conn, started, status="success", rho=0.4, lag1=True):
                              "VALUES (?, ?, 1, ?, ?, 20, ?)", (rid, view, fx, fy, int(fx == fy)))
     for i, d in enumerate(("2026-11-01", "2026-11-02", "2026-11-03")):
         cc = "us" if i == 2 else "au"
-        conn.execute("INSERT INTO ml_daily_features VALUES (?, ?, 'avg_hrv_ms', ?, 50, ?)", (rid, d, 50 + i, cc))
-        conn.execute("INSERT INTO ml_daily_features VALUES (?, ?, 'sleep_hours', ?, ?, ?)",
+        conn.execute("INSERT INTO ml_daily_features (run_id, date, feature, value, baseline, country_code) VALUES (?, ?, 'avg_hrv_ms', ?, 50, ?)", (rid, d, 50 + i, cc))
+        conn.execute("INSERT INTO ml_daily_features (run_id, date, feature, value, baseline, country_code) VALUES (?, ?, 'sleep_hours', ?, ?, ?)",
                      (rid, d, 7 + i, None if i == 2 else 7.5, cc))
     conn.commit()
     return rid
