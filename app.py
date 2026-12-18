@@ -2845,6 +2845,29 @@ def trevor_explain():
         return jsonify({"error": str(e)}), 503
 
 
+@app.route("/api/trevor/propose-names", methods=["POST"])
+@login_required
+def trevor_propose_names():
+    """Finance: suggested friendly names for the "Merchants worth naming" rows. Suggestions only; saving one goes through
+    the owner's existing name-rule route (/api/finance/aliases) when they tap Accept."""
+    body = request.get_json(silent=True) or {}
+    items = []
+    for m in (body.get("merchants") or [])[:12]:
+        name = str((m or {}).get("name") or "").strip()
+        if name:
+            items.append({"key": name, "raw_text": name[:200], "currency": str(m.get("currency") or "")[:8],
+                          "count": int(m.get("n") or 0), "usual_amount": m.get("amount") if isinstance(m.get("amount"), (int, float)) else None})
+    if not items:
+        return jsonify({"error": "merchants required"}), 400
+    try:
+        resp = requests.post(f"{TREVOR_URL}/insights/propose-names", headers=trevor_headers(), json={"items": items}, timeout=170)
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/trevor/triage")
 @login_required
 def trevor_triage():
