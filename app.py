@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import threading
 import time
 import shutil
 import psutil #type: ignore
@@ -1329,6 +1330,7 @@ def crons_api():
 # Schedule page cache. Prefect's list calls take 1 to 4 s on the Pi (SQLite), so the combined
 # result is kept for a short time. A manual trigger clears it so the new run shows at once.
 _PREFECT_CACHE_TTL = 30
+_PREFECT_STALE_MAX = 600
 _prefect_cache: dict = {"at": 0.0, "data": None}
 
 
@@ -1373,59 +1375,90 @@ def _prefect_last_runs(dep_ids: list) -> tuple[dict, dict]:
     return last_auto, last_manual
 
 
+def _build_prefect_deployments() -> list:
+    """Query Prefect for every deployment and its last runs (slow: the list alone takes about 1.3 s)."""
+    deps_resp = requests.post(
+        f"{PREFECT_API_URL}/deployments/filter",
+        auth=PREFECT_AUTH,
+        json={"limit": 200, "offset": 0},
+        timeout=10,
+    )
+    deps_resp.raise_for_status()
+    deployments = deps_resp.json()
+
+    if not deployments:
+        return []
+
+    last_auto_by_dep, last_manual_by_dep = _prefect_last_runs([d["id"] for d in deployments])
+
+    result = []
+    for dep in sorted(deployments, key=lambda d: (d.get("name") or "").lower()):
+        # Prefect 3.x uses a `schedules` list; fall back to legacy `schedule` dict
+        schedules    = dep.get("schedules") or []
+        active_sched = next((s for s in schedules if s.get("active")), None)
+        sched_inner  = (active_sched or {}).get("schedule") or dep.get("schedule") or {}
+        cron_expr    = sched_inner.get("cron")
+        tz_name      = sched_inner.get("timezone", "UTC") if cron_expr else "UTC"
+
+        schedule_data = {
+            "cron":           cron_expr,
+            "label":          _humanize_cron(cron_expr) if cron_expr else None,
+            "timezone":       tz_name,
+            "is_daily":       _cron_is_daily(cron_expr) if cron_expr else False,
+            "next_run_epoch": _cron_next_run(cron_expr, tz_name) if cron_expr else None,
+        } if cron_expr else None
+
+        auto_run   = last_auto_by_dep.get(dep["id"])
+        manual_run = last_manual_by_dep.get(dep["id"])
+
+        result.append({
+            "id":             dep["id"],
+            "name":           dep.get("name") or "",
+            "flow_name":      dep.get("flow_name") or "",
+            "description":    dep.get("description") or "",
+            "paused":         dep.get("paused", False) or dep.get("status") == "PAUSED",
+            "schedule":       schedule_data,
+            "last_auto_run":  _format_prefect_run(auto_run,   tz_name) if auto_run   else None,
+            "last_manual_run":_format_prefect_run(manual_run, tz_name) if manual_run else None,
+        })
+    return result
+
+
+_prefect_refreshing = threading.Lock()
+
+
+def _spawn(target) -> None:
+    threading.Thread(target=target, daemon=True).start()
+
+
+def _refresh_prefect_cache() -> None:
+    """Rebuild the cache in the background; one refresh at a time, failures leave the old data in place."""
+    if not _prefect_refreshing.acquire(blocking=False):
+        return
+    try:
+        _prefect_cache["data"], _prefect_cache["at"] = _build_prefect_deployments(), time.time()
+    except Exception:
+        pass
+    finally:
+        _prefect_refreshing.release()
+
+
 @app.route("/api/prefect/deployments")
 @login_required
 def prefect_deployments():
-    """Proxy Prefect deployment list with last-run status for the Schedule page."""
-    cached = _prefect_cache["data"]
-    if cached is not None and time.time() - _prefect_cache["at"] < _PREFECT_CACHE_TTL:
-        return jsonify(cached)
+    """Proxy Prefect deployment list with last-run status for the Schedule page.
+
+    Served from a cache: fresh for 30 s, and for up to 10 minutes after that it is returned at once while a
+    background refresh runs, so the page is not held up by Prefect's 1 to 3 s list call. Only a cold start
+    (or data older than 10 minutes) waits for Prefect."""
+    data, age = _prefect_cache["data"], time.time() - _prefect_cache["at"]
+    if data is not None and age < _PREFECT_CACHE_TTL:
+        return jsonify(data)
+    if data is not None and age < _PREFECT_STALE_MAX:
+        _spawn(_refresh_prefect_cache)
+        return jsonify(data)
     try:
-        deps_resp = requests.post(
-            f"{PREFECT_API_URL}/deployments/filter",
-            auth=PREFECT_AUTH,
-            json={"limit": 200, "offset": 0},
-            timeout=10,
-        )
-        deps_resp.raise_for_status()
-        deployments = deps_resp.json()
-
-        if not deployments:
-            return jsonify([])
-
-        last_auto_by_dep, last_manual_by_dep = _prefect_last_runs([d["id"] for d in deployments])
-
-        result = []
-        for dep in sorted(deployments, key=lambda d: (d.get("name") or "").lower()):
-            # Prefect 3.x uses a `schedules` list; fall back to legacy `schedule` dict
-            schedules    = dep.get("schedules") or []
-            active_sched = next((s for s in schedules if s.get("active")), None)
-            sched_inner  = (active_sched or {}).get("schedule") or dep.get("schedule") or {}
-            cron_expr    = sched_inner.get("cron")
-            tz_name      = sched_inner.get("timezone", "UTC") if cron_expr else "UTC"
-
-            schedule_data = {
-                "cron":           cron_expr,
-                "label":          _humanize_cron(cron_expr) if cron_expr else None,
-                "timezone":       tz_name,
-                "is_daily":       _cron_is_daily(cron_expr) if cron_expr else False,
-                "next_run_epoch": _cron_next_run(cron_expr, tz_name) if cron_expr else None,
-            } if cron_expr else None
-
-            auto_run   = last_auto_by_dep.get(dep["id"])
-            manual_run = last_manual_by_dep.get(dep["id"])
-
-            result.append({
-                "id":             dep["id"],
-                "name":           dep.get("name") or "",
-                "flow_name":      dep.get("flow_name") or "",
-                "description":    dep.get("description") or "",
-                "paused":         dep.get("paused", False) or dep.get("status") == "PAUSED",
-                "schedule":       schedule_data,
-                "last_auto_run":  _format_prefect_run(auto_run,   tz_name) if auto_run   else None,
-                "last_manual_run":_format_prefect_run(manual_run, tz_name) if manual_run else None,
-            })
-
+        result = _build_prefect_deployments()
         _prefect_cache["data"], _prefect_cache["at"] = result, time.time()
         return jsonify(result)
     except requests.HTTPError as e:
