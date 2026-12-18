@@ -9,6 +9,7 @@ import { BackendOffline, SessionExpired } from './BackendOffline'
 import HelpBox from './HelpBox'
 import { TimeModeSwitch } from './Time'
 import { useTime } from '../contexts/TimeContext'
+import SystemBadge from './SystemBadge'
 
 // Grouped: the day-to-day pages first (Overview, then one hub each for Finance, Location and Health, and the Journal),
 // then the machine, then the assistants. A `heading` entry is a small label, not a link.
@@ -79,6 +80,7 @@ export function Layout() {
         <div className="nav-logo">
           <div className="wordmark">TravelNet</div>
           <div className="sub">Admin Dashboard</div>
+          <SystemBadge />
         </div>
 
         <ul className="nav-links">

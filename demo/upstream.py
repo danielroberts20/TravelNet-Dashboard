@@ -169,6 +169,16 @@ def _backups():
             "remote": _backup("demo-backup.db.zst.age", 12.5, 6, 14), "stale_days": 3}
 
 
+
+def _system_status():
+    """A calm canned "System OK?" read for the demo (fixed ages, one source a little late)."""
+    rows = [("overland", "Overland location", "ok", 0.3), ("shortcuts_location", "Shortcuts location", "ok", 2.0),
+            ("health", "Health Auto Export", "ok", 5.0), ("bank_api", "Bank APIs", "ok", 1.0),
+            ("fx", "FX rates", "ok", 30.0), ("watchdog", "Watchdog heartbeat", "ok", 0.0)]
+    return {"state": "ok", "mode": "full", "as_of": "2026-01-01T12:00:00Z",
+            "sources": [{"key": k, "label": l, "state": st, "last_seen": None, "age_hours": a,
+                         "amber_after_hours": None, "red_after_hours": None} for k, l, st, a in rows]}
+
 def _status(db):
     rows = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("location_overland", "health_quantity", "transactions")}
     last = lambda q: (db.execute(q).fetchone() or [None])[0]  # noqa: E731
@@ -474,6 +484,8 @@ class FakeRequests:
                 return _config()
             if path == "/metadata/status":
                 return _status(db)
+            if path == "/metadata/system-status":
+                return _system_status()
             if path == "/metadata/backups":
                 return _backups()
             if path == "/metadata/health-gaps":
