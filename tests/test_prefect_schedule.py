@@ -1,5 +1,6 @@
 """/api/prefect/deployments: last run per deployment, even for rarely-run flows, and a short cache."""
 import os
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -63,3 +64,34 @@ def test_prefect_down_is_not_cached(client):
     with patch.object(dashboard.requests, "post", side_effect=dashboard.requests.ConnectionError("down")):
         assert client.get("/api/prefect/deployments").status_code == 503
     assert dashboard._prefect_cache["data"] is None
+
+
+def run_inline(target):
+    target()
+
+
+def test_stale_cache_is_returned_at_once_and_refreshed_in_the_background(client):
+    stale = [{"id": "old", "name": "Old"}]
+    dashboard._prefect_cache["data"], dashboard._prefect_cache["at"] = stale, time.time() - 120
+    with patch.object(dashboard.requests, "post", side_effect=fake_post) as post, \
+         patch.object(dashboard, "_spawn", run_inline):
+        body = client.get("/api/prefect/deployments").get_json()
+    assert body == stale                                   # the page is not held up
+    assert post.call_count > 0                             # but a refresh ran
+    assert {r["id"] for r in dashboard._prefect_cache["data"]} == {"d-frequent", "d-monthly"}
+
+
+def test_a_failed_background_refresh_keeps_the_old_data(client):
+    stale = [{"id": "old", "name": "Old"}]
+    dashboard._prefect_cache["data"], dashboard._prefect_cache["at"] = stale, time.time() - 120
+    with patch.object(dashboard.requests, "post", side_effect=dashboard.requests.ConnectionError("down")), \
+         patch.object(dashboard, "_spawn", run_inline):
+        assert client.get("/api/prefect/deployments").get_json() == stale
+    assert dashboard._prefect_cache["data"] == stale
+
+
+def test_data_older_than_ten_minutes_waits_for_prefect(client):
+    dashboard._prefect_cache["data"], dashboard._prefect_cache["at"] = [{"id": "old"}], time.time() - 3600
+    with patch.object(dashboard.requests, "post", side_effect=fake_post):
+        rows = client.get("/api/prefect/deployments").get_json()
+    assert {r["id"] for r in rows} == {"d-frequent", "d-monthly"}
