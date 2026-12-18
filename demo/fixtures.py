@@ -335,6 +335,7 @@ OVERRIDES = {
     "health_gap_events": {"status": "open"},
     "location_noise": {"reason": "accuracy_threshold", "tier": 1},
     "ml_location_segments": {"source": "model"},
+    "ml_baselines": {"scope": "country"},    # CHECK (kind, country)
     "visit_sub_places": {"source": "auto"},
     "category_feedback": {"verdict": "confirmed"},
     "review_queue": {"domain": "finance", "status": "open", "kind": "unique_amount", "title": "Unusual amount"},
