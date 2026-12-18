@@ -2826,6 +2826,39 @@ def trevor_brief_latest():
         return jsonify({"error": str(e)}), 503
 
 
+@app.route("/api/trevor/explain", methods=["POST"])
+@login_required
+def trevor_explain():
+    """"Explain this" on the Overview cards: relays the figures the card shows to Trevor and returns its explanation."""
+    body = request.get_json(silent=True) or {}
+    facts = body.get("facts")
+    subject = str(body.get("subject") or "")[:200]
+    if not subject or not isinstance(facts, dict) or len(json.dumps(facts)) > 6000:
+        return jsonify({"error": "subject and a small facts object are required"}), 400
+    try:
+        resp = requests.post(f"{TREVOR_URL}/insights/explain", headers=trevor_headers(), timeout=120,
+                             json={"feature": "explain", "subject": subject, "facts": facts})
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
+@app.route("/api/trevor/triage")
+@login_required
+def trevor_triage():
+    """Trevor's notes on recently failed flow runs (the Overview's "Recent failures, explained")."""
+    try:
+        resp = requests.get(f"{TREVOR_URL}/insights/explain/recent", headers=trevor_headers(), timeout=8,
+                            params={"feature": "triage", "limit": 5, "hours": 48})
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/trevor/chat", methods=["POST"])
 @login_required
 def trevor_chat():
