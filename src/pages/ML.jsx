@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiJson } from '../api'
 import FeatureCorrelations from '../components/FeatureCorrelations'
+import CoverageCard from '../components/CoverageCard'
 
 // ── Static data ───────────────────────────────────────────────────────────────
 
@@ -44,65 +45,10 @@ const STATUS_STYLE = {
   'Deployed':            { background: 'var(--green-lo)', color: 'var(--green)'   },
 }
 
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-const DOW_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 const DOMAINS_LIST = ['location', 'health', 'ml']
 const DOMAIN_LABEL = { location: 'Location', health: 'Health', ml: 'ML Outputs' }
-// Why a day's health is not complete (health_reason from /api/ml/completeness-heatmap)
-const HEALTH_REASON_LABEL = { not_closed: 'window still open', unresolved_gap: 'unresolved gap' }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function heatColor(score) {
-  if (score === 0) return '#1a1f2e'
-  if (score <= 2)  return 'rgba(240,184,61,0.35)'
-  if (score <= 4)  return 'rgba(52,196,124,0.50)'
-  return 'rgba(52,196,124,0.88)'
-}
-
-// Build a week-row calendar from sorted day data (last 90 days max)
-function buildCalendar(days) {
-  const slice = days.slice(-90)
-  if (!slice.length) return []
-  const dayMap = {}
-  slice.forEach(d => { dayMap[d.date] = d })
-
-  const [fy, fm, fd] = slice[0].date.split('-').map(Number)
-  const [ly, lm, ld] = slice[slice.length - 1].date.split('-').map(Number)
-  const first = new Date(Date.UTC(fy, fm - 1, fd))
-  const last  = new Date(Date.UTC(ly, lm - 1, ld))
-
-  const startDow = (first.getUTCDay() + 6) % 7   // Mon=0 … Sun=6
-  const gridStart = new Date(first)
-  gridStart.setUTCDate(gridStart.getUTCDate() - startDow)
-
-  const endDow = (last.getUTCDay() + 6) % 7
-  const gridEnd = new Date(last)
-  gridEnd.setUTCDate(gridEnd.getUTCDate() + (6 - endDow))
-
-  const weeks = []
-  const cur = new Date(gridStart)
-  let prevMonth = -1
-
-  while (cur <= gridEnd) {
-    const weekMonth = cur.getUTCMonth()
-    const monthLabel = weekMonth !== prevMonth ? MONTHS[weekMonth] : null
-    if (weekMonth !== prevMonth) prevMonth = weekMonth
-
-    const cells = []
-    for (let d = 0; d < 7; d++) {
-      const dateStr = [
-        cur.getUTCFullYear(),
-        String(cur.getUTCMonth() + 1).padStart(2, '0'),
-        String(cur.getUTCDate()).padStart(2, '0'),
-      ].join('-')
-      cells.push({ date: dateStr, data: dayMap[dateStr] || null })
-      cur.setUTCDate(cur.getUTCDate() + 1)
-    }
-    weeks.push({ cells, monthLabel })
-  }
-  return weeks
-}
 
 // ── Phase stepper ─────────────────────────────────────────────────────────────
 
@@ -269,140 +215,6 @@ function FeatureCard({ feature }) {
       )}
 
       <Sparkline values={feature.recent || []} />
-    </div>
-  )
-}
-
-// ── Section 2: Completeness heatmap ──────────────────────────────────────────
-
-function CompletenessHeatmap({ heatmap, loading, error }) {
-  const [tooltip, setTooltip] = useState(null)
-
-  if (error) {
-    return (
-      <div className="card" style={{ marginBottom: '24px' }}>
-        <div className="card-title">Data Collection Coverage</div>
-        <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--red)' }}>{error}</div>
-      </div>
-    )
-  }
-
-  const days   = heatmap?.days ?? []
-  const full   = days.filter(d => d.score === 5).length
-  const anyData = days.filter(d => d.score > 0).length
-  const weeks  = buildCalendar(days)
-
-  return (
-    <div className="card" style={{ marginBottom: '24px' }}>
-      <div style={{ marginBottom: '16px' }}>
-        <div className="card-title" style={{ marginBottom: '4px' }}>Data Collection Coverage</div>
-        {loading ? (
-          <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontFamily: 'var(--mono)' }}>Loading…</span>
-        ) : (
-          <span style={{ fontSize: '12px', color: 'var(--text-dim)' }}>
-            {full} fully-complete {full === 1 ? 'day' : 'days'} of {anyData} {anyData === 1 ? 'day' : 'days'} with any data
-          </span>
-        )}
-      </div>
-
-      {!loading && weeks.length === 0 && (
-        <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-dim)' }}>
-          No daily_summary rows yet.
-        </div>
-      )}
-
-      {weeks.length > 0 && (
-        <div style={{ overflowX: 'auto' }}>
-          {/* Day-of-week column headers */}
-          <div style={{ display: 'flex', marginBottom: '4px', marginLeft: '38px' }}>
-            {DOW_LABELS.map(d => (
-              <div key={d} style={{
-                width: '16px', height: '16px', marginRight: '3px', flexShrink: 0,
-                fontSize: '9px', fontFamily: 'var(--mono)', color: 'var(--text-dim)',
-                textAlign: 'center', lineHeight: '16px',
-              }}>{d[0]}</div>
-            ))}
-          </div>
-
-          {/* Calendar rows (week = row) */}
-          {weeks.map((week, wi) => (
-            <div key={wi} style={{ display: 'flex', alignItems: 'center', marginBottom: '3px' }}>
-              {/* Month label column */}
-              <div style={{
-                width: '34px', flexShrink: 0,
-                fontSize: '9px', fontFamily: 'var(--mono)', color: 'var(--text-dim)',
-                textAlign: 'right', paddingRight: '6px',
-              }}>
-                {week.monthLabel ?? ''}
-              </div>
-
-              {/* Day cells */}
-              {week.cells.map((cell, ci) => (
-                <div
-                  key={ci}
-                  style={{
-                    width: '16px', height: '16px', marginRight: '3px', flexShrink: 0,
-                    borderRadius: '2px',
-                    background: cell.data ? heatColor(cell.data.score) : '#0d0f14',
-                    cursor: cell.data ? 'default' : 'default',
-                    border: cell.data ? '1px solid rgba(255,255,255,.04)' : '1px solid transparent',
-                  }}
-                  onMouseEnter={e => {
-                    if (!cell.data) return
-                    setTooltip({ x: e.clientX, y: e.clientY, day: cell.data })
-                  }}
-                  onMouseMove={e => {
-                    if (!cell.data) return
-                    setTooltip(t => t ? { ...t, x: e.clientX, y: e.clientY } : null)
-                  }}
-                  onMouseLeave={() => setTooltip(null)}
-                />
-              ))}
-            </div>
-          ))}
-
-          {/* Legend */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontFamily: 'var(--mono)' }}>domains:</span>
-            {[0, 1, 2, 3, 4, 5].map(s => (
-              <div key={s} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <div style={{ width: '12px', height: '12px', borderRadius: '2px', background: s === 0 ? '#1a1f2e' : heatColor(s), border: '1px solid rgba(255,255,255,.06)' }} />
-                <span style={{ fontSize: '10px', color: 'var(--text-dim)', fontFamily: 'var(--mono)' }}>{s}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Floating tooltip */}
-      {tooltip && (
-        <div style={{
-          position: 'fixed', left: tooltip.x + 14, top: tooltip.y - 12,
-          background: 'var(--surface)', border: '1px solid var(--border2)',
-          borderRadius: '5px', padding: '8px 12px',
-          fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--text)',
-          zIndex: 1000, pointerEvents: 'none', whiteSpace: 'nowrap',
-          boxShadow: '0 4px 16px rgba(0,0,0,.4)',
-        }}>
-          <div style={{ color: 'var(--text-hi)', fontWeight: 600, marginBottom: '5px' }}>{tooltip.day.date}</div>
-          {[['health',   tooltip.day.health_complete],
-            ['location', tooltip.day.location_complete],
-            ['pi',       tooltip.day.pi_complete],
-            ['spend',    tooltip.day.spend_complete],
-            ['weather',  tooltip.day.weather_complete],
-          ].map(([name, val]) => (
-            <div key={name} style={{ color: val ? 'var(--green)' : 'var(--text-dim)', marginBottom: '2px' }}>
-              {val ? '✓' : '○'} {name}
-              {name === 'health' && !val && HEALTH_REASON_LABEL[tooltip.day.health_reason] && (
-                <span style={{ color: 'var(--yellow)' }}> ({HEALTH_REASON_LABEL[tooltip.day.health_reason]})</span>
-              )}
-            </div>
-          ))}
-          <div style={{ marginTop: '5px', color: 'var(--text-dim)', borderTop: '1px solid var(--border)', paddingTop: '5px' }}>
-            score: <span style={{ color: 'var(--text-hi)' }}>{tooltip.day.score}/5</span>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -679,7 +491,7 @@ export default function ML() {
         <PhaseIndicator current={0} />
       </div>
 
-      <CompletenessHeatmap
+      <CoverageCard
         heatmap={heatmap}
         loading={!heatmap && !heatError}
         error={heatError}
