@@ -1154,3 +1154,12 @@ td:hover { white-space: normal; word-break: break-all; }
 .help-composer { padding-top: 8px; }
 @media (max-width: 600px) { .help-panel { padding: 14px 14px 10px; } }
 @media (prefers-reduced-motion: reduce) { .help-overlay, .help-panel { animation: none; } }
+
+/* "System OK?" badge under the wordmark */
+.system-badge { margin-top: 10px; font-size: 11px; color: var(--text-dim); }
+.system-badge-btn { background: none; border: none; padding: 0; cursor: pointer; color: inherit; font: inherit;
+  display: inline-flex; align-items: center; gap: 6px; }
+.system-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.system-badge-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.system-badge-list li { display: flex; align-items: center; gap: 6px; }
+.system-badge-age { margin-left: auto; opacity: .7; }

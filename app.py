@@ -2563,6 +2563,19 @@ def status_proxy():
         return jsonify({"error": str(e)}), 503
 
 
+@app.route("/api/system-status")
+@login_required
+def system_status_proxy():
+    """The "System OK?" read for the sidebar badge: every source's last-seen against its cadence."""
+    try:
+        resp = requests.get(f"{FASTAPI_URL}/metadata/system-status", headers=fastapi_headers(), timeout=5)
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"FastAPI returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 # ── Backups ───────────────────────────────────────────────────────────────────
 
 
