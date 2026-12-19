@@ -52,3 +52,10 @@ def test_triage_asks_for_recent_triage_notes(client):
 def test_trevor_down_is_503(client):
     with patch.object(dashboard.requests, "post", side_effect=RuntimeError("down")):
         assert client.post("/api/trevor/explain", json={"subject": "s", "facts": {}}).status_code == 503
+
+
+def test_spend_story_asks_for_the_weekly_finance_insight(client):
+    with patch.object(dashboard.requests, "get", return_value=ok({"items": []})) as g:
+        assert client.get("/api/trevor/spend-story").status_code == 200
+    q = g.call_args.kwargs["params"]
+    assert q["feature"] == "finance" and q["subject_prefix"] == "weekly:" and q["limit"] == 1
