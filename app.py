@@ -2845,6 +2845,33 @@ def trevor_explain():
         return jsonify({"error": str(e)}), 503
 
 
+def merchant_context(conn, name: str) -> dict:
+    """What the owner's own data says about one merchant string: how it was categorised (most common first), where the card
+    was used and the amount range. This is what lets Trevor read a cryptic string by its category and place."""
+    expr = finance_hub._merchant_expr("t")
+    try:
+        cats = [dict(r) for r in conn.execute(
+            f"SELECT t.category AS category, t.sub_category AS sub_category, COUNT(*) AS n FROM transactions t WHERE {expr} = ? "
+            "AND t.category IS NOT NULL GROUP BY 1, 2 ORDER BY n DESC LIMIT 4", (name,)).fetchall()]
+        places = [dict(r) for r in conn.execute(
+            f"SELECT COALESCE(NULLIF(p.suburb, ''), NULLIF(p.city, ''), p.locality) AS place, p.country AS country, COUNT(*) AS n "
+            f"FROM transactions t JOIN places p ON p.id = t.place_id WHERE {expr} = ? GROUP BY 1, 2 ORDER BY n DESC LIMIT 4", (name,)).fetchall()]
+        amt = conn.execute(f"SELECT MIN(t.amount) AS min, MAX(t.amount) AS max FROM transactions t WHERE {expr} = ?", (name,)).fetchone()
+    except Exception:
+        return {}
+    return {"categories": cats, "places": [p for p in places if p["place"]], "amounts": dict(amt) if amt else {}}
+
+
+def owner_name_examples(conn, limit: int = 12) -> list:
+    """Names the owner has already given (rules first): a style guide for new suggestions."""
+    try:
+        rows = conn.execute("SELECT friendly_name FROM transaction_aliases WHERE friendly_name IS NOT NULL "
+                            "ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+    except Exception:
+        return []
+    return [r[0] for r in rows if r[0]]
+
+
 @app.route("/api/trevor/propose-names", methods=["POST"])
 @login_required
 def trevor_propose_names():
@@ -2852,15 +2879,31 @@ def trevor_propose_names():
     the owner's existing name-rule route (/api/finance/aliases) when they tap Accept."""
     body = request.get_json(silent=True) or {}
     items = []
-    for m in (body.get("merchants") or [])[:12]:
-        name = str((m or {}).get("name") or "").strip()
-        if name:
-            items.append({"key": name, "raw_text": name[:200], "currency": str(m.get("currency") or "")[:8],
-                          "count": int(m.get("n") or 0), "usual_amount": m.get("amount") if isinstance(m.get("amount"), (int, float)) else None})
+    style = []
+    try:
+        conn = get_db(10)
+    except Exception:
+        conn = None
+    try:
+        for m in (body.get("merchants") or [])[:12]:
+            name = str((m or {}).get("name") or "").strip()
+            if not name:
+                continue
+            item = {"key": name, "raw_text": name[:200], "currency": str(m.get("currency") or "")[:8],
+                    "count": int(m.get("n") or 0), "usual_amount": m.get("amount") if isinstance(m.get("amount"), (int, float)) else None}
+            if conn is not None:
+                item.update(merchant_context(conn, name))
+            items.append(item)
+        if conn is not None:
+            style = owner_name_examples(conn)
+    finally:
+        if conn is not None:
+            conn.close()
     if not items:
         return jsonify({"error": "merchants required"}), 400
     try:
-        resp = requests.post(f"{TREVOR_URL}/insights/propose-names", headers=trevor_headers(), json={"items": items}, timeout=170)
+        resp = requests.post(f"{TREVOR_URL}/insights/propose-names", headers=trevor_headers(),
+                             json={"items": items, "style_examples": style}, timeout=170)
         if resp.ok:
             return jsonify(resp.json())
         return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
