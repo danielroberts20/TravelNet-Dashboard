@@ -2911,6 +2911,20 @@ def trevor_propose_names():
         return jsonify({"error": str(e)}), 503
 
 
+@app.route("/api/trevor/spend-story")
+@login_required
+def trevor_spend_story():
+    """Trevor's latest weekly spending story (the Finance overview card)."""
+    try:
+        resp = requests.get(f"{TREVOR_URL}/insights/explain/recent", headers=trevor_headers(), timeout=8,
+                            params={"feature": "finance", "subject_prefix": "weekly:", "limit": 1, "hours": 720})
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/trevor/triage")
 @login_required
 def trevor_triage():

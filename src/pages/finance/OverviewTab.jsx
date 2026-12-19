@@ -1,4 +1,5 @@
 import { Card } from '../../components/Card'
+import SpendStoryCard from './SpendStoryCard'
 import { StatTile } from '../../components/StatTile'
 import { money, sparkPoints } from '../../hubStatus'
 
@@ -13,6 +14,7 @@ export default function OverviewTab({ summary }) {
 
   return (
     <div>
+      <SpendStoryCard />
       <div className="grid grid-4" style={{ marginBottom: 20 }}>
         <StatTile label={`Spent, ${days} days`} value={money(w.spent)} sub={`about ${money(average)} a day`} />
         <StatTile label={`Received, ${days} days`} value={money(w.received)} sub="excluding transfers between accounts" />
