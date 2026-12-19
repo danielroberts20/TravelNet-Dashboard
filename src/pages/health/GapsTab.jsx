@@ -26,7 +26,7 @@ export default function GapsTab({ onChange, showToast }) {
 
   useEffect(() => {
     apiJson('/api/prefect/deployments')
-      .then((deps) => setRecoverId(Array.isArray(deps) ? (deps.find((d) => d.name === 'recover-health-gaps')?.id ?? null) : null))
+      .then((deps) => setRecoverId(Array.isArray(deps) ? (deps.find((d) => String(d.name || '').toLowerCase().replace(/[^a-z]/g, '') === 'recoverhealthgaps')?.id ?? null) : null))
       .catch(() => setRecoverId(null))
   }, [])
 
