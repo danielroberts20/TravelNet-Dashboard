@@ -87,6 +87,50 @@ function Summary({ item }) {
   )
 }
 
+const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+
+/** Everything the finder recorded for an item. A finance mismatch shows its two sources side by side. */
+function Details({ item }) {
+  const p = item.payload || {}
+  const th = { textAlign: 'left', padding: '2px 12px 2px 0', fontWeight: 600 }
+  const td = { padding: '2px 12px 2px 0' }
+  const table = { fontFamily: 'var(--mono)', fontSize: 12, borderCollapse: 'collapse' }
+  if (p.api !== undefined || p.manual !== undefined) {
+    const a = p.api, m = p.manual
+    const keys = [...new Set([...Object.keys(a || {}), ...Object.keys(m || {})])]
+    return (
+      <div style={{ marginTop: 10, overflowX: 'auto' }}>
+        <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>Found by the check: {fmt(p.type).replaceAll('_', ' ')}. Differences are marked.</div>
+        <table style={table}>
+          <thead><tr><th style={th} /><th style={th}>Bank API</th><th style={th}>Manual / import</th></tr></thead>
+          <tbody>
+            {keys.map((k) => {
+              const differs = fmt(a && a[k]) !== fmt(m && m[k])
+              return (
+                <tr key={k} style={differs ? { color: 'var(--yellow)' } : undefined}>
+                  <td style={td} className="dim">{k}{differs ? ' ≠' : ''}</td><td style={td}>{a ? fmt(a[k]) : 'no matching row'}</td><td style={td}>{m ? fmt(m[k]) : 'no matching row'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+  const entries = Object.entries(p)
+  return (
+    <div style={{ marginTop: 10, overflowX: 'auto' }}>
+      <table style={table}>
+        <tbody>
+          <tr><td style={td} className="dim">reference</td><td style={td}>{item.ref_key}</td></tr>
+          {entries.map(([k, v]) => <tr key={k}><td style={td} className="dim">{k}</td><td style={td}>{fmt(v)}</td></tr>)}
+          {entries.length === 0 && <tr><td style={td} className="dim" colSpan={2}>The finder recorded nothing more.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /**
  * The shared review queue for one domain. `actions(item)` may return extra buttons for a kind, such as "Name it…".
  * Resolve means "I dealt with it"; dismiss means "not a problem" and the finder will not raise it again.
@@ -94,6 +138,8 @@ function Summary({ item }) {
 export default function ReviewQueue({ domain, actions, onChange }) {
   const { data, error, loading, reload } = usePolling(`/api/review-queue?domain=${domain}&status=open&limit=100`, 30000)
   const [busy, setBusy] = useState(null)
+  const [open, setOpen] = useState(() => new Set())
+  const toggle = (id) => setOpen((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
   const { showToast, Toast } = useToast()
   const items = data?.items || []
 
@@ -126,8 +172,10 @@ export default function ReviewQueue({ domain, actions, onChange }) {
               <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>{agoLabel(item.created_at)}</div>
             </div>
           </div>
+          {open.has(item.id) && <Details item={item} />}
           <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {actions && actions(item)}
+            <button className="btn btn-ghost btn-sm" onClick={() => toggle(item.id)}>{open.has(item.id) ? 'Hide details' : 'Details'}</button>
             <button className="btn btn-ghost btn-sm" disabled={busy === item.id} onClick={() => act(item, 'dismiss')}>
               Not a problem
             </button>
