@@ -42,8 +42,13 @@ export default function ExplainRow({ cards }) {
             {s.msg ? <span className="dim">{s.msg}</span> : (
               <>
                 <span>{s.e.summary}</span>
-                {s.e.reasons.length > 0 && <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{s.e.reasons.map((r, i) => <li key={i}>{r.text}</li>)}</ul>}
-                {s.e.uncertainty && <div className="dim">{s.e.uncertainty}</div>}
+                {(s.e.reasons.length > 0 || s.e.uncertainty) && (
+                  <details style={{ marginTop: 4 }}>
+                    <summary className="tv-insight-toggle" style={{ display: 'inline' }}>Details</summary>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{s.e.reasons.map((r, i) => <li key={i}>{r.text}</li>)}</ul>
+                    {s.e.uncertainty && <div className="dim">{s.e.uncertainty}</div>}
+                  </details>
+                )}
               </>
             )}
           </div>
