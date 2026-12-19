@@ -243,3 +243,14 @@ test('domainCards: unknown until loaded, worst line decides', () => {
   assert.equal(h.to, '/health')
   assert.equal(cards.find((c) => c.key === 'finance').lines.length, 0)
 })
+
+test('attentionItems: transactions use the monthly-export limit, not 48 h', () => {
+  const at = (d) => new Date(NOW - d * 86400000).toISOString()
+  const mk = (d) => attentionItems({
+    status: { last_upload: { transactions: at(d) } },
+    backups: { stale_days_by_source: { revolut: 35, wise: 35, commbank: 35 } },
+    now: NOW,
+  })
+  assert.deepEqual(mk(10), [])
+  assert.deepEqual(mk(40).map((i) => i.key), ['uploads'])
+})

@@ -344,6 +344,14 @@ export const UPLOAD_LABELS = {
   workouts: 'Workouts',
 }
 
+/** Per-source stale limit in days, or undefined for the default 48 h. Transactions come from manual monthly exports (Revolut, Wise, CommBank), so they use the longest of those limits. Revisit once bank feeds are API-driven. */
+function uploadLimitDays(key, backups) {
+  const by = backups?.stale_days_by_source || {}
+  if (key === 'fx_rates') return by.fx
+  if (key === 'transactions') return Math.max(by.revolut || 0, by.wise || 0, by.commbank || 0) || 35
+  return undefined
+}
+
 /** Colour word for how old an upload is: red past 48 h, yellow past 25 h. A source with its own limit (days) turns red past it. */
 export function staleVariant(ts, limitDays, now = Date.now()) {
   const t = ts == null ? NaN : typeof ts === 'number' ? ts * 1000 : Date.parse(ts)
@@ -388,7 +396,7 @@ export function attentionItems({ counts, watchdog, status, backups, logs, now = 
   if (status?.last_upload) {
     const stale = Object.entries(UPLOAD_LABELS)
       .filter(([key]) => status.last_upload[key] !== undefined)
-      .filter(([key]) => staleVariant(status.last_upload[key], key === 'fx_rates' ? backups?.stale_days_by_source?.fx : undefined, now) === 'red')
+      .filter(([key]) => staleVariant(status.last_upload[key], uploadLimitDays(key, backups), now) === 'red')
       .map(([, label]) => label)
     if (stale.length) items.push({ key: 'uploads', severity: 'warn', to: '/backups', text: `No recent upload: ${stale.join(', ')}` })
   }
