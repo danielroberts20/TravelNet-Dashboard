@@ -220,6 +220,71 @@ CREATE TABLE daily_summary (
                         DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 , temp_avg_c REAL, shortwave_radiation_avg_wm2 REAL, relative_humidity_avg_pct REAL, surface_pressure_avg_hpa REAL, daylight_duration_s REAL, sunshine_duration_s REAL, journal_written INTEGER, journal_entry_count INTEGER, journal_retro INTEGER, journal_complete INTEGER NOT NULL DEFAULT 0, period_id INTEGER REFERENCES periods(id));
 
+CREATE TABLE derived_watch_status (
+    device_id           TEXT PRIMARY KEY,           -- the watch
+    likely_dead         INTEGER NOT NULL DEFAULT 0,
+    reason              TEXT NOT NULL,              -- a short code, see device_events/derive.py
+    since               TEXT NOT NULL,              -- when likely_dead last changed
+    evaluated_at        TEXT NOT NULL,
+    last_sample_at      TEXT,                       -- the watch's newest battery sample (device time, or receipt time if skewed)
+    last_level          REAL,
+    last_charging_state TEXT,
+    phone_last_seen_at  TEXT,                       -- the server last heard the phone (heartbeat or battery sample)
+    health_gap          INTEGER,                    -- 1: an open/confirmed watch_vitals gap agrees; NULL: not known
+    notified_at         TEXT                        -- the push for the current likely_dead state, if sent
+);
+
+CREATE TABLE device_alert_state (
+    kind          TEXT NOT NULL,                    -- 'heartbeat_missing'
+    device_id     TEXT NOT NULL,
+    since         TEXT NOT NULL,
+    last_alert_at TEXT NOT NULL,
+    PRIMARY KEY (kind, device_id)
+);
+
+CREATE TABLE device_battery_samples (
+    id                   TEXT PRIMARY KEY,                 -- the item's UUID, lower case
+    device_id            TEXT NOT NULL,
+    user_id              TEXT,                             -- reserved for multi-user; NULL for now
+    device_kind          TEXT NOT NULL CHECK (device_kind IN ('phone','watch')),
+    level                REAL NOT NULL CHECK (level >= 0 AND level <= 1),
+    charging_state       TEXT NOT NULL CHECK (charging_state IN ('unplugged','charging','full','unknown')),
+    is_low_power_mode    INTEGER CHECK (is_low_power_mode IN (0,1)),
+    recorded_at          TEXT NOT NULL,                    -- the device's clock, UTC
+    created_at           TEXT NOT NULL,                    -- when the app queued the item, the device's clock
+    received_at          TEXT NOT NULL,                    -- the server's clock
+    token_id             TEXT,                             -- which device token uploaded it
+    clock_skew           INTEGER NOT NULL DEFAULT 0,       -- 1: the device clock looks wrong (see DEVICE_CLOCK_SKEW_SECONDS)
+    skew_seconds         REAL                              -- device clock minus server clock, when the batch said its time
+);
+
+CREATE TABLE device_heartbeats (
+    id                   TEXT PRIMARY KEY,
+    device_id            TEXT NOT NULL,
+    user_id              TEXT,
+    sent_at              TEXT NOT NULL,                    -- the device's clock, UTC
+    last_sync_at         TEXT,
+    permission_status    TEXT NOT NULL CHECK (permission_status IN ('granted','denied','notDetermined')),
+    is_watch_linked      INTEGER NOT NULL CHECK (is_watch_linked IN (0,1)),
+    app_version          TEXT NOT NULL,
+    created_at           TEXT NOT NULL,
+    received_at          TEXT NOT NULL,
+    token_id             TEXT,
+    clock_skew           INTEGER NOT NULL DEFAULT 0,
+    skew_seconds         REAL
+);
+
+CREATE TABLE device_tokens (
+    token_id      TEXT PRIMARY KEY,
+    label         TEXT NOT NULL,                  -- a human name, e.g. "iPhone"; never the secret
+    token_hash    TEXT NOT NULL UNIQUE,           -- sha256 hex of the whole token
+    scope         TEXT NOT NULL DEFAULT 'device-events:write',
+    allowed_device_ids TEXT NOT NULL DEFAULT '[]',   -- JSON list: the only deviceIDs this token may upload for
+    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    last_seen_at  TEXT,
+    revoked_at    TEXT
+);
+
 CREATE TABLE flights (
                     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
                     origin_iata         TEXT NOT NULL, -- ISO 3166-3 airport code, e.g. "LHR"
@@ -763,6 +828,25 @@ CREATE TABLE schema_version (
                     note        TEXT
                 );
 
+CREATE TABLE spend_notes (
+    id               TEXT PRIMARY KEY,               -- sha256 of the note's content (idempotency key)
+    token_id         TEXT,
+    bank             TEXT NOT NULL,                  -- 'commbank', 'wise', 'revolut', or whatever the Shortcut said
+    noted_at         TEXT NOT NULL,                  -- the phone's clock, UTC ISO with Z
+    received_at      TEXT NOT NULL,                  -- the server's clock
+    description      TEXT NOT NULL,                  -- what Dan said he bought
+    notification_title TEXT,
+    notification_text  TEXT,                         -- raw, as the notification showed it
+    parse_status     TEXT NOT NULL CHECK (parse_status IN ('parsed', 'unparsed', 'not_a_spend')),
+    amount           REAL,                           -- positive spend amount, in `currency`
+    currency         TEXT,
+    merchant         TEXT,
+    status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'matched', 'ambiguous', 'expired')),
+    matched_tx_id    TEXT,
+    matched_tx_source   TEXT,
+    matched_tx_currency TEXT
+);
+
 CREATE TABLE state_of_mind (
                     id              TEXT PRIMARY KEY,
                     kind            TEXT NOT NULL,
@@ -847,7 +931,38 @@ CREATE TABLE transactions (
         category            TEXT,
         sub_category        TEXT,
         confidence          REAL,
-        raw                 TEXT NOT NULL, provider TEXT, external_id TEXT,
+        raw                 TEXT NOT NULL, provider TEXT, external_id TEXT, bank_code TEXT, booking_date TEXT, value_date TEXT, entry_reference TEXT, upstream_id TEXT, provider_category TEXT, provider_confidence REAL, brand_domain TEXT,
+        PRIMARY KEY (id, currency, source)
+    );
+
+CREATE TABLE transactions_manual (
+        id                  TEXT NOT NULL,
+        source              TEXT NOT NULL,
+        bank                TEXT NOT NULL,
+        timestamp           TEXT NOT NULL,
+        amount              REAL NOT NULL,
+        currency            TEXT NOT NULL,
+        amount_gbp          REAL,
+        amount_normalised   REAL,
+        description         TEXT,
+        payment_reference   TEXT,
+        payer               TEXT,
+        payee               TEXT,
+        merchant            TEXT,
+        fees                REAL DEFAULT 0.0,
+        transaction_type    TEXT,
+        transaction_detail  TEXT,
+        state               TEXT,
+        is_internal         INTEGER DEFAULT 0,
+        is_interest         INTEGER DEFAULT 0,
+        running_balance     REAL,
+        place_id            INTEGER,
+        col_id              INTEGER,
+        category            TEXT,
+        sub_category        TEXT,
+        confidence          REAL,
+        raw                 TEXT NOT NULL,
+        diverted_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
         PRIMARY KEY (id, currency, source)
     );
 
@@ -881,7 +996,7 @@ CREATE TABLE transactions_staging (
         provider            TEXT,
         external_id         TEXT,
         bank_account_id     INTEGER REFERENCES bank_accounts(id),
-        fetched_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        fetched_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), bank_code TEXT, booking_date TEXT, value_date TEXT, entry_reference TEXT, upstream_id TEXT, provider_category TEXT, provider_confidence REAL, brand_domain TEXT,
         PRIMARY KEY (id, currency, source)
     );
 
@@ -1083,6 +1198,12 @@ CREATE INDEX idx_daily_summary_date ON daily_summary(date);
 
 CREATE INDEX idx_daily_summary_period ON daily_summary(period_id);
 
+CREATE INDEX idx_dbs_device_recorded ON device_battery_samples(device_id, recorded_at);
+
+CREATE INDEX idx_dbs_kind_received ON device_battery_samples(device_kind, received_at);
+
+CREATE INDEX idx_dhb_device_received ON device_heartbeats(device_id, received_at);
+
 CREATE INDEX idx_feedback_reviewed ON category_feedback(reviewed_at);
 
 CREATE INDEX idx_flights_departed
@@ -1253,6 +1374,8 @@ CREATE INDEX idx_som_start
 CREATE INDEX idx_som_valence
                     ON state_of_mind(valence);
 
+CREATE INDEX idx_spend_notes_status ON spend_notes(status, noted_at);
+
 CREATE INDEX idx_sub_places_known_place_id
                     ON sub_places(known_place_id);
 
@@ -1273,6 +1396,8 @@ CREATE INDEX idx_txn_currency   ON transactions(currency);
 
 CREATE INDEX idx_txn_is_internal_1
         ON transactions(timestamp) WHERE is_internal = 1;
+
+CREATE INDEX idx_txn_manual_source ON transactions_manual(source, currency, timestamp);
 
 CREATE INDEX idx_txn_no_gbp
         ON transactions(timestamp) WHERE amount_gbp IS NULL;
