@@ -2061,6 +2061,7 @@ LOCATION_POINTS_SQL = """
                        o.battery_level AS battery, o.horizontal_accuracy AS accuracy
                 FROM location_overland o
                 WHERE o.timestamp >= ? AND o.timestamp <= ?
+                  AND NOT EXISTS (SELECT 1 FROM location_noise n WHERE n.overland_id = o.id)
                 UNION ALL
                 SELECT 'shortcuts', s.timestamp, s.latitude, s.longitude,
                        NULL, NULL, CAST(s.battery AS REAL) / 100.0, NULL

@@ -15,6 +15,7 @@ def conn():
         CREATE TABLE location_overland (id INTEGER PRIMARY KEY, timestamp TEXT, latitude REAL, longitude REAL,
             motion TEXT, speed REAL, battery_level REAL, horizontal_accuracy REAL);
         CREATE TABLE location_shortcuts (id INTEGER PRIMARY KEY, timestamp TEXT, latitude REAL, longitude REAL, battery REAL);
+        CREATE TABLE location_noise (id INTEGER PRIMARY KEY, overland_id INTEGER NOT NULL, tier INTEGER NOT NULL, reason TEXT NOT NULL);
     """)
     yield c
     c.close()
@@ -56,3 +57,21 @@ def test_an_early_overland_point_does_not_hide_the_rest_of_the_day(conn):
 
 def test_the_old_datetime_form_is_gone():
     assert "datetime(s.timestamp" not in dashboard.LOCATION_POINTS_SQL
+
+
+@pytest.mark.parametrize("tier", [1, 2, 3])
+def test_flagged_overland_fixes_are_not_drawn(conn, tier):
+    overland(conn, "2026-12-01T10:00:00Z")
+    overland(conn, "2026-12-01T10:00:06Z")
+    bad = conn.execute("SELECT id FROM location_overland WHERE timestamp = '2026-12-01T10:00:06Z'").fetchone()[0]
+    conn.execute("INSERT INTO location_noise (overland_id, tier, reason) VALUES (?, ?, 'x')", (bad, tier))
+    assert [p[1] for p in points(conn)] == ["2026-12-01T10:00:00Z"]
+
+
+def test_a_flagged_overland_fix_still_counts_for_the_shortcuts_duplicate_rule(conn):
+    # same rule as location_unified_clean: a Shortcuts point near ANY Overland fix, flagged or not, is a duplicate
+    overland(conn, "2026-12-01T13:30:00Z")
+    bad = conn.execute("SELECT id FROM location_overland").fetchone()[0]
+    conn.execute("INSERT INTO location_noise (overland_id, tier, reason) VALUES (?, 3, 'x')", (bad,))
+    shortcuts(conn, "2026-12-01T13:31:00Z")
+    assert points(conn) == []
