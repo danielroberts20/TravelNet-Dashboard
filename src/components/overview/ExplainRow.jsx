@@ -13,7 +13,7 @@ export default function ExplainRow({ cards }) {
     try {
       const day = new Date().toISOString().slice(0, 10)
       const d = await apiJson('/api/trevor/explain', {
-        method: 'POST',
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subject: `card:${card.key}:${day}`, facts: { card: card.title, date: day, lines: card.lines.map((l) => ({ label: l.label, value: l.value, status: l.status })) } }),
       })
       const e = d.insight?.explanation
