@@ -87,6 +87,11 @@ export default function TransactionsTab({ summary, onName, refreshKey }) {
                     {t.display_name && (t.merchant || t.description) && (
                       <div className="dim" style={{ fontSize: 11 }}>{t.merchant || t.description}</div>
                     )}
+                    {t.note && (
+                      <div style={{ fontSize: 12, marginTop: 3, color: 'var(--text-hi)' }} title={t.note_at ? `Noted ${String(t.note_at).slice(0, 16).replace('T', ' ')} UTC` : undefined}>
+                        <span aria-hidden="true">📝 </span>{t.note}
+                      </div>
+                    )}
                   </td>
                   <td className="mono" style={{ whiteSpace: 'nowrap' }}>
                     {money(t.amount, t.currency)}

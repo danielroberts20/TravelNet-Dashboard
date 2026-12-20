@@ -130,10 +130,11 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
 def list_transactions(conn, table_exists, args) -> dict:
     """The transaction list for the Transactions tab. ``args`` is the query string (a werkzeug MultiDict)."""
     annotated = table_exists(conn, "transaction_annotations")
+    noted = table_exists(conn, "spend_notes")       # the Shortcut's "what did you buy" notes, paired with a transaction
     where, params = ["1 = 1"], []
     q = (args.get("q") or "").strip()
     if q:
-        cols = ["t.merchant", "t.description", "t.payee"] + (["a.display_name"] if annotated else [])
+        cols = ["t.merchant", "t.description", "t.payee"] + (["a.display_name"] if annotated else []) + (["sn.description"] if noted else [])
         where.append("(" + " OR ".join(f"{c} LIKE ?" for c in cols) + ")")
         params += [f"%{q}%"] * len(cols)
     for col, key in (("t.source", "source"), ("t.currency", "currency")):
@@ -166,6 +167,11 @@ def list_transactions(conn, table_exists, args) -> dict:
         "LEFT JOIN known_places kp ON kp.id = a.known_place_id LEFT JOIN sub_places sp ON sp.id = a.sub_place_id"
         if annotated else ""
     )
+    if noted:     # one note per transaction: the matcher never pairs two notes with the same id
+        joins += " LEFT JOIN spend_notes sn ON sn.status = 'matched' AND sn.matched_tx_id = t.id"
+        named_cols += ", sn.description AS note, sn.noted_at AS note_at"
+    else:
+        named_cols += ", NULL AS note, NULL AS note_at"
     sql_from = f"FROM transactions t {joins} WHERE {' AND '.join(where)}"
     total = conn.execute(f"SELECT COUNT(*) {sql_from}", params).fetchone()[0]
     items = _rows(
