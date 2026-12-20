@@ -97,6 +97,49 @@ def _health_gap_events():
     ]
 
 
+def _demo_mismatch(base):
+    """An invented finance mismatch with a stored explanation, shaped like the real ones (the demo's writes are refused)."""
+    def side(src, i, day, amt, extra=None):
+        return {"id": i, "source": src, "timestamp": day, "amount": amt, "currency": "GBP", "description": "Demo Bakery",
+                "merchant": "Demo Bakery", **(extra or {})}
+    day = (base - timedelta(days=3)).strftime("%Y-%m-%dT10:00:00Z")
+    api, man = side("demo_api", "api-1", day, -10.0), side("demo", "stmt-1", day, -10.2)
+    rows = [{"field": f, "api": a, "manual": m, "differs": a != m} for f, a, m in (
+        ("Date", day[:10], day[:10]), ("Amount", -10.0, -10.2), ("Currency", "GBP", "GBP"), ("Description", "Demo Bakery", "Demo Bakery"),
+        ("Merchant", "Demo Bakery", "Demo Bakery"), ("Source", "demo_api", "demo"), ("Id", "api-1", "stmt-1"))]
+    actions = [
+        {"id": "accept_api", "label": "Accept the API version", "reversible": True, "needs": [], "defaults": {},
+         "consequence": "Records that the bank API's figure is right and closes this item. Your ledger still comes from the statement upload, so no money rows change. Reversible."},
+        {"id": "accept_statement", "label": "Accept the statement version", "reversible": True, "needs": [], "defaults": {},
+         "consequence": "Records that the statement's figure is right and the API row is intentionally different; closes this item. No money rows change. Reversible."},
+        {"id": "edit", "label": "Edit the ledger row", "reversible": True, "needs": ["amount", "timestamp", "description"],
+         "defaults": {"amount": -10.0}, "consequence": "Updates the ledger amount from -10.20 to -10.00 GBP (GBP recomputed). Takes a database snapshot first and stores the old values."},
+        {"id": "dismiss", "label": "Dismiss with a reason", "reversible": True, "needs": ["reason"], "defaults": {},
+         "consequence": "Closes this item and it is never raised again. The reason is kept in the history. Reversible."},
+        {"id": "snooze", "label": "Snooze", "reversible": True, "needs": ["until"], "defaults": {"until": "next_upload"},
+         "consequence": "Hides it until the date you pick, or until the next statement upload for this account. It returns by itself."},
+        {"id": "ask_later", "label": "Ask me later", "reversible": True, "needs": [], "defaults": {},
+         "consequence": "Moves it to the bottom of the list without deciding."}]
+    explanation = {
+        "version": 1, "type": "amount_mismatch", "hash": "demo",
+        "headline": "The bank API says you paid 10.00 GBP at Demo Bakery on " + f"{(base - timedelta(days=3)).day} {(base - timedelta(days=3)):%b %Y}" + "; your statement shows 10.20 GBP.",
+        "reason": "Same merchant and day, but the amounts differ by 0.20 (2.0%), and the statement's fee does not account for it.",
+        "cause": None, "evidence": {"rows": rows, "diff": {"amount": -0.2, "percent": -2.0, "days": 0},
+                                    "more": {"api": {"booking_date": day[:10], "bank_code": "CARD"}, "manual": {}}},
+        "context": {"same_day": [], "same_amount": [], "same_merchant": [
+            {"side": "statement", "id": "stmt-0", "date": (base - timedelta(days=9)).strftime("%Y-%m-%d"), "amount": -9.8, "currency": "GBP", "text": "Demo Bakery"}],
+            "conversion_legs": []},
+        "account": {"id": 1, "name": "Demo account", "mode": "shadow"}, "scope": {"source": "demo", "currency": "GBP"},
+        "actions": actions, "severity": 0.2, "group_key": "amount_mismatch|demo|none|<3%",
+        "suggestion": {"action": "ask_later", "confidence": "low", "code": "no_known_cause",
+                       "reason": "No known pattern fits this one, so it needs a look by hand.", "params": {}}}
+    return {"id": 10, "domain": "finance", "kind": "txn_mismatch", "ref_key": "amount_mismatch|api-1|demo|GBP",
+            "title": "amount mismatch", "status": "open", "resolution": None, "created_at": (base - timedelta(days=1)).isoformat(),
+            "resolved_at": None, "payload": {"type": "amount_mismatch", "api": api, "manual": man}, "severity": 0.2,
+            "suggested_action": "ask_later", "confidence": "low", "reason_code": "no_known_cause", "snoozed_until": None,
+            "deferred_at": None, "resolved_by": None, "explanation": explanation}
+
+
 def _review_queue_items(qs):
     domain = (qs.get("domain") or ["finance"])[0]
     if domain not in ("finance", "location", "health") or (qs.get("status") or ["open"])[0] not in ("open", "all"):
@@ -106,7 +149,7 @@ def _review_queue_items(qs):
         return _location_review_items(base)
     if domain == "health":
         return _health_review_items(base)
-    return [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
+    return [_demo_mismatch(base)] + [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
              "title": "Unusual amount for Demo Cafe", "status": "open", "resolution": None,
              "created_at": (base - timedelta(days=i)).isoformat(), "resolved_at": None,
              "payload": {"id": f"demo-{i + 1}", "source": "demo", "currency": "GBP", "amount": -240.0 - i,
@@ -519,8 +562,13 @@ class FakeRequests:
                 return {"same": 2, "distant": 0, "unique": 0, "names": ["Demo Cafe"]}
             if path == "/upload/review-queue":
                 return {"items": _review_queue_items(qs)}
+            m = re.fullmatch(r"/upload/review-queue/(\d+)", path)
+            if m:
+                found = next((i for d in ("finance", "location", "health") for i in _review_queue_items({"domain": [d]})
+                              if i["id"] == int(m[1])), None)
+                return {"item": found, "history": []} if found else None
             if path == "/upload/review-queue/counts":
-                return {"finance": {"total": 2, "kinds": {"unique_amount": 2}},
+                return {"finance": {"total": 3, "kinds": {"unique_amount": 2, "txn_mismatch": 1}, "snoozed": 0},
                         "location": {"total": 2, "kinds": {"unnamed_place": 1, "suspicious_jump": 1}},
                         "health": {"total": 2, "kinds": {"sleep_overlap": 1, "hr_spike": 1}}}
             if path == "/upload/transaction/review/sample":

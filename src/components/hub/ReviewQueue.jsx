@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiJson } from '../../api'
 import { usePolling } from '../../hooks/usePolling'
 import { Badge } from '../Badge'
 import { Card } from '../Card'
 import { useToast } from '../Toast'
 import { agoLabel, money } from '../../hubStatus'
+import { actionBody, doneLabel } from '../../reviewCard'
+import TxnMismatchCard from './TxnMismatchCard'
 
 const post = (path, body) => apiJson(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -136,8 +138,14 @@ function Details({ item }) {
  * Resolve means "I dealt with it"; dismiss means "not a problem" and the finder will not raise it again.
  */
 export default function ReviewQueue({ domain, actions, onChange }) {
-  const { data, error, loading, reload } = usePolling(`/api/review-queue?domain=${domain}&status=open&limit=100`, 30000)
+  // Finance orders by money at stake (items with no amount keep their age order); a toggle shows the snoozed ones instead.
+  const [snoozedView, setSnoozedView] = useState(false)
+  const query = `domain=${domain}&status=open&limit=100${domain === 'finance' ? '&order=severity' : ''}${snoozedView ? '&snoozed=only' : ''}`
+  const { data, error, loading, reload } = usePolling(`/api/review-queue?${query}`, 30000)
   const [busy, setBusy] = useState(null)
+  const [undo, setUndo] = useState(null)        // { actionId, label } for 10 seconds after an action
+  const undoTimer = useRef(null)
+  useEffect(() => () => clearTimeout(undoTimer.current), [])
   const [open, setOpen] = useState(() => new Set())
   const toggle = (id) => setOpen((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
   const { showToast, Toast } = useToast()
@@ -157,13 +165,62 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     }
   }
 
+  const run = async (item, action, params, note) => {
+    setBusy(item.id)
+    try {
+      const r = await post(`/api/review-queue/${item.id}/action`, actionBody(action, params, note))
+      if (r.error || r.detail) throw new Error(r.error || r.detail)
+      clearTimeout(undoTimer.current)
+      setUndo({ actionId: r.action_id, label: doneLabel(action) })
+      undoTimer.current = setTimeout(() => setUndo(null), 10000)
+      await reload()
+      onChange && onChange()
+    } catch (e) {
+      showToast(`Not saved: ${e.message}`, 'var(--red)')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const undoAction = async (actionId) => {
+    clearTimeout(undoTimer.current)
+    setUndo(null)
+    try {
+      const r = await post(`/api/review-queue/actions/${actionId}/undo`)
+      if (r.error || r.detail) throw new Error(r.error || r.detail)
+      showToast('Undone', 'var(--green)')
+      await reload()
+      onChange && onChange()
+    } catch (e) {
+      showToast(`Could not undo: ${e.message}`, 'var(--red)')
+    }
+  }
+
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the review queue: {error}</span></Card>
   if (loading) return <div className="dim">Loading…</div>
-  if (items.length === 0) return <Card>Nothing to review. 🎉</Card>
+  const snoozeToggle = domain === 'finance' && (
+    <div style={{ marginBottom: 8, textAlign: 'right' }}>
+      <button className="btn btn-ghost btn-sm" onClick={() => setSnoozedView(!snoozedView)}>
+        {snoozedView ? '← Back to the open items' : 'Show snoozed items'}
+      </button>
+    </div>
+  )
+  const undoBar = undo && (
+    <div className="rv-undo" role="status">
+      <span>{undo.label}.</span>
+      <button className="btn btn-primary btn-sm" onClick={() => undoAction(undo.actionId)}>Undo</button>
+    </div>
+  )
+  if (items.length === 0) return <div>{snoozeToggle}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
 
   return (
     <div>
-      {items.map((item) => (
+      {snoozeToggle}
+      {items.map((item) => item.kind === 'txn_mismatch' && item.explanation ? (
+        <Card key={item.id} style={{ marginBottom: 10, opacity: busy === item.id ? 0.6 : 1 }}>
+          <TxnMismatchCard item={item} busy={busy === item.id} onAct={(a, p, n) => run(item, a, p, n)} onUndo={undoAction} />
+        </Card>
+      ) : (
         <Card key={item.id} style={{ marginBottom: 10, opacity: busy === item.id ? 0.6 : 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ minWidth: 0, flex: '1 1 320px' }}><Summary item={item} /></div>
@@ -185,6 +242,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
           </div>
         </Card>
       ))}
+      {undoBar}
       <Toast />
     </div>
   )

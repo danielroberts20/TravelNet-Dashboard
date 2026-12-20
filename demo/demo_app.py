@@ -176,7 +176,7 @@ ALLOWED_GET = {
     "journal_entries", "journal_export",
     "category_review_sample", "category_review_categories", "category_review_stats",
     "hub_finance_summary", "hub_location_summary", "hub_health_summary", "health_trends", "health_body", "health_sources", "health_gaps_list", "location_trips", "location_quality", "finance_transactions", "finance_aliases_list", "finance_unnamed_merchants", "finance_places",
-    "review_queue_list", "review_queue_counts", "finance_similar", "photo_file", "db_download", "openai_budget", "compute_state", "timezones",
+    "review_queue_list", "review_queue_detail", "review_queue_counts", "finance_similar", "photo_file", "db_download", "openai_budget", "compute_state", "timezones",
 }
 # POSTs that do nothing but ask a canned question (the fake Trevor answers); they still count as requests.
 ALLOWED_POST = {"trevor_chat", "journal_interview", "journal_draft", "help_ask"}
