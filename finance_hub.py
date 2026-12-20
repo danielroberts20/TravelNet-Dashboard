@@ -12,6 +12,9 @@ helpers so this file needs nothing from app.py at import time.
     GET  /api/finance/similar               look-alike counts for one transaction (relay)
     GET  /api/review-queue[/counts]         the shared review queue (relay)
     POST /api/review-queue/<id>/<action>    resolve, dismiss or reopen an item (relay)
+    GET  /api/review-queue/<id>             one item with its explanation and history (relay)
+    POST /api/review-queue/<id>/action      accept, edit, dismiss with a reason, snooze, ask later (relay)
+    POST /api/review-queue/actions/<n>/undo undo the newest action on an item (relay)
     POST /api/finance/aliases/preview       what a rule would match (relay)
     POST /api/finance/aliases               make a rule and apply it (relay)
     DELETE /api/finance/aliases/<id>        remove a rule and what it applied (relay)
@@ -28,6 +31,8 @@ LIST_MAX = 200
 SPEND_DAYS = 30
 TX_KEY = ("id", "source", "currency")
 REVIEW_ACTIONS = ("resolve", "dismiss", "reopen")
+# What a review card may send as `params`: TravelNet validates the values, this only limits which keys pass through.
+REVIEW_PARAM_KEYS = ("reason", "note", "until", "amount", "timestamp", "description")
 
 
 def _rows(conn, sql, args=()):
@@ -265,13 +270,36 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @app.route("/api/review-queue")
     @login_required
     def review_queue_list():
-        keys = ("domain", "kind", "status", "limit", "offset")
+        keys = ("domain", "kind", "status", "limit", "offset", "order", "snoozed")
         return relay("GET", "/upload/review-queue", params={k: request.args[k] for k in keys if k in request.args})
 
     @app.route("/api/review-queue/counts")
     @login_required
     def review_queue_counts():
         return relay("GET", "/upload/review-queue/counts")
+
+    @app.route("/api/review-queue/<int:item_id>")
+    @login_required
+    def review_queue_detail(item_id):
+        """One item with its explanation, offered actions and history."""
+        return relay("GET", f"/upload/review-queue/{item_id}")
+
+    @app.route("/api/review-queue/<int:item_id>/action", methods=["POST"])
+    @login_required
+    def review_queue_do(item_id):
+        """Run one action a card offers (accept, edit, dismiss with a reason, snooze, ask later)."""
+        body = request.get_json(silent=True) or {}
+        params = body.get("params") if isinstance(body.get("params"), dict) else {}
+        payload = {"action": str(body.get("action") or "")[:40],
+                   "params": {k: params[k] for k in REVIEW_PARAM_KEYS if k in params},
+                   "note": str(body["note"])[:300] if body.get("note") else None}
+        return relay("POST", f"/upload/review-queue/{item_id}/action", json_body=payload)
+
+    @app.route("/api/review-queue/actions/<int:action_id>/undo", methods=["POST"])
+    @login_required
+    def review_queue_undo(action_id):
+        """Reverse the newest live action on an item (the Undo toast and the history use it)."""
+        return relay("POST", f"/upload/review-queue/actions/{action_id}/undo")
 
     @app.route("/api/review-queue/<int:item_id>/<action>", methods=["POST"])
     @login_required

@@ -1175,3 +1175,30 @@ td:hover { white-space: normal; word-break: break-all; }
 .tv-insight-toggle:hover { text-decoration: underline; }
 .tv-insight-list { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--text); }
 .tv-insight-list li { padding: 2px 0; }
+
+
+/* ── Review card (finance mismatches) ────────────────── */
+.rv-evidence { margin-top: 10px; font-family: var(--mono); font-size: 12px; }
+.rv-evidence-head, .rv-evidence-row { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 4px 12px; padding: 2px 0; }
+.rv-evidence-head { font-weight: 600; }
+.rv-evidence-row.differs { color: var(--yellow); }
+.rv-evidence-row span { overflow-wrap: anywhere; }
+.rv-actions { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.rv-action { display: grid; grid-template-columns: minmax(190px, 260px) 1fr; gap: 4px 12px; align-items: start; }
+.rv-action.suggested { padding: 8px; border: 1px solid var(--border2); border-radius: 6px; background: var(--yellow-lo); }
+.rv-action-btn { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rv-consequence { font-size: 12px; }
+.rv-panel { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rv-panel select, .rv-panel input, .rv-edit input { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 6px 8px; font: inherit; }
+.rv-panel input { flex: 1 1 180px; min-width: 0; }
+.rv-edit label { display: block; font-size: 12px; margin-top: 10px; color: var(--text-dim); }
+.rv-edit input { display: block; width: 100%; margin-top: 4px; box-sizing: border-box; }
+.rv-undo { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 400; display: flex; gap: 12px; align-items: center;
+  background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; padding: 8px 14px; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+@media (max-width: 640px) {
+  .rv-evidence-head { display: none; }
+  .rv-evidence-row { grid-template-columns: 1fr; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .rv-evidence-row span[data-side]::before { content: attr(data-side) ': '; color: var(--text-dim); }
+  .rv-action { grid-template-columns: 1fr; }
+  .rv-action-btn .btn { min-height: 40px; }
+}

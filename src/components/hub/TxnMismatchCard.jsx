@@ -1,0 +1,200 @@
+import { useEffect, useState } from 'react'
+import { apiJson } from '../../api'
+import { Badge } from '../Badge'
+import { Modal } from '../Modal'
+import { agoLabel } from '../../hubStatus'
+import {
+  DISMISS_REASONS, SNOOZE_CHOICES, confidenceBadge, diffLine, editParams, needsInput, orderedActions,
+  severityLabel, undoableAction,
+} from '../../reviewCard'
+
+const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+
+/** The two sources side by side, the differing fields marked, then the computed gap. */
+function Evidence({ ex }) {
+  const rows = ex.evidence.rows.filter((r) => r.api != null || r.manual != null)
+  return (
+    <div className="rv-evidence">
+      <div className="rv-evidence-head"><span /><span>Bank API</span><span>Statement</span></div>
+      {rows.map((r) => (
+        <div key={r.field} className={`rv-evidence-row${r.differs ? ' differs' : ''}`}>
+          <span className="rv-field dim">{r.field}{r.differs ? ' ≠' : ''}</span>
+          <span data-side="Bank API">{r.api == null ? 'no matching row' : fmt(r.api)}</span>
+          <span data-side="Statement">{r.manual == null ? 'no matching row' : fmt(r.manual)}</span>
+        </div>
+      ))}
+      {diffLine(ex.evidence.diff) && <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>{diffLine(ex.evidence.diff)}</div>}
+    </div>
+  )
+}
+
+function MoreAndContext({ ex }) {
+  const more = ex.evidence.more || {}
+  const ctx = ex.context || {}
+  const groups = [['Same day', ctx.same_day], ['Same amount this week', ctx.same_amount], ['Same merchant', ctx.same_merchant],
+    ['Other leg of the conversion', ctx.conversion_legs]].filter(([, rows]) => rows && rows.length)
+  const kv = (o) => Object.entries(o || {}).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${fmt(v)}`).join(' · ')
+  return (
+    <div style={{ marginTop: 10, fontSize: 12 }}>
+      {(kv(more.api) || kv(more.manual)) && (
+        <div style={{ marginBottom: 6 }}>
+          {kv(more.api) && <div className="dim"><b>API</b> · {kv(more.api)}</div>}
+          {kv(more.manual) && <div className="dim"><b>Statement</b> · {kv(more.manual)}</div>}
+        </div>
+      )}
+      {groups.length === 0 && <div className="dim">No nearby rows to compare.</div>}
+      {groups.map(([label, rows]) => (
+        <div key={label} style={{ marginBottom: 4 }}>
+          <span className="dim">{label}: </span>
+          {rows.map((r) => `${r.date} ${r.text} ${r.amount} ${r.currency} (${r.side})`).join(' · ')}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function History({ itemId, onUndo }) {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState(null)
+  useEffect(() => {
+    let live = true
+    apiJson(`/api/review-queue/${itemId}`).then((d) => live && setRows(d.history || [])).catch((e) => live && setErr(e.message))
+    return () => { live = false }
+  }, [itemId])
+  if (err) return <div style={{ color: 'var(--red)', fontSize: 12 }}>Could not load the history: {err}</div>
+  if (rows == null) return <div className="dim" style={{ fontSize: 12 }}>Loading history…</div>
+  const last = undoableAction(rows)
+  return (
+    <div style={{ marginTop: 8, fontSize: 12 }}>
+      {rows.length === 0 && <div className="dim">No decisions yet.</div>}
+      {rows.map((h) => (
+        <div key={h.id} className="dim" style={{ fontFamily: 'var(--mono)' }}>
+          {String(h.created_at).slice(0, 16).replace('T', ' ')} · {h.actor} · {h.action.replaceAll('_', ' ')}
+          {h.note ? ` · ${h.note}` : ''}{h.undone_at ? ' · undone' : ''}
+          {last && last.id === h.id && <button className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={() => onUndo(h.id)}>Undo</button>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The card for a finance mismatch (kind txn_mismatch). Everything it shows comes from the explanation the server stored
+ * with the item; `onAct(action, params, note)` runs an action and `onUndo(actionId)` reverses one.
+ */
+export default function TxnMismatchCard({ item, busy, onAct, onUndo }) {
+  const ex = item.explanation
+  const [fold, setFold] = useState(false)
+  const [hist, setHist] = useState(false)
+  const [panel, setPanel] = useState(null)       // 'dismiss' | 'snooze' | null
+  const [reason, setReason] = useState('known_quirk')
+  const [note, setNote] = useState('')
+  const [until, setUntil] = useState('next_upload')
+  const [editing, setEditing] = useState(false)
+  const manual = (item.payload && item.payload.manual) || {}
+  const [form, setForm] = useState(null)
+
+  const acts = orderedActions(ex)
+  const sug = ex.suggestion || {}
+  const [variant, conf] = confidenceBadge(sug.confidence)
+  const money = severityLabel(item.severity)
+
+  const start = (a) => {
+    if (a.id === 'edit') {
+      const d = a.defaults || {}
+      setForm({ amount: d.amount ?? manual.amount ?? '', timestamp: d.timestamp || manual.timestamp || '', description: manual.description || '' })
+      setEditing(true)
+    } else if (needsInput(a, a.suggested ? sug : null)) {
+      setPanel(a.id)
+      if (a.id === 'snooze') setUntil((a.defaults && a.defaults.until) || 'next_upload')
+    } else {
+      onAct(a.id, a.suggested ? sug.params : {})
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 0, flex: '1 1 320px' }}>
+          <div style={{ fontWeight: 600 }}>{ex.headline}</div>
+          <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{ex.reason}</div>
+          {ex.cause && <div style={{ fontSize: 12, marginTop: 4 }}><b>Likely cause:</b> {ex.cause.text}</div>}
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <Badge variant="yellow">{String(ex.type).replaceAll('_', ' ')}</Badge>
+          {money && <div style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>{money} at stake</div>}
+          <div className="dim" style={{ fontSize: 11, marginTop: 4 }}>
+            {agoLabel(item.created_at)}{item.snoozed_until ? ` · snoozed until ${item.snoozed_until.replace('upload>', 'a new upload after ')}` : ''}
+          </div>
+        </div>
+      </div>
+
+      <Evidence ex={ex} />
+      <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setFold(!fold)}>
+        {fold ? 'Hide more and nearby rows' : 'More and nearby rows'}
+      </button>
+      {fold && <MoreAndContext ex={ex} />}
+
+      <div className="rv-actions">
+        {acts.map((a) => (
+          <div key={a.id} className={`rv-action${a.suggested ? ' suggested' : ''}`}>
+            <div className="rv-action-btn">
+              <button className={`btn btn-sm ${a.suggested ? 'btn-primary' : 'btn-ghost'}`} disabled={busy} onClick={() => start(a)}>
+                {a.suggested ? `✓ ${a.label}` : a.label}
+              </button>
+              {a.suggested && <Badge variant={variant}>{conf}</Badge>}
+            </div>
+            <div className="dim rv-consequence">
+              {a.suggested && sug.reason ? <><b>Suggested:</b> {sug.reason} </> : null}{a.consequence}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {panel === 'dismiss' && (
+        <div className="rv-panel">
+          <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason">
+            {DISMISS_REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={300} />
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('dismiss', { reason }, note) }}>Dismiss</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </div>
+      )}
+      {panel === 'snooze' && (
+        <div className="rv-panel">
+          <select value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Snooze until">
+            {SNOOZE_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('snooze', { until }) }}>Snooze</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </div>
+      )}
+
+      <div style={{ marginTop: 8 }}>
+        <button className="btn btn-ghost btn-sm" onClick={() => setHist(!hist)}>{hist ? 'Hide history' : 'History'}</button>
+      </div>
+      {hist && <History itemId={item.id} onUndo={onUndo} />}
+
+      <Modal open={editing} onClose={() => setEditing(false)} title="Edit the ledger row" width="460px">
+        {form && (
+          <div className="rv-edit">
+            <p className="dim" style={{ fontSize: 12, marginTop: 0 }}>
+              Changes the statement row in your ledger. A database snapshot is taken first, the old values are kept and Undo restores them.
+              The GBP amount is recomputed.
+            </p>
+            <label>Amount ({manual.currency})<input type="number" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
+            <label>Date and time (UTC)<input value={form.timestamp} onChange={(e) => setForm({ ...form, timestamp: e.target.value })} /></label>
+            <label>Description<input value={form.description} maxLength={200} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button className="btn btn-primary btn-sm" disabled={busy || Object.keys(editParams(form, manual)).length === 0}
+                      onClick={() => { setEditing(false); onAct('edit', editParams(form, manual)) }}>Save to the ledger</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  )
+}
+

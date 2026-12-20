@@ -158,6 +158,7 @@ ROUTES = [
     ("get", "/api/hub/finance"), ("get", "/api/finance/transactions"), ("get", "/api/finance/aliases"),
     ("get", "/api/finance/unnamed-merchants"), ("get", "/api/finance/places"), ("get", "/api/finance/similar"),
     ("get", "/api/review-queue"), ("get", "/api/review-queue/counts"),
+    ("get", "/api/review-queue/1"), ("post", "/api/review-queue/1/action"), ("post", "/api/review-queue/actions/1/undo"),
     ("post", "/api/review-queue/1/resolve"), ("post", "/api/finance/aliases/preview"), ("post", "/api/finance/aliases"),
     ("delete", "/api/finance/aliases/1"), ("post", "/api/finance/aliases/apply"), ("put", "/api/finance/annotation"),
     ("post", "/api/finance/annotation/clear"),
@@ -221,3 +222,27 @@ def test_transaction_list_shows_the_matched_spend_note(client, db):
     assert items["a"]["note"] == "weekly shop" and items["a"]["note_at"] == "2026-12-17T01:00:00Z"
     assert items["b"]["note"] is None                                       # a pending note is not shown anywhere
     assert [i["id"] for i in client.get("/api/finance/transactions?q=weekly").get_json()["items"]] == ["a"]
+
+
+def test_review_card_routes_relay_only_known_params(client):
+    body = {"action": "edit", "params": {"amount": -34, "timestamp": "2026-08-14T10:00:00Z", "evil": 1, "reason": "x"},
+            "note": "n" * 400, "is_admin": True}
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"action_id": 5, "item": {}}')) as req:
+        r = client.post("/api/review-queue/7/action", json=body, headers=XHR)
+    assert r.status_code == 200 and r.get_json()["action_id"] == 5
+    args, kw = req.call_args
+    assert args[0] == "POST" and args[1].endswith("/upload/review-queue/7/action")
+    assert kw["json"] == {"action": "edit", "params": {"amount": -34, "timestamp": "2026-08-14T10:00:00Z", "reason": "x"},
+                          "note": "n" * 300}
+
+
+def test_review_card_routes_pass_errors_through(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(409, b'{"detail":"the ledger row has changed"}')) as req:
+        r = client.post("/api/review-queue/actions/3/undo", headers=XHR)
+    assert r.status_code == 409 and req.call_args.args[1].endswith("/upload/review-queue/actions/3/undo")
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"item": {}, "history": []}')) as req:
+        assert client.get("/api/review-queue/4", headers=XHR).status_code == 200
+    assert req.call_args.args[1].endswith("/upload/review-queue/4")
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"items": []}')) as req:
+        client.get("/api/review-queue?domain=finance&order=severity&snoozed=only&x=1")
+    assert req.call_args.kwargs["params"] == {"domain": "finance", "order": "severity", "snoozed": "only"}
