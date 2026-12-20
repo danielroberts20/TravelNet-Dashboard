@@ -2831,7 +2831,7 @@ def trevor_brief_latest():
 @login_required
 def trevor_explain():
     """"Explain this" on the Overview cards: relays the figures the card shows to Trevor and returns its explanation."""
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True, force=True) or {}
     facts = body.get("facts")
     subject = str(body.get("subject") or "")[:200]
     if not subject or not isinstance(facts, dict) or len(json.dumps(facts)) > 6000:

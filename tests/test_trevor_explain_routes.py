@@ -59,3 +59,12 @@ def test_spend_story_asks_for_the_weekly_finance_insight(client):
         assert client.get("/api/trevor/spend-story").status_code == 200
     q = g.call_args.kwargs["params"]
     assert q["feature"] == "finance" and q["subject_prefix"] == "weekly:" and q["limit"] == 1
+
+
+def test_explain_accepts_a_body_without_a_json_content_type(client):
+    """Regression: the Overview buttons sent JSON as text/plain, the route saw no body and answered 400, so the buttons did nothing."""
+    import json
+    with patch.object(dashboard.requests, "post", return_value=ok({"status": "ok"})):
+        r = client.post("/api/trevor/explain", data=json.dumps({"subject": "card:finance:d", "facts": {"lines": []}}),
+                        content_type="text/plain")
+    assert r.status_code == 200
