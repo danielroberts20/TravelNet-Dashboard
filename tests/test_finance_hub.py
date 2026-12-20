@@ -200,3 +200,24 @@ def test_relay_reports_an_unreachable_travelnet(client):
     with patch.object(dashboard.requests, "request", side_effect=RuntimeError("down")):
         r = client.get("/api/review-queue/counts")
     assert r.status_code == 503 and "down" in r.get_json()["error"]
+
+
+SPEND_NOTES = """CREATE TABLE spend_notes (id TEXT PRIMARY KEY, token_id TEXT, bank TEXT, noted_at TEXT, received_at TEXT,
+    description TEXT, notification_title TEXT, notification_text TEXT, parse_status TEXT, amount REAL, currency TEXT,
+    merchant TEXT, status TEXT, matched_tx_id TEXT, matched_tx_source TEXT, matched_tx_currency TEXT)"""
+
+
+def test_transaction_list_shows_the_matched_spend_note(client, db):
+    tx(db, "a", "Coles", -19.1)
+    tx(db, "b", "Coles", -5.0)
+    db.execute("DROP TABLE IF EXISTS spend_notes")
+    assert client.get("/api/finance/transactions").get_json()["items"][0]["note"] is None   # works before the table exists
+    db.execute(SPEND_NOTES)
+    db.execute("INSERT INTO spend_notes (id, bank, noted_at, description, status, matched_tx_id) VALUES "
+               "('n1','revolut','2026-12-17T01:00:00Z','weekly shop','matched','a'),"
+               "('n2','revolut','2026-12-17T02:00:00Z','still waiting','pending',NULL)")
+    db.commit()
+    items = {i["id"]: i for i in client.get("/api/finance/transactions").get_json()["items"]}
+    assert items["a"]["note"] == "weekly shop" and items["a"]["note_at"] == "2026-12-17T01:00:00Z"
+    assert items["b"]["note"] is None                                       # a pending note is not shown anywhere
+    assert [i["id"] for i in client.get("/api/finance/transactions?q=weekly").get_json()["items"]] == ["a"]
