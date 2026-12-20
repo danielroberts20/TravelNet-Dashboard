@@ -352,6 +352,14 @@ OVERRIDES = {
 }
 
 
+def _check_choice(conn, table, column):
+    """The first allowed value of a column declared `CHECK (column IN ('a','b',...))`, else None. A new table with such a
+    column then gets a valid demo row without an entry in OVERRIDES."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+    m = re.search(r"CHECK\s*\(\s*" + re.escape(column) + r"\s+IN\s*\(\s*'([^']*)'", (row[0] if row else "") or "", re.I)
+    return m.group(1) if m else None
+
+
 def auto_row(conn, table, anchor):
     """One plausible-looking row, using only the NOT NULL columns of `table`."""
     fks = {r[3]: (r[2], r[4]) for r in conn.execute(f'PRAGMA foreign_key_list("{table}")')}
@@ -368,7 +376,8 @@ def auto_row(conn, table, anchor):
         elif pk and (decl or "").upper() != "INTEGER":
             row[name] = f"demo-{table}"
         elif notnull:
-            row[name] = _auto_value(name, decl, anchor)
+            choice = _check_choice(conn, table, name)
+            row[name] = choice if choice is not None else _auto_value(name, decl, anchor)
     return row
 
 

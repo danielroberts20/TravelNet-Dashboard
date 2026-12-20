@@ -124,3 +124,14 @@ def test_the_demo_photo_sits_on_a_journal_day_and_inside_the_demo_box(db):
     assert fixtures.BOX[0] <= lat <= fixtures.BOX[1] and fixtures.BOX[2] <= lon <= fixtures.BOX[3]
     assert conn.execute("SELECT path FROM photo_files").fetchone()[0] == "harbour.svg"
     assert (Path(__file__).resolve().parent.parent / "demo" / "photos" / "harbour.svg").exists()
+
+
+def test_check_constrained_columns_get_an_allowed_value():
+    """Regression: new tables with CHECK (col IN (...)) columns broke the demo build (device_kind, permission_status)."""
+    import sqlite3
+    from demo import fixtures
+    c = sqlite3.connect(':memory:')
+    c.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('phone','watch')), n TEXT NOT NULL)")
+    assert fixtures._check_choice(c, 't', 'kind') == 'phone' and fixtures._check_choice(c, 't', 'n') is None
+    row = fixtures.auto_row(c, 't', fixtures.date(2026, 1, 1))
+    c.execute('INSERT INTO t (' + ','.join(row) + ') VALUES (' + ','.join('?' * len(row)) + ')', list(row.values()))
