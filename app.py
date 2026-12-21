@@ -179,7 +179,7 @@ def refuse_cross_site_writes():
 # app already uses. CSP_MODE: "enforce" | "report-only" (default: violations are only logged in the browser console,
 # so a missing allow-list entry cannot break the map) | "off". frame-ancestors is always enforced.
 CSP_MODE = os.environ.get("CSP_MODE", "report-only").strip().lower()
-_MAP_HOSTS = "https://tiles.openfreemap.org https://api.maptiler.com"
+_MAP_HOSTS = "https://tiles.openfreemap.org https://api.maptiler.com https://tile.openstreetmap.org"
 CSP_POLICY = "; ".join([
     "default-src 'self'",
     "script-src 'self'",

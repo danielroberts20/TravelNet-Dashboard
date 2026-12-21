@@ -10,6 +10,7 @@ import TravelMap from '../components/map/TravelMap'
 import { AddHereModal } from '../components/map/AddHereModal'
 import { placesContaining } from '../components/map/geo'
 
+const MAP_TOGGLES = ['places', 'stays']
 const WINDOW_OPTIONS = [
   { label: '6h',  value: 6   },
   { label: '24h', value: 24  },
@@ -165,7 +166,7 @@ export default function Location({ embedded = false }) {
         segments={segments} stays={stays} places={mapPlaces} latest={latest} scrubber
         placePopup={placePopup} contextMenu={contextMenu}
         fitTo={fitTo} fitKey={pointsData} maxFitZoom={16}
-        height={embedded ? 'max(420px, calc(100dvh - 520px))' : 'calc(100dvh - 250px)'}
+        height={embedded ? 'max(420px, calc(100dvh - 520px))' : 'calc(100dvh - 250px)'} toggles={MAP_TOGGLES}
       >
         <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 2, display: 'flex', gap: 10, fontSize: 10,
           background: 'rgba(13,15,20,.8)', color: '#e8edf8', padding: '4px 8px', borderRadius: 4, fontFamily: 'var(--mono)' }}>

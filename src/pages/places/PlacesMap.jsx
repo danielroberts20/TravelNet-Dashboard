@@ -12,6 +12,7 @@ import { destination, overlaps, placesContaining } from '../../components/map/ge
 import { apiFetch } from '../../api'
 
 const MAP_HEIGHT = 'clamp(260px, 42vh, 460px)'
+const MAP_TOGGLES = ['places', 'subs']
 const SUB_MAX_M = 500
 const PLACE_MIN_M = 25
 const PLACE_MAX_M = 3000
@@ -172,9 +173,9 @@ export function PlacesMap({
         places={shownPlaces} subPlaces={shownSubs} edit={edit}
         fitTo={fitTo} fitKey={fitKey} contextMenu={contextMenu}
         onPlaceClick={id => { if (!editTarget) onSelect(id) }}
-        height={MAP_HEIGHT}
+        height={MAP_HEIGHT} toggles={MAP_TOGGLES}
       >
-        <div style={{ position: 'absolute', left: 8, bottom: 8, zIndex: 2, background: 'rgba(13,15,20,.85)', border: '1px solid #2a3045',
+        <div style={{ position: 'absolute', left: 8, bottom: 38, zIndex: 2, background: 'rgba(13,15,20,.85)', border: '1px solid #2a3045',
           borderRadius: 6, padding: '5px 8px', fontSize: 11, color: '#c8cfe0', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <span><span style={{ color: '#3d8ef0' }}>◯</span> {multi ? 'ticked' : 'selected'}</span>
           {!multi && <span><span style={{ color: '#34c47c' }}>◯</span> place</span>}
