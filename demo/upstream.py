@@ -638,6 +638,11 @@ class FakeRequests:
     def _trevor(self, method, path, qs, body):
         if method == "GET" and path == "/health":
             return {"status": "ok", "demo": True}
+        if method == "GET" and path == "/audit/summary":
+            return {"days": 7, "turns": 12, "llm_calls": 20, "prompt_tokens": 41000, "completion_tokens": 3200, "embedded_chars": 900,
+                    "rows_sent": 180, "journal_hits": 14, "photo_hits": 6, "last_call": "2026-01-01T20:00:00Z",
+                    "by_endpoint": {"/chat": 12}, "tools": {"query_db": 14, "search_journal": 5}, "tables": {"daily_summary": 6, "places": 4},
+                    "models": {"demo": 20}}
         if method == "POST" and path == "/insights/propose-names":
             return {"paused": False, "reason": None, "proposals": {}}
         if method == "GET" and path == "/insights/explain/recent":

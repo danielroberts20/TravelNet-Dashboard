@@ -100,6 +100,40 @@ function InsightsSwitch() {
   )
 }
 
+const nf = new Intl.NumberFormat('en-GB')
+
+function SharedWithModel() {
+  const [days, setDays] = useState(7)
+  const [data, setData] = useState(undefined)      // undefined while loading, null when unavailable
+  useEffect(() => {
+    let live = true
+    apiFetch(`/api/trevor/audit?days=${days}`).then(r => r.ok ? r.json() : null).then(d => { if (live) setData(d && !d.error ? d : null) })
+      .catch(() => { if (live) setData(null) })
+    return () => { live = false }
+  }, [days])
+  if (data === undefined) return null
+  const top = (o, n) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n)
+  return (
+    <>
+      <div className="tv-settings-row">
+        <span>Shared with OpenAI <b>last {days} days</b></span>
+        <select value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Period">
+          <option value={1}>1 day</option><option value={7}>7 days</option><option value={30}>30 days</option>
+        </select>
+      </div>
+      {data === null ? <p className="tv-settings-help">The audit record is unavailable right now.</p> : (
+        <p className="tv-settings-help">
+          {nf.format(data.llm_calls)} model calls ({nf.format(data.prompt_tokens)} tokens in, {nf.format(data.completion_tokens)} out),
+          {' '}{nf.format(data.rows_sent)} database rows shown to the model, {nf.format(data.journal_hits)} journal and {nf.format(data.photo_hits)} photo
+          {' '}search results{data.embedded_chars ? `, ${nf.format(data.embedded_chars)} characters embedded` : ''}.
+          {top(data.tables, 5).length > 0 && <> Tables read: {top(data.tables, 5).map(([t, n]) => `${t} (${n})`).join(', ')}.</>}
+          {' '}Counts only: no questions, answers or entries are stored here.
+        </p>
+      )}
+    </>
+  )
+}
+
 function Settings({ creativity, setCreativity, onClose }) {
   return (
     <div className="tv-settings" role="dialog" aria-label="Trevor settings">
@@ -109,6 +143,7 @@ function Settings({ creativity, setCreativity, onClose }) {
       </label>
       <p className="tv-settings-help">Higher gives freer wording. The facts still come from your data.</p>
       <InsightsSwitch />
+      <SharedWithModel />
       <button type="button" className="tv-action" onClick={onClose}>Done</button>
     </div>
   )
