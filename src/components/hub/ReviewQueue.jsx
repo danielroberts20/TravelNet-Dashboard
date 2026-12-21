@@ -5,7 +5,8 @@ import { Badge } from '../Badge'
 import { Card } from '../Card'
 import { useToast } from '../Toast'
 import { agoLabel, money } from '../../hubStatus'
-import { actionBody, doneLabel } from '../../reviewCard'
+import { BULK_ACTIONS, actionBody, batchUndoText, bulkOutcome, doneLabel, groupTitle, toggled } from '../../reviewCard'
+import { BulkModal, GroupsView } from './BulkReview'
 import TxnMismatchCard from './TxnMismatchCard'
 
 const post = (path, body) => apiJson(path, {
@@ -138,26 +139,46 @@ function Details({ item }) {
  * Resolve means "I dealt with it"; dismiss means "not a problem" and the finder will not raise it again.
  */
 export default function ReviewQueue({ domain, actions, onChange }) {
-  // Finance orders by money at stake (items with no amount keep their age order); a toggle shows the snoozed ones instead.
-  const [snoozedView, setSnoozedView] = useState(false)
-  const query = `domain=${domain}&status=open&limit=100${domain === 'finance' ? '&order=severity' : ''}${snoozedView ? '&snoozed=only' : ''}`
+  // Finance has three views: the items (ordered by money at stake), the groups of look-alike items, and the snoozed ones.
+  const [view, setView] = useState('items')
+  const finance = domain === 'finance'
+  const snoozedView = finance && view === 'snoozed'
+  const query = `domain=${domain}&status=open&limit=100${finance ? '&order=severity' : ''}${snoozedView ? '&snoozed=only' : ''}`
   const { data, error, loading, reload } = usePolling(`/api/review-queue?${query}`, 30000)
   const [busy, setBusy] = useState(null)
-  const [undo, setUndo] = useState(null)        // { actionId, label } for 10 seconds after an action
+  const [undo, setUndo] = useState(null)        // { kind: 'item'|'batch', id, label } for 10 seconds after an action
   const undoTimer = useRef(null)
   useEffect(() => () => clearTimeout(undoTimer.current), [])
   const [open, setOpen] = useState(() => new Set())
-  const toggle = (id) => setOpen((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const toggle = (id) => setOpen((o) => toggled(o, id))
+  const [selected, setSelected] = useState(() => new Set())
+  const [selecting, setSelecting] = useState(false)   // tick boxes shown
+  const [bulkAction, setBulkAction] = useState('dismiss')
+  const [spec, setSpec] = useState(null)          // the open bulk preview, or null
+  const [groupFilter, setGroupFilter] = useState(null)   // { title, ids } while one group's items are shown
+  const [version, setVersion] = useState(0)       // bumps after changes so the Groups view reloads
   const { showToast, Toast } = useToast()
   const items = data?.items || []
+  const shown = groupFilter ? items.filter((i) => groupFilter.ids.includes(i.id)) : items
+
+  const changed = async () => {
+    setVersion((v) => v + 1)
+    await reload()
+    onChange && onChange()
+  }
+
+  const offerUndo = (kind, id, label) => {
+    clearTimeout(undoTimer.current)
+    setUndo({ kind, id, label })
+    undoTimer.current = setTimeout(() => setUndo(null), 10000)
+  }
 
   const act = async (item, action) => {
     setBusy(item.id)
     try {
       const r = await post(`/api/review-queue/${item.id}/${action}`, { resolution: action === 'dismiss' ? 'not a problem' : 'done' })
       if (r.error || r.detail) throw new Error(r.error || r.detail)
-      await reload()
-      onChange && onChange()
+      await changed()
     } catch (e) {
       showToast(`Not saved: ${e.message}`, 'var(--red)')
     } finally {
@@ -170,11 +191,8 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     try {
       const r = await post(`/api/review-queue/${item.id}/action`, actionBody(action, params, note))
       if (r.error || r.detail) throw new Error(r.error || r.detail)
-      clearTimeout(undoTimer.current)
-      setUndo({ actionId: r.action_id, label: doneLabel(action) })
-      undoTimer.current = setTimeout(() => setUndo(null), 10000)
-      await reload()
-      onChange && onChange()
+      offerUndo('item', r.action_id, doneLabel(action))
+      await changed()
     } catch (e) {
       showToast(`Not saved: ${e.message}`, 'var(--red)')
     } finally {
@@ -182,43 +200,112 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     }
   }
 
-  const undoAction = async (actionId) => {
-    clearTimeout(undoTimer.current)
-    setUndo(null)
+  const undoItem = async (actionId) => {
     try {
       const r = await post(`/api/review-queue/actions/${actionId}/undo`)
       if (r.error || r.detail) throw new Error(r.error || r.detail)
       showToast('Undone', 'var(--green)')
-      await reload()
-      onChange && onChange()
+      await changed()
     } catch (e) {
       showToast(`Could not undo: ${e.message}`, 'var(--red)')
     }
   }
 
-  if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the review queue: {error}</span></Card>
-  if (loading) return <div className="dim">Loading…</div>
-  const snoozeToggle = domain === 'finance' && (
-    <div style={{ marginBottom: 8, textAlign: 'right' }}>
-      <button className="btn btn-ghost btn-sm" onClick={() => setSnoozedView(!snoozedView)}>
-        {snoozedView ? '← Back to the open items' : 'Show snoozed items'}
-      </button>
+  const undoBatch = async (batchId) => {
+    try {
+      const r = await post(`/api/review-queue/bulk/${batchId}/undo`)
+      if (r.error || r.detail) throw new Error(r.error || r.detail)
+      showToast(batchUndoText(r), (r.failed || []).length ? 'var(--yellow)' : 'var(--green)')
+      await changed()
+    } catch (e) {
+      showToast(`Could not undo: ${e.message}`, 'var(--red)')
+    }
+  }
+
+  const undoNow = (u) => {
+    clearTimeout(undoTimer.current)
+    setUndo(null)
+    return u.kind === 'batch' ? undoBatch(u.id) : undoItem(u.id)
+  }
+
+  const bulkDone = async (res) => {
+    const action = spec.action
+    setSpec(null)
+    setSelected(new Set())
+    setSelecting(false)
+    const [text, err] = bulkOutcome(action, res)
+    if ((res.done || []).length) offerUndo('batch', res.batch_id, text)
+    if (err) showToast(err, 'var(--red)')
+    await changed()
+  }
+
+  const switcher = finance && (
+    <div className="rv-views" role="tablist">
+      {[['items', 'Items'], ['groups', 'Groups'], ['snoozed', 'Snoozed']].map(([id, label]) => (
+        <button key={id} role="tab" aria-selected={view === id} className={`btn btn-sm ${view === id ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => { setView(id); setSelected(new Set()); setSelecting(false); if (id !== 'items') setGroupFilter(null) }}>{label}</button>
+      ))}
     </div>
   )
   const undoBar = undo && (
     <div className="rv-undo" role="status">
       <span>{undo.label}.</span>
-      <button className="btn btn-primary btn-sm" onClick={() => undoAction(undo.actionId)}>Undo</button>
+      <button className="btn btn-primary btn-sm" onClick={() => undoNow(undo)}>Undo</button>
     </div>
   )
-  if (items.length === 0) return <div>{snoozeToggle}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
+  const modal = spec && <BulkModal spec={spec} onClose={() => setSpec(null)} onDone={bulkDone} />
+
+  if (finance && view === 'groups') {
+    return (
+      <div>
+        {switcher}
+        <GroupsView version={version} onBulk={setSpec} onShow={(g) => { setGroupFilter({ title: groupTitle(g), ids: g.item_ids }); setView('items') }} />
+        {modal}{undoBar}<Toast />
+      </div>
+    )
+  }
+
+  if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the review queue: {error}</span></Card>
+  if (loading) return <div className="dim">Loading…</div>
+  if (shown.length === 0) return <div>{switcher}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
+
+  const selectable = finance && !snoozedView
+  const mismatchIds = shown.filter((i) => i.kind === 'txn_mismatch' && i.explanation).map((i) => i.id)
+  const picking = selectable && (selecting || selected.size > 0 || !!groupFilter)
+  const selectBar = picking && (
+    <div className="rv-selbar">
+      {groupFilter && <span className="dim">Showing: {groupFilter.title} <button className="btn btn-ghost btn-sm" onClick={() => setGroupFilter(null)}>Show all</button></span>}
+      <span>{selected.size} selected</span>
+      <select value={bulkAction} onChange={(e) => setBulkAction(e.target.value)} aria-label="Action for the selected items">
+        {BULK_ACTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+      <button className="btn btn-primary btn-sm" disabled={selected.size === 0}
+              onClick={() => setSpec({ ids: [...selected].slice(0, 100), action: bulkAction, params: {}, suggestedDismiss: false })}>Review and apply</button>
+      <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set(mismatchIds.slice(0, 100)))}>Select all</button>
+      <button className="btn btn-ghost btn-sm" onClick={() => { setSelected(new Set()); setSelecting(false) }}>Done selecting</button>
+    </div>
+  )
 
   return (
     <div>
-      {snoozeToggle}
-      {items.map((item) => item.kind === 'txn_mismatch' && item.explanation ? (
+      {switcher}
+      {selectBar}
+      {selectable && !picking && mismatchIds.length > 1 && (
+        <div style={{ marginBottom: 8, textAlign: 'right' }}>
+          <button className="btn btn-ghost btn-sm" onClick={() => setSelecting(true)}>Select several…</button>
+        </div>
+      )}
+      {shown.map((item) => item.kind === 'txn_mismatch' && item.explanation ? (
         <Card key={item.id} style={{ marginBottom: 10, opacity: busy === item.id ? 0.6 : 1 }}>
-          <TxnMismatchCard item={item} busy={busy === item.id} onAct={(a, p, n) => run(item, a, p, n)} onUndo={undoAction} />
+          <div className="rv-card-row">
+            {picking && (
+              <input type="checkbox" className="rv-pick" checked={selected.has(item.id)} onChange={() => setSelected(toggled(selected, item.id))}
+                     aria-label="Select this item" />
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <TxnMismatchCard item={item} busy={busy === item.id} onAct={(a, p, n) => run(item, a, p, n)} onUndo={undoItem} />
+            </div>
+          </div>
         </Card>
       ) : (
         <Card key={item.id} style={{ marginBottom: 10, opacity: busy === item.id ? 0.6 : 1 }}>
@@ -242,6 +329,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
           </div>
         </Card>
       ))}
+      {modal}
       {undoBar}
       <Toast />
     </div>
