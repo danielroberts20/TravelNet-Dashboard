@@ -14,6 +14,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { useTime } from '../../contexts/TimeContext'
 import { mapStyleUrl } from './mapStyle'
 import { chaikin, circleFeature, destination, haversineM, nearestIndex } from './geo'
+import { CIRCLE_NAMES, DETAIL_HOST, DETAIL_SOURCE, applyPrefs, loadPrefs, savePrefs } from './mapLayers'
 
 const EMPTY = { type: 'FeatureCollection', features: [] }
 const COLORS = {
@@ -21,6 +22,7 @@ const COLORS = {
   sub: '#b78cf2', edit: '#f0b83d', preview: '#e8edf8', point: '#f0b83d',
 }
 const LONG_PRESS_MS = 550
+const NO_TOGGLES = []
 
 const CSS = `
 .tm-wrap { position: relative; }
@@ -34,6 +36,11 @@ const CSS = `
 .tm-menu button:hover:not(:disabled) { background: rgba(61,142,240,.12); color: #e8edf8; }
 .tm-menu button:disabled { color: #5a6480; cursor: default; }
 .tm-menu .tm-menu-head { font: 10px var(--mono, monospace); color: #5a6480; padding: 4px 10px 6px; }
+.tm-layers { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.tm-layers > button, .tm-layers-panel { background: rgba(13,15,20,.9); border: 1px solid #2a3045; border-radius: 6px; color: #c8cfe0; font: 12px var(--sans, sans-serif); }
+.tm-layers > button { padding: 6px 10px; min-height: 34px; cursor: pointer; }
+.tm-layers-panel { padding: 4px 10px; }
+.tm-layers-panel label { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; white-space: nowrap; }
 .tm-handle { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: grab; }
 .tm-pulse { position: relative; width: 20px; height: 20px; pointer-events: none; }
 .tm-pulse::before, .tm-pulse::after { content: ''; position: absolute; top: 50%; left: 50%; border-radius: 50%; transform: translate(-50%,-50%); }
@@ -60,8 +67,21 @@ function labelFont(map) {
 function addLayers(map) {
   const font = labelFont(map)
   const src = (id, extra = {}) => map.addSource(id, { type: 'geojson', data: EMPTY, ...extra })
-  ;['tm-places', 'tm-place-labels', 'tm-subs', 'tm-stays', 'tm-track', 'tm-points', 'tm-hover', 'tm-edit', 'tm-preview']
+  ;['tm-places', 'tm-place-labels', 'tm-subs', 'tm-sub-labels', 'tm-stays', 'tm-track', 'tm-points', 'tm-hover', 'tm-edit', 'tm-preview']
     .forEach(id => src(id, id === 'tm-track' ? { lineMetrics: true } : {}))
+
+  // Added first: above the basemap, below everything of ours, so our labels win any overlap with these names.
+  map.addSource('tm-detail', DETAIL_SOURCE)
+  map.addLayer({ id: 'tm-detail', type: 'raster', source: 'tm-detail', layout: { visibility: 'none' },
+    paint: { 'raster-brightness-max': 0.85, 'raster-saturation': -0.2 } })
+  const vector = Object.entries(map.getStyle()?.sources || {}).find(([, v]) => v.type === 'vector')?.[0]
+  if (vector) {
+    map.addLayer({ id: 'tm-poi-names', type: 'symbol', source: vector, 'source-layer': 'poi', minzoom: 15,
+      filter: ['has', 'name'],
+      layout: { 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']], 'text-font': font,
+                'text-size': 10.5, 'text-max-width': 8 },
+      paint: { 'text-color': '#a7b0c8', 'text-halo-color': '#0d0f14', 'text-halo-width': 1.4 } })
+  }
 
   map.addLayer({ id: 'tm-places-fill', type: 'fill', source: 'tm-places',
     paint: { 'fill-color': ['case', ['get', 'selected'], COLORS.selected, COLORS.place],
@@ -88,8 +108,12 @@ function addLayers(map) {
   map.addLayer({ id: 'tm-edit-line', type: 'line', source: 'tm-edit', paint: { 'line-color': COLORS.edit, 'line-width': 2 } })
   map.addLayer({ id: 'tm-hover', type: 'circle', source: 'tm-hover',
     paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-width': 3, 'circle-stroke-color': COLORS.track } })
+  // A centre dot keeps each place findable while its circle is hidden.
+  map.addLayer({ id: 'tm-place-dots', type: 'circle', source: 'tm-place-labels', filter: ['!', ['get', 'selected']],
+    layout: { visibility: 'none' },
+    paint: { 'circle-radius': 4, 'circle-color': COLORS.place, 'circle-stroke-width': 1, 'circle-stroke-color': '#0d0f14' } })
   map.addLayer({ id: 'tm-place-labels', type: 'symbol', source: 'tm-place-labels',
-    filter: ['any', ['get', 'selected'], ['>=', ['zoom'], 13]],
+    filter: ['all', ['!=', ['get', 'label'], ''], ['any', ['get', 'selected'], ['>=', ['zoom'], 13]]],
     layout: { 'text-field': ['get', 'label'], 'text-font': font, 'text-size': 11, 'text-offset': [0, -0.2],
               'text-anchor': 'bottom', 'text-max-width': 12, 'text-allow-overlap': false },
     paint: { 'text-color': '#e8edf8', 'text-halo-color': '#0d0f14', 'text-halo-width': 1.4 } })
@@ -97,6 +121,11 @@ function addLayers(map) {
     layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 10, 'text-offset': [0, -0.9],
               'text-anchor': 'bottom', 'text-max-width': 12 },
     paint: { 'text-color': '#e8edf8', 'text-halo-color': '#0d0f14', 'text-halo-width': 1.4 } })
+  // Last, so a sub-place's name beats its parent's where the two collide.
+  map.addLayer({ id: 'tm-sub-labels', type: 'symbol', source: 'tm-sub-labels', minzoom: 15,
+    layout: { 'text-field': ['get', 'name'], 'text-font': font, 'text-size': 11, 'text-anchor': 'top',
+              'text-offset': [0, 0.2], 'text-max-width': 10 },
+    paint: { 'text-color': '#d9c2fb', 'text-halo-color': '#0d0f14', 'text-halo-width': 1.4 } })
 }
 
 function trackFeatures(segments, smooth) {
@@ -111,7 +140,8 @@ function trackFeatures(segments, smooth) {
  * @param {Array<Array<{timestamp, latitude, longitude}>>} [props.segments] moving parts of the track
  * @param {Array<{latitude, longitude, radius_m, label?}>} [props.stays]
  * @param {Array<{id, latitude, longitude, effective_radius_m, label?, selected?}>} [props.places]
- * @param {Array<{id, latitude, longitude, radius_m, name?}>} [props.subPlaces]
+ * @param {Array<{id, latitude, longitude, radius_m, name?}>} [props.subPlaces] named from zoom 15
+ * @param {Array<'places'|'subs'|'stays'>} [props.toggles] circle kinds to offer in a Layers menu (no menu if empty)
  * @param {Array<{latitude, longitude, label?, name?, color?}>} [props.points] label = popup on click, name = always shown
  * @param {{latitude, longitude}} [props.latest] pulsing current position
  * @param {{latitude, longitude, radius_m, onChange: Function}} [props.edit] draggable circle
@@ -127,6 +157,7 @@ export default function TravelMap({
   segments = [], stays = [], places = [], subPlaces = [], points = [], latest = null, edit = null, preview = null,
   contextMenu = null, onPlaceClick = null, placePopup = null, fitTo = null, fitKey = null, timeZone = null,
   smooth = true, scrubber = false, height = 300, theme = 'dark', style = {}, maxFitZoom = 16, children = null, onReady = null,
+  toggles = NO_TOGGLES,
 }) {
   const { fmt } = useTime()
   const wrapRef = useRef(null)
@@ -136,6 +167,10 @@ export default function TravelMap({
   const [tip, setTip] = useState(null)        // {x, y, text}
   const [menu, setMenu] = useState(null)      // {x, y, lngLat, items}
   const [scrub, setScrub] = useState(-1)
+  const [prefs, setPrefs] = useState(loadPrefs)
+  const [layersOpen, setLayersOpen] = useState(false)
+  const setPref = (key, value) => setPrefs(p => { const next = { ...p, [key]: value }; savePrefs(next); return next })
+  const toggleKey = toggles.join(',')
 
   // Latest props for handlers registered once with the map.
   const live = useRef({})
@@ -152,7 +187,9 @@ export default function TravelMap({
     let map
     mapStyleUrl(theme).then(styleUrl => {
       if (cancelled || !elRef.current) return
-      map = new maplibregl.Map({ container: elRef.current, style: styleUrl, center: [0, 20], zoom: 2, attributionControl: false })
+      map = new maplibregl.Map({ container: elRef.current, style: styleUrl, center: [0, 20], zoom: 2, attributionControl: false,
+        // OpenStreetMap refuses tile requests with no referrer, and the Dashboard's policy sends none off-site.
+        transformRequest: url => (url.startsWith(DETAIL_HOST) ? { url, referrerPolicy: 'strict-origin-when-cross-origin' } : undefined) })
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
       map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
       mapRef.current = map
@@ -196,7 +233,7 @@ export default function TravelMap({
             .setText(`${label || 'Stay'} · ${when(a)} → ${d ? when(d) : 'now'}`).addTo(map)
           return
         }
-        const hit = map.queryRenderedFeatures(e.point, { layers: ['tm-places-fill', 'tm-place-labels'] })[0]
+        const hit = map.queryRenderedFeatures(e.point, { layers: ['tm-places-fill', 'tm-place-labels', 'tm-place-dots'] })[0]
         if (hit) {
           const id = hit.properties.id
           live.current.onPlaceClick?.(id)
@@ -228,6 +265,10 @@ export default function TravelMap({
     return () => { cancelled = true; map?.remove(); mapRef.current = null; setReady(false) }
   }, [theme]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (ready && mapRef.current) applyPrefs(mapRef.current, prefs, toggles)
+  }, [ready, prefs, toggleKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── data → sources ───────────────────────────────────────────────────────
   useEffect(() => { if (ready) mapRef.current?.getSource('tm-track')?.setData(fc(trackFeatures(segments, smooth))) }, [ready, segments, smooth])
   useEffect(() => {
@@ -239,14 +280,17 @@ export default function TravelMap({
     if (!ready || !m) return
     m.getSource('tm-places').setData(fc(places.map(p =>
       circleFeature(p.latitude, p.longitude, p.effective_radius_m ?? p.radius_m, { id: p.id, selected: !!p.selected }))))
-    m.getSource('tm-place-labels').setData(fc(places.filter(p => p.label).map(p => ({ type: 'Feature',
-      properties: { id: p.id, label: p.label, selected: !!p.selected },
+    m.getSource('tm-place-labels').setData(fc(places.map(p => ({ type: 'Feature',
+      properties: { id: p.id, label: p.label || '', selected: !!p.selected },
       geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] } }))))
   }, [ready, places])
   useEffect(() => {
     if (!ready || !mapRef.current) return
     mapRef.current.getSource('tm-subs')?.setData(fc(subPlaces.filter(s => s.latitude != null)
       .map(s => circleFeature(s.latitude, s.longitude, s.radius_m, { id: s.id }, 40))))
+    mapRef.current.getSource('tm-sub-labels')?.setData(fc(subPlaces.filter(s => s.latitude != null && s.name)
+      .map(s => ({ type: 'Feature', properties: { id: s.id, name: s.name },
+        geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] } }))))
   }, [ready, subPlaces])
   useEffect(() => {
     if (!ready || !mapRef.current) return
@@ -351,6 +395,23 @@ export default function TravelMap({
       <style>{CSS}</style>
       <div ref={elRef} style={{ height, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)' }} />
       {children}
+      {toggles.length > 0 && (
+        <div className="tm-layers">
+          <button type="button" aria-expanded={layersOpen} onClick={() => setLayersOpen(o => !o)}>Layers {layersOpen ? '▴' : '▾'}</button>
+          {layersOpen && (
+            <div className="tm-layers-panel">
+              {[...toggles.map(k => [k, CIRCLE_NAMES[k]]), ['names', 'Pub and shop names'], ['detail', 'Detailed map (buildings)']]
+                .map(([key, label]) => (
+                  <label key={key}>
+                    <input type="checkbox" checked={key === 'names' && prefs.detail ? true : prefs[key]}
+                           disabled={key === 'names' && prefs.detail} onChange={e => setPref(key, e.target.checked)} />
+                    {label}
+                  </label>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
       {tip && <div className="tm-tip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div>}
       {menu && (
         <div className="tm-menu" style={{ left: Math.min(menu.x, (elRef.current?.clientWidth || 300) - 180), top: menu.y }}
