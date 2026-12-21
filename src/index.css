@@ -1220,3 +1220,9 @@ td:hover { white-space: normal; word-break: break-all; }
   .rv-bulk-row { flex-wrap: wrap; padding: 12px 10px; }
   .rv-pick { width: 24px; height: 24px; }
 }
+
+/* ── Review rules ────────────────────────────────────── */
+.rv-offer { margin-bottom: 10px; padding: 10px 12px; background: var(--yellow-lo); border: 1px solid var(--border2); border-radius: 8px; }
+.rv-check { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
+.rv-check input[type="number"] { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 4px 6px; font: inherit; }
+@media (max-width: 640px) { .rv-offer .btn, .rv-views .btn { min-height: 40px; } .rv-views { flex-wrap: wrap; } }

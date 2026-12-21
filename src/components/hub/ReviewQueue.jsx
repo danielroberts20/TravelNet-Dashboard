@@ -7,6 +7,7 @@ import { useToast } from '../Toast'
 import { agoLabel, money } from '../../hubStatus'
 import { BULK_ACTIONS, actionBody, batchUndoText, bulkOutcome, doneLabel, groupTitle, toggled } from '../../reviewCard'
 import { BulkModal, GroupsView } from './BulkReview'
+import { AutoHandled, RuleOfferBar, RulesList } from './RulesView'
 import TxnMismatchCard from './TxnMismatchCard'
 
 const post = (path, body) => apiJson(path, {
@@ -156,7 +157,8 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   const [bulkAction, setBulkAction] = useState('dismiss')
   const [spec, setSpec] = useState(null)          // the open bulk preview, or null
   const [groupFilter, setGroupFilter] = useState(null)   // { title, ids } while one group's items are shown
-  const [version, setVersion] = useState(0)       // bumps after changes so the Groups view reloads
+  const [version, setVersion] = useState(0)       // bumps after changes so the Groups, Rules and Auto-handled views reload
+  const [offer, setOffer] = useState(null)        // an "Always do this?" offer from the server, or null
   const { showToast, Toast } = useToast()
   const items = data?.items || []
   const shown = groupFilter ? items.filter((i) => groupFilter.ids.includes(i.id)) : items
@@ -192,6 +194,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
       const r = await post(`/api/review-queue/${item.id}/action`, actionBody(action, params, note))
       if (r.error || r.detail) throw new Error(r.error || r.detail)
       offerUndo('item', r.action_id, doneLabel(action))
+      setOffer(r.rule_offer || null)
       await changed()
     } catch (e) {
       showToast(`Not saved: ${e.message}`, 'var(--red)')
@@ -235,13 +238,14 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     setSelecting(false)
     const [text, err] = bulkOutcome(action, res)
     if ((res.done || []).length) offerUndo('batch', res.batch_id, text)
+    setOffer(res.rule_offer || null)
     if (err) showToast(err, 'var(--red)')
     await changed()
   }
 
   const switcher = finance && (
     <div className="rv-views" role="tablist">
-      {[['items', 'Items'], ['groups', 'Groups'], ['snoozed', 'Snoozed']].map(([id, label]) => (
+      {[['items', 'Items'], ['groups', 'Groups'], ['snoozed', 'Snoozed'], ['rules', 'Rules'], ['auto', 'Auto-handled']].map(([id, label]) => (
         <button key={id} role="tab" aria-selected={view === id} className={`btn btn-sm ${view === id ? 'btn-primary' : 'btn-ghost'}`}
                 onClick={() => { setView(id); setSelected(new Set()); setSelecting(false); if (id !== 'items') setGroupFilter(null) }}>{label}</button>
       ))}
@@ -254,11 +258,30 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     </div>
   )
   const modal = spec && <BulkModal spec={spec} onClose={() => setSpec(null)} onDone={bulkDone} />
+  const offerBar = finance && offer && (
+    <RuleOfferBar key={`${offer.group_key}|${offer.action}`} offer={offer}
+                  onDone={(msg) => { setOffer(null); if (msg) showToast(msg, 'var(--green)'); changed() }}
+                  onError={(m) => showToast(`Not saved: ${m}`, 'var(--red)')} />
+  )
+
+  if (finance && (view === 'rules' || view === 'auto')) {
+    return (
+      <div>
+        {switcher}
+        {offerBar}
+        {view === 'rules'
+          ? <RulesList version={version} onChanged={() => { setVersion((v) => v + 1) }} onError={(m) => showToast(`Not saved: ${m}`, 'var(--red)')} />
+          : <AutoHandled version={version} onUndo={undoItem} />}
+        {undoBar}<Toast />
+      </div>
+    )
+  }
 
   if (finance && view === 'groups') {
     return (
       <div>
         {switcher}
+        {offerBar}
         <GroupsView version={version} onBulk={setSpec} onShow={(g) => { setGroupFilter({ title: groupTitle(g), ids: g.item_ids }); setView('items') }} />
         {modal}{undoBar}<Toast />
       </div>
@@ -289,6 +312,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   return (
     <div>
       {switcher}
+      {offerBar}
       {selectBar}
       {selectable && !picking && mismatchIds.length > 1 && (
         <div style={{ marginBottom: 8, textAlign: 'right' }}>

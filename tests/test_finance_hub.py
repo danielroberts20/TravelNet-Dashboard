@@ -161,6 +161,8 @@ ROUTES = [
     ("get", "/api/review-queue/1"), ("post", "/api/review-queue/1/action"), ("post", "/api/review-queue/actions/1/undo"),
     ("get", "/api/review-queue/groups"), ("post", "/api/review-queue/bulk/preview"), ("post", "/api/review-queue/bulk/apply"),
     ("post", "/api/review-queue/bulk/abc123def456/undo"),
+    ("get", "/api/review-queue/rules"), ("post", "/api/review-queue/rules"), ("post", "/api/review-queue/rules/preview"),
+    ("post", "/api/review-queue/rules/1"), ("get", "/api/review-queue/auto-handled"),
     ("post", "/api/review-queue/1/resolve"), ("post", "/api/finance/aliases/preview"), ("post", "/api/finance/aliases"),
     ("delete", "/api/finance/aliases/1"), ("post", "/api/finance/aliases/apply"), ("put", "/api/finance/annotation"),
     ("post", "/api/finance/annotation/clear"),
@@ -273,3 +275,31 @@ def test_bulk_undo_and_groups_relay(client):
     with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"groups": [], "singles": 0}')) as req:
         assert client.get("/api/review-queue/groups?domain=finance&x=1", headers=XHR).status_code == 200
     assert req.call_args.kwargs["params"] == {"domain": "finance"}
+
+
+def test_rule_routes_relay_only_known_fields(client):
+    body = {"group_key": "k|a|c|-", "action": "dismiss", "params": {"reason": "zero_amount", "evil": 1}, "merchant": "Card check",
+            "max_severity": 20, "name": "n" * 200, "apply_now": "yes", "is_admin": True}
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"rule": {"id": 3}, "applied": 0}')) as req:
+        r = client.post("/api/review-queue/rules", json=body, headers=XHR)
+    assert r.status_code == 200
+    args, kw = req.call_args
+    assert args[0] == "POST" and args[1].endswith("/upload/review-queue/rules")
+    assert kw["json"] == {"group_key": "k|a|c|-", "action": "dismiss", "params": {"reason": "zero_amount"}, "merchant": "Card check",
+                          "max_severity": 20, "name": "n" * 80, "apply_now": False}          # apply_now only for a real true
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"id": 3}')) as req:
+        client.post("/api/review-queue/rules/3", json={"enabled": False, "clear_cap": True, "max_severity": True, "role": "x"}, headers=XHR)
+    assert req.call_args.args[1].endswith("/upload/review-queue/rules/3")
+    assert req.call_args.kwargs["json"] == {"enabled": False, "clear_cap": True}
+
+
+def test_rule_list_log_and_errors_pass_through(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"rules": []}')) as req:
+        assert client.get("/api/review-queue/rules", headers=XHR).status_code == 200
+    assert req.call_args.args[1].endswith("/upload/review-queue/rules")
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"items": [], "total": 0}')) as req:
+        client.get("/api/review-queue/auto-handled?days=30&x=1", headers=XHR)
+    assert req.call_args.kwargs["params"] == {"days": "30"}
+    with patch.object(dashboard.requests, "request", return_value=upstream(400, b'{"detail":"a rule can only dismiss"}')):
+        r = client.post("/api/review-queue/rules", json={"action": "edit"}, headers=XHR)
+    assert r.status_code == 400
