@@ -1202,3 +1202,21 @@ td:hover { white-space: normal; word-break: break-all; }
   .rv-action { grid-template-columns: 1fr; }
   .rv-action-btn .btn { min-height: 40px; }
 }
+
+/* ── Review groups and bulk apply ────────────────────── */
+.rv-views { display: flex; gap: 6px; margin-bottom: 10px; }
+.rv-selbar { position: sticky; top: 0; z-index: 50; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px;
+  padding: 8px 10px; background: var(--surface); border: 1px solid var(--border2); border-radius: 8px; }
+.rv-selbar select { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 6px 8px; font: inherit; }
+.rv-card-row { display: flex; gap: 10px; align-items: flex-start; }
+.rv-pick { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.rv-group-examples { margin: 10px 0; padding-left: 18px; font-size: 12px; }
+.rv-bulk-rows { max-height: 46vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+.rv-bulk-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 12px; cursor: pointer; }
+.rv-bulk-row:last-child { border-bottom: 0; }
+.rv-bulk-row.skipped { opacity: .55; cursor: default; }
+@media (max-width: 640px) {
+  .rv-views .btn, .rv-selbar .btn, .rv-selbar select { min-height: 40px; }
+  .rv-bulk-row { flex-wrap: wrap; padding: 12px 10px; }
+  .rv-pick { width: 24px; height: 24px; }
+}

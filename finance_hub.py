@@ -23,6 +23,7 @@ helpers so this file needs nothing from app.py at import time.
     POST /api/finance/annotation/clear      clear one transaction's name and place (relay)
 """
 
+import re
 from datetime import datetime, timedelta, timezone
 
 from flask import jsonify, request  # type: ignore
@@ -300,6 +301,39 @@ def register(app, *, get_db, table_exists, login_required, relay):
     def review_queue_undo(action_id):
         """Reverse the newest live action on an item (the Undo toast and the history use it)."""
         return relay("POST", f"/upload/review-queue/actions/{action_id}/undo")
+
+    @app.route("/api/review-queue/groups")
+    @login_required
+    def review_queue_groups():
+        """Open items grouped by pattern (finance)."""
+        return relay("GET", "/upload/review-queue/groups", params={"domain": request.args.get("domain", "finance")})
+
+    def _bulk_payload():
+        body = request.get_json(silent=True) or {}
+        params = body.get("params") if isinstance(body.get("params"), dict) else {}
+        ids = [i for i in (body.get("item_ids") if isinstance(body.get("item_ids"), list) else []) if isinstance(i, int) and not isinstance(i, bool)]
+        return {"item_ids": ids[:100], "action": str(body.get("action") or "")[:40],
+                "params": {k: params[k] for k in REVIEW_PARAM_KEYS if k in params},
+                "note": str(body["note"])[:300] if body.get("note") else None}
+
+    @app.route("/api/review-queue/bulk/preview", methods=["POST"])
+    @login_required
+    def review_queue_bulk_preview():
+        """What one action would do to each selected item; changes nothing."""
+        return relay("POST", "/upload/review-queue/bulk/preview", json_body=_bulk_payload())
+
+    @app.route("/api/review-queue/bulk/apply", methods=["POST"])
+    @login_required
+    def review_queue_bulk_apply():
+        """Apply one action to the ticked items under one batch id (the API refuses edit)."""
+        return relay("POST", "/upload/review-queue/bulk/apply", json_body=_bulk_payload())
+
+    @app.route("/api/review-queue/bulk/<batch_id>/undo", methods=["POST"])
+    @login_required
+    def review_queue_bulk_undo(batch_id):
+        if not re.fullmatch(r"[0-9a-f]{6,32}", batch_id):
+            return jsonify({"error": "Unknown batch"}), 404
+        return relay("POST", f"/upload/review-queue/bulk/{batch_id}/undo")
 
     @app.route("/api/review-queue/<int:item_id>/<action>", methods=["POST"])
     @login_required

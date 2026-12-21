@@ -62,3 +62,33 @@ test('only the newest live action can be undone', () => {
   assert.equal(undoableAction([{ id: 4, action: 'undo' }]), null)
   assert.equal(undoableAction(null), null)
 })
+
+test('group titles, suggestions and bulk forms', async () => {
+  const m = await import('../../src/reviewCard.js')
+  const g = { count: 18, type: 'missing_in_manual', account: 'Wise GBP', suggestion: { action: 'dismiss', confidence: 'high', params: { reason: 'zero_amount' } } }
+  assert.equal(m.groupTitle(g), '18 × bank entries missing from the statement · Wise GBP')
+  assert.equal(m.groupTitle({ count: 2, type: 'odd_type' }), '2 × odd type')
+  assert.equal(m.groupSuggestion(g).action, 'dismiss')
+  assert.equal(m.groupSuggestion({ suggestion: { action: 'ask_later' } }), null)
+  assert.equal(m.groupSuggestion(null), null)
+  assert.deepEqual(m.bulkParams('dismiss', { reason: '', note: ' x ' }), { params: {}, note: 'x' })
+  assert.deepEqual(m.bulkParams('dismiss', { reason: 'other' }), { params: { reason: 'other' }, note: '' })
+  assert.deepEqual(m.bulkParams('snooze', { until: '7d' }), { params: { until: '7d' }, note: '' })
+  assert.deepEqual(m.bulkParams('accept_api', { reason: 'other' }), { params: {}, note: '' })
+  assert.deepEqual(m.bulkBody([1, 2], 'dismiss', {}, ''), { item_ids: [1, 2], action: 'dismiss', params: {} })
+  assert.equal(m.bulkLabel('snooze'), 'Snooze')
+  assert.ok(!m.BULK_ACTIONS.some(([id]) => id === 'edit'))
+})
+
+test('ticked rows, toggling and outcome text', async () => {
+  const m = await import('../../src/reviewCard.js')
+  const rows = [{ id: 1, ok: true }, { id: 2, ok: false }, { id: 3, ok: true }]
+  assert.deepEqual(m.ticked(rows, new Set([3])), [1])
+  assert.deepEqual(m.ticked(null, new Set()), [])
+  const s = m.toggled(new Set([1]), 2)
+  assert.deepEqual([...s].sort(), [1, 2]); assert.deepEqual([...m.toggled(s, 1)], [2])
+  assert.deepEqual(m.bulkOutcome('dismiss', { done: [{}, {}], failed: [] }), ['Dismissed on 2 items', null])
+  assert.deepEqual(m.bulkOutcome('snooze', { done: [{}], failed: [{ error: 'closed' }] }), ['Snoozed on 1 item', '1 could not be applied (closed)'])
+  assert.equal(m.batchUndoText({ undone: 3, failed: [] }), 'Undone 3 items')
+  assert.equal(m.batchUndoText({ undone: 2, failed: [{}] }), 'Undone 2 items; 1 changed since and were left alone')
+})

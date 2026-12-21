@@ -4,6 +4,7 @@ demo_app.py replaces the `requests` module inside app.py with FakeRequests, so t
 but its upstream calls are answered here, from invented data or from the demo database. Any URL that is not
 recognised raises ConnectionError, so nothing can reach the network even by accident.
 """
+import copy
 import json
 import re
 import sqlite3
@@ -140,6 +141,27 @@ def _demo_mismatch(base):
             "deferred_at": None, "resolved_by": None, "explanation": explanation}
 
 
+def _demo_zero_entry(base, n):
+    """An invented zero-amount bank entry with no statement row (one of a group the demo can bulk-dismiss)."""
+    item = copy.deepcopy(_demo_mismatch(base))
+    day = (base - timedelta(days=n + 4)).strftime("%Y-%m-%d")
+    ex = item["explanation"]
+    ex.update(type="missing_in_manual", group_key="missing_in_manual|demo|zero_amount|-", severity=0.0,
+              headline=f"The bank API has a 0.00 GBP entry at Demo Bakery on {day}, with no matching statement row.",
+              reason="A zero-amount entry is usually a card check or a declined attempt, so nothing is missing from the statement.",
+              cause={"code": "zero_amount", "text": "A zero-amount entry: a card check or a declined attempt."},
+              suggestion={"action": "dismiss", "confidence": "high", "code": "zero_amount", "params": {"reason": "zero_amount"},
+                          "reason": "Nothing was paid, so there is nothing to reconcile."})
+    ex["actions"] = [a for a in ex["actions"] if a["id"] in ("accept_statement", "dismiss", "snooze", "ask_later")]
+    ex["evidence"]["rows"] = [{"field": f, "api": a, "manual": None, "differs": True} for f, a in
+                              (("Date", day), ("Amount", 0.0), ("Currency", "GBP"), ("Description", "Demo Bakery"))]
+    ex["evidence"]["diff"] = {"amount": None, "percent": None, "days": None}
+    item.update(id=10 + n, kind="txn_mismatch", severity=0.0, suggested_action="dismiss", confidence="high", reason_code="zero_amount",
+                payload={"type": "missing_in_manual", "api": {"id": f"api-z{n}", "source": "demo_api", "timestamp": day + "T10:00:00Z",
+                                                               "amount": 0.0, "currency": "GBP", "description": "Demo Bakery"}, "manual": None})
+    return item
+
+
 def _review_queue_items(qs):
     domain = (qs.get("domain") or ["finance"])[0]
     if domain not in ("finance", "location", "health") or (qs.get("status") or ["open"])[0] not in ("open", "all"):
@@ -149,7 +171,7 @@ def _review_queue_items(qs):
         return _location_review_items(base)
     if domain == "health":
         return _health_review_items(base)
-    return [_demo_mismatch(base)] + [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
+    return [_demo_mismatch(base), _demo_zero_entry(base, 1), _demo_zero_entry(base, 2)] + [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
              "title": "Unusual amount for Demo Cafe", "status": "open", "resolution": None,
              "created_at": (base - timedelta(days=i)).isoformat(), "resolved_at": None,
              "payload": {"id": f"demo-{i + 1}", "source": "demo", "currency": "GBP", "amount": -240.0 - i,
@@ -567,8 +589,17 @@ class FakeRequests:
                 found = next((i for d in ("finance", "location", "health") for i in _review_queue_items({"domain": [d]})
                               if i["id"] == int(m[1])), None)
                 return {"item": found, "history": []} if found else None
+            if path == "/upload/review-queue/groups":
+                zeros = [i for i in _review_queue_items({"domain": ["finance"]}) if i["id"] in (11, 12)]
+                return {"singles": 1, "groups": [{
+                    "key": "missing_in_manual|demo|zero_amount|-", "count": 2, "type": "missing_in_manual", "account": "Demo account",
+                    "currency": "GBP", "cause": zeros[0]["explanation"]["cause"]["text"], "severity": 0.0, "truncated": False,
+                    "suggestion": {"action": "dismiss", "confidence": "high", "reason": zeros[0]["explanation"]["suggestion"]["reason"],
+                                   "params": {"reason": "zero_amount"}},
+                    "item_ids": [i["id"] for i in zeros],
+                    "examples": [{"id": i["id"], "headline": i["explanation"]["headline"], "severity": 0.0} for i in zeros]}]}
             if path == "/upload/review-queue/counts":
-                return {"finance": {"total": 3, "kinds": {"unique_amount": 2, "txn_mismatch": 1}, "snoozed": 0},
+                return {"finance": {"total": 5, "kinds": {"unique_amount": 2, "txn_mismatch": 3}, "snoozed": 0},
                         "location": {"total": 2, "kinds": {"unnamed_place": 1, "suspicious_jump": 1}},
                         "health": {"total": 2, "kinds": {"sleep_overlap": 1, "hr_spike": 1}}}
             if path == "/upload/transaction/review/sample":

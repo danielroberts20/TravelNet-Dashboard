@@ -159,6 +159,8 @@ ROUTES = [
     ("get", "/api/finance/unnamed-merchants"), ("get", "/api/finance/places"), ("get", "/api/finance/similar"),
     ("get", "/api/review-queue"), ("get", "/api/review-queue/counts"),
     ("get", "/api/review-queue/1"), ("post", "/api/review-queue/1/action"), ("post", "/api/review-queue/actions/1/undo"),
+    ("get", "/api/review-queue/groups"), ("post", "/api/review-queue/bulk/preview"), ("post", "/api/review-queue/bulk/apply"),
+    ("post", "/api/review-queue/bulk/abc123def456/undo"),
     ("post", "/api/review-queue/1/resolve"), ("post", "/api/finance/aliases/preview"), ("post", "/api/finance/aliases"),
     ("delete", "/api/finance/aliases/1"), ("post", "/api/finance/aliases/apply"), ("put", "/api/finance/annotation"),
     ("post", "/api/finance/annotation/clear"),
@@ -246,3 +248,28 @@ def test_review_card_routes_pass_errors_through(client):
     with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"items": []}')) as req:
         client.get("/api/review-queue?domain=finance&order=severity&snoozed=only&x=1")
     assert req.call_args.kwargs["params"] == {"domain": "finance", "order": "severity", "snoozed": "only"}
+
+
+def test_bulk_routes_relay_only_known_fields_and_cap_the_ids(client):
+    body = {"item_ids": [1, 2, "3", True, 4.5] + list(range(10, 200)), "action": "dismiss",
+            "params": {"reason": "zero_amount", "evil": 1}, "note": "n" * 400, "x": 1}
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"batch_id": "abc123def456", "done": [], "failed": []}')) as req:
+        r = client.post("/api/review-queue/bulk/apply", json=body, headers=XHR)
+    assert r.status_code == 200
+    args, kw = req.call_args
+    assert args[0] == "POST" and args[1].endswith("/upload/review-queue/bulk/apply")
+    assert kw["json"]["item_ids"] == [1, 2] + list(range(10, 108)) and len(kw["json"]["item_ids"]) == 100
+    assert kw["json"]["params"] == {"reason": "zero_amount"} and kw["json"]["note"] == "n" * 300 and "x" not in kw["json"]
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"items": []}')) as req:
+        client.post("/api/review-queue/bulk/preview", json={"item_ids": "nope", "action": "ask_later"}, headers=XHR)
+    assert req.call_args.kwargs["json"]["item_ids"] == []
+
+
+def test_bulk_undo_and_groups_relay(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"undone": 2, "failed": []}')) as req:
+        assert client.post("/api/review-queue/bulk/abc123def456/undo", headers=XHR).status_code == 200
+    assert req.call_args.args[1].endswith("/upload/review-queue/bulk/abc123def456/undo")
+    assert client.post("/api/review-queue/bulk/NOT-A-BATCH/undo", headers=XHR).status_code == 404
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"groups": [], "singles": 0}')) as req:
+        assert client.get("/api/review-queue/groups?domain=finance&x=1", headers=XHR).status_code == 200
+    assert req.call_args.kwargs["params"] == {"domain": "finance"}
