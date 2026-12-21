@@ -256,7 +256,7 @@ CREATE TABLE device_battery_samples (
     token_id             TEXT,                             -- which device token uploaded it
     clock_skew           INTEGER NOT NULL DEFAULT 0,       -- 1: the device clock looks wrong (see DEVICE_CLOCK_SKEW_SECONDS)
     skew_seconds         REAL                              -- device clock minus server clock, when the batch said its time
-);
+, source TEXT CHECK (source IS NULL OR source IN ('foreground','background','manual','watch-relay')));
 
 CREATE TABLE device_heartbeats (
     id                   TEXT PRIMARY KEY,
@@ -272,7 +272,7 @@ CREATE TABLE device_heartbeats (
     token_id             TEXT,
     clock_skew           INTEGER NOT NULL DEFAULT 0,
     skew_seconds         REAL
-);
+, source TEXT CHECK (source IS NULL OR source IN ('foreground','background','manual','watch-relay')));
 
 CREATE TABLE device_tokens (
     token_id      TEXT PRIMARY KEY,
@@ -807,6 +807,22 @@ CREATE TABLE power_daily (
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE review_actions (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id     INTEGER NOT NULL REFERENCES review_queue(id),
+        action      TEXT NOT NULL,
+        actor       TEXT NOT NULL DEFAULT 'manual' CHECK (actor IN ('manual', 'rule', 'auto')),
+        params      TEXT,
+        note        TEXT,
+        before      TEXT,
+        after       TEXT,
+        snapshot    TEXT,
+        undoes      INTEGER REFERENCES review_actions(id),
+        undone_at   TEXT,
+        undone_by   INTEGER REFERENCES review_actions(id),
+        created_at  TEXT NOT NULL
+    , batch_id TEXT);
+
 CREATE TABLE review_queue (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         domain      TEXT NOT NULL CHECK (domain IN ('finance', 'location', 'health')),
@@ -817,7 +833,7 @@ CREATE TABLE review_queue (
         status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
         resolution  TEXT,
         created_at  TEXT NOT NULL,
-        resolved_at TEXT,
+        resolved_at TEXT, severity REAL, suggested_action TEXT, confidence TEXT, reason_code TEXT, group_key TEXT, snoozed_until TEXT, deferred_at TEXT, resolved_by TEXT, explanation TEXT,
         UNIQUE (domain, kind, ref_key)
     );
 
@@ -845,7 +861,7 @@ CREATE TABLE spend_notes (
     matched_tx_id    TEXT,
     matched_tx_source   TEXT,
     matched_tx_currency TEXT
-);
+, match_method TEXT, matched_at TEXT, matched_table TEXT);
 
 CREATE TABLE state_of_mind (
                     id              TEXT PRIMARY KEY,
@@ -1362,6 +1378,10 @@ CREATE INDEX idx_places_locality
 CREATE INDEX idx_power_daily_date
                 ON power_daily(date)
             ;
+
+CREATE INDEX idx_review_actions_batch ON review_actions(batch_id);
+
+CREATE INDEX idx_review_actions_item ON review_actions(item_id, id);
 
 CREATE INDEX idx_review_queue_open ON review_queue(domain, status, created_at);
 
