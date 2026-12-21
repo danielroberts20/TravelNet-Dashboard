@@ -2852,6 +2852,23 @@ def _why_for_card(facts: dict) -> list:
         return []
 
 
+@app.route("/api/trevor/audit")
+@login_required
+def trevor_audit():
+    """The Trevor page's "what was shared with the model provider" card: counts only (Trevor's audit summary)."""
+    try:
+        days = max(1, min(int(request.args.get("days", 7)), 90))
+    except ValueError:
+        days = 7
+    try:
+        resp = requests.get(f"{TREVOR_URL}/audit/summary", params={"days": days}, headers=trevor_headers(), timeout=8)
+        if resp.ok:
+            return jsonify(resp.json())
+        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/trevor/explain", methods=["POST"])
 @login_required
 def trevor_explain():
@@ -3045,6 +3062,15 @@ def journal_entries():
 def journal_entry(entry_id):
     body = request.get_json(silent=True) if request.method == "PATCH" else None
     return _journal_proxy(request.method, f"/entries/{quote(entry_id, safe='')}", json_body=body)
+
+
+@app.route("/api/journal/entries/<path:entry_id>/trevor", methods=["PUT"])
+@login_required
+def journal_entry_trevor(entry_id):
+    """Hide an entry from Trevor, or show it again (TravelNet applies it and updates Trevor's index)."""
+    body = request.get_json(silent=True) or {}
+    return _journal_proxy("PUT", f"/entries/{quote(entry_id, safe='')}/trevor",
+                          json_body={"visible": body.get("visible") is True})     # anything unclear means hidden
 
 
 @app.route("/api/journal/entry", methods=["POST"])

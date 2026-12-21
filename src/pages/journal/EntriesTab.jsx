@@ -41,6 +41,20 @@ function EntryRow({ entry, onChanged, onOpenDay, showToast }) {
       ...dateChange(entry, start, end) }
     if (await call('PATCH', body)) { showToast('Saved. Trevor will re-index it.', 'var(--green)'); setEditing(false); onChanged() }
   }
+  async function toggleTrevor() {
+    const visible = entry.trevor_visible === 0           // currently hidden -> show it again
+    setBusy(true)
+    try {
+      const resp = await apiFetch(`/api/journal/entries/${encodeURIComponent(entry.id)}/trevor`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visible }),
+      })
+      const data = await resp.json().catch(() => ({}))
+      if (!resp.ok) { showToast(`Failed: ${data?.detail || data?.error || resp.status}`, 'var(--red)'); return }
+      showToast(visible ? 'Trevor can read this entry again.' : 'Hidden from Trevor: removed from its search and queries.', 'var(--green)')
+      onChanged()
+    } catch (e) { showToast(`Failed: ${e.message}`, 'var(--red)') }
+    finally { setBusy(false) }
+  }
   async function remove() {
     if (!window.confirm(`Delete this entry (${fmtSpan(entry.covers_start, entry.covers_end)})? This cannot be undone.`)) return
     if (await call('DELETE')) { showToast('Deleted.', 'var(--green)'); onChanged() }
@@ -55,6 +69,7 @@ function EntryRow({ entry, onChanged, onOpenDay, showToast }) {
         <Badge variant="dim">{entry.source}</Badge>
         {entry.lag_days ? <span className="dim" style={{ fontSize: 11 }}>written {entry.lag_days}d later</span> : null}
         {entry.locked ? <Badge variant="orange">locked</Badge> : null}
+        {entry.trevor_visible === 0 ? <Badge variant="orange">hidden from Trevor</Badge> : null}
         {entry.rating != null && <span className="dim" style={{ fontSize: 11 }}>rating {entry.rating}</span>}
         {entry.energy != null && <span className="dim" style={{ fontSize: 11 }}>energy {entry.energy}</span>}
         {entry.mood_self != null && <span className="dim" style={{ fontSize: 11 }}>mood tap {entry.mood_self}</span>}
@@ -97,6 +112,9 @@ function EntryRow({ entry, onChanged, onOpenDay, showToast }) {
             {long && <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
             <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => onOpenDay(first)}>{first === last ? 'Open day' : 'Open first day'}</button>
             {first !== last && <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => onOpenDay(last)}>Open last day</button>}
+            <button className="btn btn-ghost" style={{ fontSize: 11 }} disabled={busy} onClick={toggleTrevor}>
+              {entry.trevor_visible === 0 ? 'Show to Trevor' : 'Hide from Trevor'}
+            </button>
             {entry.locked
               ? <span className="dim" style={{ fontSize: 11, alignSelf: 'center' }}>Locked: unlock its day to edit, re-date or delete it.</span>
               : <>
