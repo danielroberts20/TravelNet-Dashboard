@@ -24,6 +24,7 @@ import logging
 import re
 import yaml
 
+import explain_why
 import finance_hub
 import health_hub
 import location_hub
@@ -2827,23 +2828,58 @@ def trevor_brief_latest():
         return jsonify({"error": str(e)}), 503
 
 
+def _deployments_for_explain() -> list:
+    """The Schedule page's deployment list (cached), for "when does this job run next"."""
+    if _prefect_cache["data"] is None or time.time() - _prefect_cache["at"] >= _PREFECT_STALE_MAX:
+        _prefect_cache["data"], _prefect_cache["at"] = _build_prefect_deployments(), time.time()
+    return _prefect_cache["data"]
+
+
+def _why_for_card(facts: dict) -> list:
+    """The reasons behind a card's warning lines. An explanation must never fail because these could not be read."""
+    lines = facts.get("lines")
+    if not isinstance(lines, list):
+        return []
+    try:
+        conn = get_db()
+        try:
+            return explain_why.build(conn, table_exists, str(facts.get("card") or "").lower(), lines,
+                                     deployments=_deployments_for_explain, now=datetime.now(timezone.utc))
+        finally:
+            conn.close()
+    except Exception as e:
+        logging.getLogger(__name__).warning("Could not work out why for the card: %s", e)
+        return []
+
+
 @app.route("/api/trevor/explain", methods=["POST"])
 @login_required
 def trevor_explain():
-    """"Explain this" on the Overview cards: relays the figures the card shows to Trevor and returns its explanation."""
+    """"Explain this" on the Overview cards: works out why the card is warning, sends Trevor the card's figures and those
+    reasons, and returns both. The reasons are returned even when Trevor cannot answer."""
     body = request.get_json(silent=True, force=True) or {}
     facts = body.get("facts")
     subject = str(body.get("subject") or "")[:200]
     if not subject or not isinstance(facts, dict) or len(json.dumps(facts)) > 6000:
         return jsonify({"error": "subject and a small facts object are required"}), 400
+    facts.pop("why", None)      # only this server says why
+    why = _why_for_card(facts)
+    if why:
+        facts["why"] = {w["label"]: w["lines"] for w in why}
+
+    def unavailable(message, code):
+        if why:
+            return jsonify({"status": "unavailable", "insight": None, "why": why})
+        return jsonify({"error": message}), code
+
     try:
-        resp = requests.post(f"{TREVOR_URL}/insights/explain", headers=trevor_headers(), timeout=120,
+        resp = requests.post(f"{TREVOR_URL}/insights/explain", headers=trevor_headers(), timeout=100,
                              json={"feature": "explain", "subject": subject, "facts": facts})
         if resp.ok:
-            return jsonify(resp.json())
-        return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
+            return jsonify({**resp.json(), "why": why})
+        return unavailable(f"Trevor returned {resp.status_code}", 502)
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return unavailable(str(e), 503)
 
 
 def merchant_context(conn, name: str) -> dict:

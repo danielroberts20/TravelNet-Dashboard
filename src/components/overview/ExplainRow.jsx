@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiJson } from '../../api'
 
-// "Explain this" for the three domain cards: sends the figures shown on the card to Trevor, which says what stands out.
-// Only what is on screen is sent. Explanations are cached by Trevor, so asking twice about the same figures is free.
+// "Explain this" for the three domain cards. The server works out why a card is warning and shows those reasons here;
+// Trevor is sent the card's figures and the same reasons, and says what to do first. The reasons still show if Trevor
+// cannot answer. Explanations are cached by Trevor, so asking twice about the same facts is free.
 export default function ExplainRow({ cards }) {
   const [state, setState] = useState({})
   const ready = cards.filter((c) => c.lines.length > 0)
@@ -17,7 +19,8 @@ export default function ExplainRow({ cards }) {
         body: JSON.stringify({ subject: `card:${card.key}:${day}`, facts: { card: card.title, date: day, lines: card.lines.map((l) => ({ label: l.label, value: l.value, status: l.status })) } }),
       })
       const e = d.insight?.explanation
-      setState((s) => ({ ...s, [card.key]: e ? { e } : { msg: d.status === 'paused' ? 'Insights are paused.' : 'No explanation this time.' } }))
+      const msg = d.status === 'paused' ? 'Insights are paused.' : d.status === 'unavailable' ? 'Trevor is not reachable.' : 'No explanation this time.'
+      setState((s) => ({ ...s, [card.key]: { ...(e ? { e } : { msg }), why: d.why || [] } }))
     } catch {
       setState((s) => ({ ...s, [card.key]: { msg: 'Trevor is not reachable.' } }))
     }
@@ -39,17 +42,19 @@ export default function ExplainRow({ cards }) {
         return (
           <div key={c.key} className="tv-insight-note" style={{ marginTop: 8 }}>
             <strong>{c.title}</strong>{' '}
-            {s.msg ? <span className="dim">{s.msg}</span> : (
-              <>
-                <span>{s.e.summary}</span>
-                {(s.e.reasons.length > 0 || s.e.uncertainty) && (
-                  <details style={{ marginTop: 4 }}>
-                    <summary className="tv-insight-toggle" style={{ display: 'inline' }}>Details</summary>
-                    <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{s.e.reasons.map((r, i) => <li key={i}>{r.text}</li>)}</ul>
-                    {s.e.uncertainty && <div className="dim">{s.e.uncertainty}</div>}
-                  </details>
-                )}
-              </>
+            {s.msg ? <span className="dim">{s.msg}</span> : <span>{s.e.summary}</span>}
+            {(s.why || []).map((w) => (
+              <div key={w.label} style={{ marginTop: 6 }}>
+                <Link to={w.link} className="tv-insight-toggle">{w.label} →</Link>
+                <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>{w.lines.map((t) => <li key={t}>{t}</li>)}</ul>
+              </div>
+            ))}
+            {s.e && !s.why?.length && (s.e.reasons.length > 0 || s.e.uncertainty) && (
+              <details style={{ marginTop: 4 }}>
+                <summary className="tv-insight-toggle" style={{ display: 'inline' }}>Details</summary>
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{s.e.reasons.map((r, i) => <li key={i}>{r.text}</li>)}</ul>
+                {s.e.uncertainty && <div className="dim">{s.e.uncertainty}</div>}
+              </details>
             )}
           </div>
         )
