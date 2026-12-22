@@ -176,3 +176,48 @@ export function batchUndoText(res) {
   const bad = (res.failed || []).length
   return `Undone ${n} item${n === 1 ? '' : 's'}${bad ? `; ${bad} changed since and were left alone` : ''}`
 }
+
+// ── Rules and the Auto-handled log (phase 4) ──────────────────────────────────────────────────────────────────────
+
+/** The "Always do this?" sentence for an offer the server made after the same decision was made by hand several times. */
+export function offerLine(offer) {
+  if (!offer) return null
+  const what = {
+    dismiss: `dismiss these${offer.params && offer.params.reason ? ` as ${offer.params.reason.replaceAll('_', ' ')}` : ''}`,
+    accept_api: 'accept the API version for these',
+    accept_statement: 'accept the statement version for these',
+    snooze: `snooze these${offer.params && offer.params.until ? ` (${offer.params.until.replaceAll('_', ' ')})` : ''}`,
+  }[offer.action] || `${offer.action} these`
+  const n = offer.would_cover
+  return `Always ${what}? You have done this ${offer.similar} times by hand`
+    + (n ? `, and it would cover ${n} open item${n === 1 ? '' : 's'} now.` : '; nothing open now would be covered.')
+}
+
+/** The body for POST /api/review-queue/rules (and /rules/preview) from the offer and the form. */
+export function ruleBody(offer, { name = '', merchantOnly = false, cap = '', noCap = false, applyNow = false } = {}) {
+  const body = { group_key: offer.group_key, action: offer.action, params: offer.params || {}, apply_now: !!applyNow }
+  if (name && name.trim()) body.name = name.trim()
+  if (merchantOnly && offer.merchant) body.merchant = offer.merchant
+  const c = cap === '' || cap == null ? NaN : Number(cap)
+  body.max_severity = noCap ? null : Number.isFinite(c) && c >= 0 ? c : offer.max_severity
+  return body
+}
+
+/** "up to £50 at stake" / "any amount" for a rule's money cap. */
+export function capLabel(cap) {
+  return cap == null ? 'any amount' : `up to £${Number(cap).toLocaleString('en-GB', { maximumFractionDigits: 2 })} at stake`
+}
+
+/** "3 hits, last 2026-12-21" */
+export function hitsLabel(rule) {
+  const n = rule.hits || 0
+  return `${n} hit${n === 1 ? '' : 's'}${rule.last_hit_at ? `, last ${String(rule.last_hit_at).slice(0, 10)}` : ''}`
+}
+
+/** One line for a row of the Auto-handled log. */
+export function handledLine(row) {
+  const who = row.source === 'rule' ? `Rule${row.rule_name ? ` “${row.rule_name}”` : ''}` : 'The reconcile run'
+  const did = { dismiss: 'dismissed', accept_api: 'accepted the API version of', accept_statement: 'accepted the statement version of',
+    snooze: 'snoozed', auto_resolve: 'closed (now matched)' }[row.action] || row.action
+  return `${who} ${did} this`
+}

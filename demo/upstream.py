@@ -589,6 +589,20 @@ class FakeRequests:
                 found = next((i for d in ("finance", "location", "health") for i in _review_queue_items({"domain": [d]})
                               if i["id"] == int(m[1])), None)
                 return {"item": found, "history": []} if found else None
+            if path == "/upload/review-queue/rules":
+                return {"rules": [{
+                    "id": 1, "name": "Dismiss: bank entries missing from the statement on Demo account", "domain": "finance", "kind": "txn_mismatch",
+                    "condition": {"group_key": "missing_in_manual|demo|zero_amount|-", "max_severity": 50.0}, "action": "dismiss",
+                    "params": {"reason": "zero_amount"}, "enabled": True, "hits": 4, "last_hit_at": (NOW() - timedelta(days=2)).strftime("%Y-%m-%dT05:40:00Z"),
+                    "created_at": (NOW() - timedelta(days=9)).strftime("%Y-%m-%dT09:00:00Z"),
+                    "description": "When there are bank entries missing from the statement on demo, with likely cause: zero amount, and at most £50 at stake: dismiss (zero amount)."}]}
+            if path == "/upload/review-queue/auto-handled":
+                return {"days": 7, "total": 2, "items": [{
+                    "action_id": 900 + i, "item_id": 20 + i, "action": "dismiss", "source": "rule", "rule_id": 1,
+                    "rule_name": "Dismiss: bank entries missing from the statement on Demo account",
+                    "handled_at": (NOW() - timedelta(days=2 + i)).strftime("%Y-%m-%dT05:40:00Z"), "undone": False, "undoable": True,
+                    "headline": f"The bank API has a 0.00 GBP entry at Demo Bakery on {(NOW() - timedelta(days=3 + i)):%d %b %Y}, with no matching statement row.",
+                    "severity": 0.0, "item_status": "dismissed"} for i in range(2)]}
             if path == "/upload/review-queue/groups":
                 zeros = [i for i in _review_queue_items({"domain": ["finance"]}) if i["id"] in (11, 12)]
                 return {"singles": 1, "groups": [{

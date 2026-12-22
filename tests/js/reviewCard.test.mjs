@@ -92,3 +92,29 @@ test('ticked rows, toggling and outcome text', async () => {
   assert.equal(m.batchUndoText({ undone: 3, failed: [] }), 'Undone 3 items')
   assert.equal(m.batchUndoText({ undone: 2, failed: [{}] }), 'Undone 2 items; 1 changed since and were left alone')
 })
+
+test('rule offers read in words and become request bodies', async () => {
+  const m = await import('../../src/reviewCard.js')
+  const offer = { group_key: 'k|a|zero_amount|-', action: 'dismiss', params: { reason: 'zero_amount' }, similar: 3, would_cover: 13, merchant: 'card check', max_severity: 50 }
+  assert.equal(m.offerLine(offer), 'Always dismiss these as zero amount? You have done this 3 times by hand, and it would cover 13 open items now.')
+  assert.equal(m.offerLine({ ...offer, would_cover: 1 }).endsWith('1 open item now.'), true)
+  assert.match(m.offerLine({ ...offer, would_cover: 0 }), /nothing open now would be covered/)
+  assert.match(m.offerLine({ ...offer, action: 'snooze', params: { until: 'next_upload' } }), /snooze these \(next upload\)/)
+  assert.equal(m.offerLine(null), null)
+  assert.deepEqual(m.ruleBody(offer), { group_key: offer.group_key, action: 'dismiss', params: { reason: 'zero_amount' }, apply_now: false, max_severity: 50 })
+  assert.deepEqual(m.ruleBody(offer, { name: ' Zeros ', merchantOnly: true, cap: '20', applyNow: true }),
+    { group_key: offer.group_key, action: 'dismiss', params: { reason: 'zero_amount' }, apply_now: true, name: 'Zeros', merchant: 'card check', max_severity: 20 })
+  assert.equal(m.ruleBody(offer, { noCap: true }).max_severity, null)
+  assert.equal(m.ruleBody(offer, { cap: 'abc' }).max_severity, 50)
+  assert.equal('merchant' in m.ruleBody({ ...offer, merchant: null }, { merchantOnly: true }), false)
+})
+
+test('labels for caps, hits and the log', async () => {
+  const m = await import('../../src/reviewCard.js')
+  assert.equal(m.capLabel(null), 'any amount')
+  assert.equal(m.capLabel(50), 'up to £50 at stake')
+  assert.equal(m.hitsLabel({ hits: 1, last_hit_at: '2026-12-21T05:40:00Z' }), '1 hit, last 2026-12-21')
+  assert.equal(m.hitsLabel({ hits: 0 }), '0 hits')
+  assert.equal(m.handledLine({ source: 'rule', rule_name: 'Zeros', action: 'dismiss' }), 'Rule “Zeros” dismissed this')
+  assert.equal(m.handledLine({ source: 'reconcile', action: 'auto_resolve' }), 'The reconcile run closed (now matched) this')
+})

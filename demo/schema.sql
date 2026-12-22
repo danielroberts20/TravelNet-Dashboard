@@ -423,7 +423,7 @@ CREATE TABLE journal_entries (
                     import_key      TEXT UNIQUE,
                     created_at      TEXT NOT NULL
                         DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , trevor_visible INTEGER NOT NULL DEFAULT 1 CHECK (trevor_visible IN (0, 1)));
 
 CREATE TABLE known_places (
                     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -835,6 +835,21 @@ CREATE TABLE review_queue (
         created_at  TEXT NOT NULL,
         resolved_at TEXT, severity REAL, suggested_action TEXT, confidence TEXT, reason_code TEXT, group_key TEXT, snoozed_until TEXT, deferred_at TEXT, resolved_by TEXT, explanation TEXT,
         UNIQUE (domain, kind, ref_key)
+    );
+
+CREATE TABLE review_rules (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT NOT NULL,
+        domain        TEXT NOT NULL DEFAULT 'finance',
+        kind          TEXT NOT NULL DEFAULT 'txn_mismatch',
+        condition     TEXT NOT NULL,
+        action        TEXT NOT NULL CHECK (action IN ('dismiss', 'accept_api', 'accept_statement', 'snooze')),
+        params        TEXT,
+        enabled       INTEGER NOT NULL DEFAULT 1,
+        hits          INTEGER NOT NULL DEFAULT 0,
+        last_hit_at   TEXT,
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT
     );
 
 CREATE TABLE schema_version (
@@ -1493,6 +1508,8 @@ CREATE VIEW daily_summary_complete AS
                     AND pi_complete       = 1
                     AND spend_complete    = 1
                     AND weather_complete  = 1;
+
+CREATE VIEW journal_visible AS SELECT id, ts_utc, local_date, tz, utc_offset, covers_start, covers_end, lag_days, source, provenance, text, rating, energy, tags, mood_self, valence_self, latitude, longitude, place_id, enrichment_json, created_at FROM journal_entries WHERE trevor_visible = 1;
 
 CREATE VIEW location_overland_cleaned AS
                 SELECT o.*

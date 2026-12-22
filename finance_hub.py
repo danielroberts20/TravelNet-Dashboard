@@ -308,6 +308,56 @@ def register(app, *, get_db, table_exists, login_required, relay):
         """Open items grouped by pattern (finance)."""
         return relay("GET", "/upload/review-queue/groups", params={"domain": request.args.get("domain", "finance")})
 
+    @app.route("/api/review-queue/rules")
+    @login_required
+    def review_queue_rules():
+        """Every review rule, in plain words, with its hits and state."""
+        return relay("GET", "/upload/review-queue/rules")
+
+    def _rule_payload():
+        body = request.get_json(silent=True) or {}
+        params = body.get("params") if isinstance(body.get("params"), dict) else {}
+        cap = body.get("max_severity")
+        return {"group_key": str(body.get("group_key") or "")[:200], "action": str(body.get("action") or "")[:40],
+                "params": {k: params[k] for k in ("reason", "until") if k in params},
+                "merchant": str(body["merchant"])[:80] if body.get("merchant") else None,
+                "max_severity": cap if isinstance(cap, (int, float)) and not isinstance(cap, bool) else None,
+                "name": str(body["name"])[:80] if body.get("name") else None, "apply_now": body.get("apply_now") is True}
+
+    @app.route("/api/review-queue/rules/preview", methods=["POST"])
+    @login_required
+    def review_queue_rule_preview():
+        """How many open items a rule would cover; changes nothing."""
+        return relay("POST", "/upload/review-queue/rules/preview", json_body=_rule_payload())
+
+    @app.route("/api/review-queue/rules", methods=["POST"])
+    @login_required
+    def review_queue_rule_create():
+        """Make a rule. Only the "Always do this?" bar calls it, when Create rule is pressed."""
+        return relay("POST", "/upload/review-queue/rules", json_body=_rule_payload())
+
+    @app.route("/api/review-queue/rules/<int:rule_id>", methods=["POST"])
+    @login_required
+    def review_queue_rule_update(rule_id):
+        """Switch a rule on or off, rename it, or change or remove its money cap."""
+        body = request.get_json(silent=True) or {}
+        payload = {}
+        if isinstance(body.get("enabled"), bool):
+            payload["enabled"] = body["enabled"]
+        if body.get("name"):
+            payload["name"] = str(body["name"])[:80]
+        if isinstance(body.get("max_severity"), (int, float)) and not isinstance(body.get("max_severity"), bool):
+            payload["max_severity"] = body["max_severity"]
+        if body.get("clear_cap") is True:
+            payload["clear_cap"] = True
+        return relay("POST", f"/upload/review-queue/rules/{rule_id}", json_body=payload)
+
+    @app.route("/api/review-queue/auto-handled")
+    @login_required
+    def review_queue_auto_handled():
+        """What rules and the reconcile run closed without a person (rule ones can be undone)."""
+        return relay("GET", "/upload/review-queue/auto-handled", params={k: request.args[k] for k in ("days", "limit") if k in request.args})
+
     def _bulk_payload():
         body = request.get_json(silent=True) or {}
         params = body.get("params") if isinstance(body.get("params"), dict) else {}
