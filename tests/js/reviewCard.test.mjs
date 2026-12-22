@@ -207,3 +207,44 @@ test('focus moves within the list and lands on the next item when its own has go
   assert.equal(refocus([10, 11], 11, 0), 11)
   assert.equal(refocus([], 11, 0), null)
 })
+
+// ── phase 6: other kinds share the card ───────────────────────────────────────────────────────────────────────────
+import { dismissReasons, explained, snoozeChoices } from '../../src/reviewCard.js'
+
+const sleepEx = {
+  actions: [
+    { id: 'remove_duplicates', label: 'Remove 1 duplicate record', confirm: true, needs: [] },
+    { id: 'dismiss', needs: ['reason'], reasons: ['known_quirk', 'other'] },
+    { id: 'snooze', needs: ['until'], untils: ['1d', '7d'] },
+    { id: 'ask_later', needs: [] },
+  ],
+  suggestion: { action: 'remove_duplicates', confidence: 'high', params: {} },
+}
+
+test('any item with a stored explanation and actions uses the shared card, whatever its kind', () => {
+  assert.equal(explained({ kind: 'sleep_overlap', explanation: sleepEx }), true)
+  assert.equal(explained({ kind: 'hr_spike', explanation: null }), false)
+  assert.equal(explained({ kind: 'x', explanation: { headline: 'no actions' } }), false)
+  assert.equal(explained(null), false)
+})
+
+test('a kind can offer shorter dismiss and snooze lists, and a number outside them picks nothing', () => {
+  assert.deepEqual(dismissReasons(sleepEx).map(([v]) => v), ['known_quirk', 'other'])
+  assert.deepEqual(snoozeChoices(sleepEx).map(([v]) => v), ['1d', '7d'])
+  assert.equal(dismissReasons({ actions: [{ id: 'dismiss' }] }).length, 6)       // finance default
+  assert.equal(snoozeChoices(null).length, 3)
+  const reasons = dismissReasons(sleepEx)
+  const untils = snoozeChoices(sleepEx)
+  assert.deepEqual(modeChoice('reason:2', reasons, untils), { action: 'dismiss', params: { reason: 'other' } })
+  assert.equal(modeChoice('reason:3', reasons, untils), null)
+  assert.deepEqual(modeChoice('until:7', reasons, untils), { action: 'snooze', params: { until: '7d' } })
+  assert.equal(modeChoice('until:u', reasons, untils), null)                       // no "next upload" for sleep
+})
+
+test('an action that deletes stored data always opens its confirm step from a key or a swipe', () => {
+  const item = { id: 9, explanation: sleepEx }
+  assert.deepEqual(itemPlan(item, 'apply'), { kind: 'panel', panel: 'remove_duplicates' })
+  assert.deepEqual(itemPlan(item, 'swipe-left'), { kind: 'panel', panel: 'dismiss' })
+  assert.equal(itemPlan(item, 'edit').kind, 'none')
+  assert.equal(doneLabel('remove_duplicates'), 'Removed the duplicate records')
+})

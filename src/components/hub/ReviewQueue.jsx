@@ -6,8 +6,8 @@ import { Card } from '../Card'
 import { useToast } from '../Toast'
 import { agoLabel, money } from '../../hubStatus'
 import {
-  BULK_ACTIONS, actionBody, batchUndoText, bulkOutcome, doneLabel, groupTitle, isTyping, itemPlan, keyIntent, modeChoice, refocus,
-  stepFocus, toggled,
+  BULK_ACTIONS, actionBody, batchUndoText, bulkOutcome, dismissReasons, doneLabel, explained, groupTitle, isTyping, itemPlan, keyIntent, modeChoice, refocus,
+  snoozeChoices, stepFocus, toggled,
 } from '../../reviewCard'
 import { KeysHelp, KeysHint, Swipeable } from './ReviewKeys'
 import { BulkModal, GroupsView } from './BulkReview'
@@ -265,16 +265,17 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     await changed()
   }
 
-  const itemsView = finance && view === 'items'
-  const mismatches = shown.filter((i) => i.kind === 'txn_mismatch' && i.explanation)
+  const keyed = finance || domain === 'health'           // the hubs whose items carry an explanation and its actions
+  const itemsView = keyed && (!finance || view === 'items')
+  const mismatches = shown.filter(explained)
   const latest = useRef({})
-  latest.current = { finance, help, itemsView, mismatches, focusId, mode, spec, undo, selected, run, carry, send, undoNow, showToast }
+  latest.current = { keyed, finance, help, itemsView, mismatches, focusId, mode, spec, undo, selected, run, carry, send, undoNow, showToast }
   useEffect(() => {
     const onKey = (e) => {
       const s = latest.current
-      if (!s.finance || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
+      if (!s.keyed || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
       if (s.help) { if (e.key === '?' || e.key === 'Escape') { e.preventDefault(); setHelp(false) } return }
-      if (!s.itemsView || s.spec || document.querySelector('.rv-edit')) return
+      if (!s.itemsView || s.spec || document.querySelector('.rv-edit, .rv-confirm')) return
       const intent = keyIntent(e.key, s.mode && s.mode.type)
       if (!intent) return
       const ids = s.mismatches.map((i) => i.id)
@@ -294,12 +295,12 @@ export default function ReviewQueue({ domain, actions, onChange }) {
       if (intent === 'undo') { if (s.undo) s.undoNow(s.undo); else s.showToast('Nothing to undo just now. Use the History on a card for older actions.', 'var(--yellow)'); return }
       if (!item) { s.showToast('Press j to pick an item first.', 'var(--yellow)'); return }
       if (intent.startsWith('reason:') || intent.startsWith('until:')) {
-        const pick = modeChoice(intent)
+        const pick = modeChoice(intent, dismissReasons(item.explanation), snoozeChoices(item.explanation))
         setMode(null)
         if (pick) s.run(item, pick.action, pick.params)
         return
       }
-      if (intent === 'tick') { setSelecting(true); setSelected(toggled(s.selected, item.id)); return }
+      if (intent === 'tick') { if (!s.finance) return; setSelecting(true); setSelected(toggled(s.selected, item.id)); return }
       if (['apply', 'dismiss', 'snooze', 'edit'].includes(intent)) s.carry(item, intent)
     }
     window.addEventListener('keydown', onKey)
@@ -330,7 +331,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
       <button className="btn btn-ghost btn-sm rv-refresh" onClick={() => changed()} aria-label="Refresh">↻</button>
     </div>
   )
-  const keysHint = finance && (view === 'items' || view === 'groups') && <KeysHint mode={mode && mode.type} onHelp={() => setHelp(true)} />
+  const keysHint = keyed && (!finance || view === 'items' || view === 'groups') && <KeysHint mode={mode && mode.type} onHelp={() => setHelp(true)} />
   const helpModal = <KeysHelp open={help} onClose={() => setHelp(false)} />
   const undoBar = undo && (
     <div className="rv-undo" role="status">
@@ -403,7 +404,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
           <button className="btn btn-ghost btn-sm" onClick={() => setSelecting(true)}>Select several…</button>
         </div>
       )}
-      {shown.map((item) => item.kind === 'txn_mismatch' && item.explanation ? (
+      {shown.map((item) => explained(item) ? (
         <Swipeable key={item.id} disabled={!!spec || busy === item.id} rightHint="Do the suggestion" leftHint="Dismiss"
                    onSwipe={(dir) => { setFocusId(item.id); carry(item, dir === 'right' ? 'apply' : 'swipe-left', true) }}>
         <Card style={{ marginBottom: 10, opacity: busy === item.id ? 0.6 : 1 }} className={focusId === item.id ? 'rv-focus' : undefined}>
