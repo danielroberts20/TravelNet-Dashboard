@@ -248,3 +248,13 @@ test('an action that deletes stored data always opens its confirm step from a ke
   assert.equal(itemPlan(item, 'edit').kind, 'none')
   assert.equal(doneLabel('remove_duplicates'), 'Removed the duplicate records')
 })
+
+// ── phase 6b: location kinds ─────────────────────────────────────────────────────────────────────────────────────
+test('location items offer their own dismiss reasons, finance never sees them, and the digits map to them', () => {
+  const jump = { actions: [{ id: 'dismiss', reasons: ['bad_fix', 'real_travel', 'other'] }, { id: 'snooze', untils: ['1d', '7d'] }] }
+  const reasons = dismissReasons(jump)
+  assert.deepEqual(reasons.map(([v]) => v), ['bad_fix', 'real_travel', 'other'])       // the order the server lists them
+  assert.deepEqual(dismissReasons({ actions: [{ id: 'dismiss' }] }).map(([v]) => v).includes('bad_fix'), false)
+  const pick = modeChoice(`reason:${reasons.findIndex(([v]) => v === 'bad_fix') + 1}`, reasons, snoozeChoices(jump))
+  assert.deepEqual(pick, { action: 'dismiss', params: { reason: 'bad_fix' } })
+})

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiJson } from '../../api'
 import { Badge } from '../Badge'
 import { Modal } from '../Modal'
@@ -174,6 +175,12 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
         </button>
       )}
       {fold && <MoreAndContext ex={ex} />}
+
+      {ex.links && ex.links.length > 0 && (
+        <div className="rv-links" style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {ex.links.map((l) => <Link key={l.to} className="btn btn-ghost btn-sm" to={l.to}>{l.label}</Link>)}
+        </div>
+      )}
 
       <div className="rv-actions">
         {acts.map((a) => (
