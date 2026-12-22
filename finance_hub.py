@@ -32,6 +32,8 @@ from flask import jsonify, request  # type: ignore
 LIST_MAX = 200
 SPEND_DAYS = 30
 TX_KEY = ("id", "source", "currency")
+# A bank statement still lists failed and reversed payments. No money moved, so no total counts them.
+NOT_SPENT = "COALESCE(state, '') NOT IN ('FAILED', 'DECLINED', 'REVERTED')"
 REVIEW_ACTIONS = ("resolve", "dismiss", "reopen")
 # What a review card may send as `params`: TravelNet validates the values, this only limits which keys pass through.
 REVIEW_PARAM_KEYS = ("reason", "note", "until", "amount", "timestamp", "description")
@@ -70,20 +72,20 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
         out["spend_by_category"] = _rows(
             conn,
             "SELECT COALESCE(category, 'Uncategorised') AS category, ROUND(-SUM(amount_gbp), 2) AS gbp, COUNT(*) AS n "
-            "FROM transactions WHERE is_internal = 0 AND amount_gbp < 0 AND timestamp >= ? "
+            f"FROM transactions WHERE is_internal = 0 AND {NOT_SPENT} AND amount_gbp < 0 AND timestamp >= ? "
             "GROUP BY 1 ORDER BY gbp DESC LIMIT 12", (since,))
         out["daily_spend"] = _rows(
             conn,
             "SELECT substr(timestamp, 1, 10) AS day, ROUND(-SUM(amount_gbp), 2) AS gbp FROM transactions "
-            "WHERE is_internal = 0 AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY 1", (since,))
+            f"WHERE is_internal = 0 AND {NOT_SPENT} AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY 1", (since,))
         out["top_merchants"] = _rows(
             conn,
             f"SELECT {_merchant_expr()} AS name, ROUND(-SUM(amount_gbp), 2) AS gbp, COUNT(*) AS n FROM transactions "
-            "WHERE is_internal = 0 AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY gbp DESC LIMIT 8", (since,))
+            f"WHERE is_internal = 0 AND {NOT_SPENT} AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY gbp DESC LIMIT 8", (since,))
         row = conn.execute(
             "SELECT ROUND(COALESCE(-SUM(CASE WHEN amount_gbp < 0 THEN amount_gbp END), 0), 2) AS spent, "
             "ROUND(COALESCE(SUM(CASE WHEN amount_gbp > 0 THEN amount_gbp END), 0), 2) AS received "
-            "FROM transactions WHERE is_internal = 0 AND timestamp >= ?", (since,)).fetchone()
+            f"FROM transactions WHERE is_internal = 0 AND {NOT_SPENT} AND timestamp >= ?", (since,)).fetchone()
         out["window"] = dict(row)
         sources = {r["source"]: r for r in _rows(
             conn, "SELECT source, COUNT(*) AS rows, MAX(timestamp) AS last_txn FROM transactions GROUP BY source")}
@@ -244,7 +246,7 @@ def register(app, *, get_db, table_exists, login_required, relay):
                 f"COUNT(*) OVER (PARTITION BY {name}) AS n, "
                 f"ROUND(-SUM(COALESCE(t.amount_gbp, 0)) OVER (PARTITION BY {name}), 2) AS gbp, "
                 f"ROW_NUMBER() OVER (PARTITION BY {name} ORDER BY t.timestamp DESC) AS rn "
-                f"FROM transactions t {join} WHERE t.is_internal = 0 AND t.amount < 0 {where}) "
+                f"FROM transactions t {join} WHERE t.is_internal = 0 AND t.amount < 0 AND {NOT_SPENT} {where}) "
                 f"WHERE rn = 1 AND n >= 2 ORDER BY n DESC, gbp DESC LIMIT 30")}
         return _db_json(run)
 

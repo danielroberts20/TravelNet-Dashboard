@@ -60,6 +60,17 @@ def test_summary_on_an_empty_database(client, db):
     assert body["categoriser"]["uncategorised"] == 0 and body["fx_latest"] is None
 
 
+def test_failed_and_reversed_payments_are_not_spend(client, db):
+    tx(db, "ok", "Lyft", -10.0, category="Transportation", state="COMPLETED")
+    tx(db, "no", "Lyft", -32.0, category="Transportation", state="REVERTED")
+    tx(db, "held", "Uber", -16.0, category="Transportation", state="REVERTED")
+    tx(db, "freed", "Uber", 16.0, category="Transportation", state="REVERTED")
+    db.commit()
+    body = client.get("/api/hub/finance").get_json()
+    assert [(c["category"], c["gbp"], c["n"]) for c in body["spend_by_category"]] == [("Transportation", 5.0, 1)]
+    assert body["window"] == {"spent": 5.0, "received": 0}
+
+
 def test_summary_numbers(client, db):
     tx(db, "a", "Coles", -20.0, category="Groceries", sub_category="Supermarket", confidence=0.95)
     tx(db, "b", "Veludo", -40.0, category="Food & Dining", sub_category="Bar", confidence=0.4)
