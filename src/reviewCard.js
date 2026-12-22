@@ -27,6 +27,7 @@ const DONE = {
   accept_api: 'Accepted the API version',
   accept_statement: 'Accepted the statement version',
   edit: 'Edited the ledger row',
+  remove_duplicates: 'Removed the duplicate records',
   dismiss: 'Dismissed',
   snooze: 'Snoozed',
   ask_later: 'Moved to the bottom',
@@ -258,17 +259,36 @@ export function keyIntent(key, mode = null) {
 }
 
 /** What picking `reason:3` or `until:7` means as action params, or null when the number is not on the list. */
-export function modeChoice(intent) {
+export function modeChoice(intent, reasons = DISMISS_REASONS, untils = SNOOZE_CHOICES) {
   const [kind, k] = String(intent).split(':')
   if (kind === 'reason') {
-    const r = DISMISS_REASONS[Number(k) - 1]
+    const r = reasons[Number(k) - 1]
     return r ? { action: 'dismiss', params: { reason: r[0] } } : null
   }
   if (kind === 'until') {
     const until = { 1: '1d', 7: '7d', u: 'next_upload' }[k]
-    return until ? { action: 'snooze', params: { until } } : null
+    return until && untils.some(([v]) => v === until) ? { action: 'snooze', params: { until } } : null
   }
   return null
+}
+
+/** An item the shared card can show: it carries a stored explanation with actions (any kind, not only money mismatches). */
+export function explained(item) {
+  return !!(item && item.explanation && Array.isArray(item.explanation.actions))
+}
+
+/** The dismiss reasons this item offers: its dismiss action may name a shorter list (sleep overlaps have two). */
+export function dismissReasons(explanation) {
+  const a = ((explanation && explanation.actions) || []).find((x) => x.id === 'dismiss')
+  const want = a && a.reasons
+  return want && want.length ? DISMISS_REASONS.filter(([v]) => want.includes(v)) : DISMISS_REASONS
+}
+
+/** The snooze choices this item offers (a statement-upload wake only makes sense for statement rows). */
+export function snoozeChoices(explanation) {
+  const a = ((explanation && explanation.actions) || []).find((x) => x.id === 'snooze')
+  const want = a && a.untils
+  return want && want.length ? SNOOZE_CHOICES.filter(([v]) => want.includes(v)) : SNOOZE_CHOICES
 }
 
 /**
@@ -293,7 +313,7 @@ export function itemPlan(item, intent) {
     if (!sug || !sug.action) return { kind: 'none', message: 'Nothing is suggested for this item. Press d, s or e.' }
     const a = acts.find((x) => x.id === sug.action)
     if (!a) return { kind: 'none', message: 'The suggested action is not available.' }
-    if (a.id === 'edit') return { kind: 'panel', panel: 'edit' }
+    if (a.id === 'edit' || a.confirm) return { kind: 'panel', panel: a.id }      // anything that changes stored data asks first
     if (needsInput(a, sug)) return { kind: 'panel', panel: a.id }
     return { kind: 'run', action: a.id, params: sug.params || {} }
   }

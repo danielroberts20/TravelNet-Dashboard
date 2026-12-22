@@ -4,14 +4,28 @@ import { Badge } from '../Badge'
 import { Modal } from '../Modal'
 import { agoLabel } from '../../hubStatus'
 import {
-  DISMISS_REASONS, SNOOZE_CHOICES, confidenceBadge, diffLine, editParams, needsInput, orderedActions,
-  severityLabel, undoableAction,
+  confidenceBadge, diffLine, dismissReasons, editParams, needsInput, orderedActions,
+  severityLabel, snoozeChoices, undoableAction,
 } from '../../reviewCard'
 
 const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 
 /** The two sources side by side, the differing fields marked, then the computed gap. */
 function Evidence({ ex }) {
+  const table = ex.evidence && ex.evidence.table
+  if (table) {            // kinds that are not a bank-versus-statement pair show a plain table
+    return (
+      <div className="rv-evidence rv-evidence-table">
+        {table.rows.length === 0 ? <div className="dim">Nothing to show any more.</div> : (
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr>{table.columns.map((c) => <th key={c} style={{ textAlign: 'left', padding: '2px 8px 2px 0' }}>{c}</th>)}</tr></thead>
+            <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} style={{ padding: '2px 8px 2px 0' }}>{v}</td>)}</tr>)}</tbody>
+          </table>
+        )}
+        {ex.evidence.truncated > 0 && <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>…and {ex.evidence.truncated} more.</div>}
+      </div>
+    )
+  }
   const rows = ex.evidence.rows.filter((r) => r.api != null || r.manual != null)
   return (
     <div className="rv-evidence">
@@ -91,6 +105,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [note, setNote] = useState('')
   const [until, setUntil] = useState('next_upload')
   const [editing, setEditing] = useState(false)
+  const [confirm, setConfirm] = useState(null)   // an action that changes stored data and asks first
   const manual = (item.payload && item.payload.manual) || {}
   const [form, setForm] = useState(null)
 
@@ -100,7 +115,9 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const money = severityLabel(item.severity)
 
   const start = (a) => {
-    if (a.id === 'edit') {
+    if (a.confirm) {
+      setConfirm(a)
+    } else if (a.id === 'edit') {
       const d = a.defaults || {}
       setForm({ amount: d.amount ?? manual.amount ?? '', timestamp: d.timestamp || manual.timestamp || '', description: manual.description || '' })
       setEditing(true)
@@ -115,10 +132,10 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   // The queue's keys and swipes ask this card to open its own form, so a person still picks the reason or confirms an edit.
   useEffect(() => {
     if (!cmd) return
-    if (cmd.type === 'close') { setPanel(null); setEditing(false); return }
+    if (cmd.type === 'close') { setPanel(null); setEditing(false); setConfirm(null); return }
     const a = acts.find((x) => x.id === cmd.type)
     if (!a) return
-    if (cmd.type === 'edit') start(a)
+    if (cmd.type === 'edit' || a.confirm) start(a)
     else if (cmd.type === 'dismiss') { setPanel('dismiss'); if (sug.action === 'dismiss' && sug.params && sug.params.reason) setReason(sug.params.reason) }
     else if (cmd.type === 'snooze') { setPanel('snooze'); setUntil((a.defaults && a.defaults.until) || 'next_upload') }
     // On a phone the form is far below the card's top: bring it into view.
@@ -129,6 +146,8 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   }, [cmd && cmd.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rootRef = useRef(null)
+  const reasons = dismissReasons(ex)
+  const untils = snoozeChoices(ex)
   const snoozeKeys = { '1d': '1', '7d': '7', next_upload: 'u' }
 
   return (
@@ -149,9 +168,11 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       </div>
 
       <Evidence ex={ex} />
-      <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setFold(!fold)}>
-        {fold ? 'Hide more and nearby rows' : 'More and nearby rows'}
-      </button>
+      {!(ex.evidence && ex.evidence.table) && (
+        <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setFold(!fold)}>
+          {fold ? 'Hide more and nearby rows' : 'More and nearby rows'}
+        </button>
+      )}
       {fold && <MoreAndContext ex={ex} />}
 
       <div className="rv-actions">
@@ -173,7 +194,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       {panel === 'dismiss' && (
         <div className="rv-panel">
           <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason">
-            {DISMISS_REASONS.map(([v, l], i) => <option key={v} value={v}>{keyMode === 'dismiss' ? `${i + 1} · ${l}` : l}</option>)}
+            {reasons.map(([v, l], i) => <option key={v} value={v}>{keyMode === 'dismiss' ? `${i + 1} · ${l}` : l}</option>)}
           </select>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={300} />
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('dismiss', { reason }, note) }}>Dismiss</button>
@@ -183,7 +204,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       {panel === 'snooze' && (
         <div className="rv-panel">
           <select value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Snooze until">
-            {SNOOZE_CHOICES.map(([v, l]) => <option key={v} value={v}>{keyMode === 'snooze' ? `${snoozeKeys[v]} · ${l}` : l}</option>)}
+            {untils.map(([v, l]) => <option key={v} value={v}>{keyMode === 'snooze' ? `${snoozeKeys[v]} · ${l}` : l}</option>)}
           </select>
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('snooze', { until }) }}>Snooze</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
@@ -194,6 +215,18 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
         <button className="btn btn-ghost btn-sm" onClick={() => setHist(!hist)}>{hist ? 'Hide history' : 'History'}</button>
       </div>
       {hist && <History itemId={item.id} onUndo={onUndo} />}
+
+      <Modal open={!!confirm} onClose={() => setConfirm(null)} title={confirm ? confirm.label : ''} width="460px">
+        {confirm && (
+          <div className="rv-confirm">
+            <p style={{ marginTop: 0 }}>{confirm.consequence}</p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { const id = confirm.id; setConfirm(null); onAct(id, {}) }}>{confirm.label}</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setConfirm(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit the ledger row" width="460px">
         {form && (
