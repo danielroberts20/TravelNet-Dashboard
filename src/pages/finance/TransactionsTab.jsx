@@ -3,6 +3,7 @@ import { apiJson } from '../../api'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { money } from '../../hubStatus'
+import SpendNotesCard from './SpendNotesCard'
 
 const PAGE = 50
 
@@ -48,6 +49,7 @@ export default function TransactionsTab({ summary, onName, refreshKey }) {
 
   return (
     <div>
+      <SpendNotesCard />
       <div className="browse-toolbar">
         <input type="text" placeholder="Search merchant, description, name…" value={q} onChange={reset(setQ)}
                style={{ flex: '1 1 240px', width: 'auto', minWidth: 200 }} aria-label="Search transactions" />

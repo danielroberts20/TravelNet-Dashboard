@@ -321,3 +321,20 @@ def test_rule_list_log_and_errors_pass_through(client):
     with patch.object(dashboard.requests, "request", return_value=upstream(400, b'{"detail":"a rule can only dismiss"}')):
         r = client.post("/api/review-queue/rules", json={"action": "edit"}, headers=XHR)
     assert r.status_code == 400
+
+
+def test_spend_notes_list_shows_every_status_but_not_transfers(client, db):
+    assert client.get("/api/finance/spend-notes").get_json() == {"items": []}      # no table yet, or no notes
+    db.execute("DROP TABLE IF EXISTS spend_notes")
+    db.execute(SPEND_NOTES)
+    db.executemany(
+        "INSERT INTO spend_notes (id, bank, noted_at, description, amount, currency, merchant, status, parse_status, matched_tx_id) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        [("n1", "commbank", "2026-12-21T01:00:00Z", "bulmers", 5.5, "AUD", "Pub", "pending", "parsed", None),
+         ("n2", "wise", "2026-12-20T01:00:00Z", "cheese", 9.8, "AUD", "Woolworths", "matched", "parsed", "END-1"),
+         ("n3", "wise", "2026-12-19T01:00:00Z", "a transfer", None, None, None, "pending", "not_a_spend", None)])
+    db.commit()
+    items = client.get("/api/finance/spend-notes").get_json()["items"]
+    assert [i["id"] for i in items] == ["n1", "n2"]                                   # newest first, transfer left out
+    assert items[0]["status"] == "pending" and items[1]["matched_tx_id"] == "END-1"
+    assert len(client.get("/api/finance/spend-notes?limit=1").get_json()["items"]) == 1

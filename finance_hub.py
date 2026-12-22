@@ -6,6 +6,7 @@ helpers so this file needs nothing from app.py at import time.
 
     GET  /api/hub/finance                   readiness cards and stats in one call
     GET  /api/finance/transactions          the transaction list, with names and places, filtered
+    GET  /api/finance/spend-notes           the latest spend notes (Shortcut answers) with their match status
     GET  /api/finance/aliases               the name rules and how many transactions each named
     GET  /api/finance/unnamed-merchants     frequent merchants nobody has named yet (the best rules to make)
     GET  /api/finance/places                known places and their sub-places, for the picker
@@ -191,6 +192,24 @@ def list_transactions(conn, table_exists, args) -> dict:
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
+def list_spend_notes(conn, table_exists, args) -> dict:
+    """The latest spend notes, newest first, whether or not a transaction has been paired yet. Notes that were not a spend
+    (a transfer notice) are left out."""
+    if not table_exists(conn, "spend_notes"):
+        return {"items": []}
+    try:
+        limit = max(1, min(int(args.get("limit", 10)), 50))
+    except ValueError:
+        limit = 10
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(spend_notes)")}
+    table_col = "matched_table" if "matched_table" in cols else "NULL AS matched_table"
+    items = _rows(
+        conn,
+        f"SELECT id, bank, noted_at, description, amount, currency, merchant, status, parse_status, matched_tx_id, "
+        f"{table_col} FROM spend_notes WHERE parse_status != 'not_a_spend' ORDER BY noted_at DESC, id LIMIT ?", [limit])
+    return {"items": items}
+
+
 def register(app, *, get_db, table_exists, login_required, relay):
     """Add the Finance hub routes to ``app``. ``relay(method, path, params=None, json_body=None)`` forwards to TravelNet."""
 
@@ -208,6 +227,11 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @login_required
     def hub_finance_summary():
         return _db_json(lambda c: build_summary(c, table_exists))
+
+    @app.route("/api/finance/spend-notes")
+    @login_required
+    def finance_spend_notes():
+        return _db_json(lambda c: list_spend_notes(c, table_exists, request.args))
 
     @app.route("/api/finance/transactions")
     @login_required
