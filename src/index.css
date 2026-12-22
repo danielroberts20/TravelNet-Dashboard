@@ -1226,3 +1226,33 @@ td:hover { white-space: normal; word-break: break-all; }
 .rv-check { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 .rv-check input[type="number"] { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 4px 6px; font: inherit; }
 @media (max-width: 640px) { .rv-offer .btn, .rv-views .btn { min-height: 40px; } .rv-views { flex-wrap: wrap; } }
+
+/* ── Review keys, swipe and phone layout (phase 5) ───── */
+.rv-keys-hint { font-size: 12px; margin: -2px 0 10px; }
+.rv-link { background: none; border: 0; padding: 0; color: var(--blue, #6cb6ff); font: inherit; cursor: pointer; text-decoration: underline; }
+.rv-refresh { margin-left: auto; }
+.rv-focus { outline: 2px solid var(--blue, #6cb6ff); outline-offset: 2px; }
+.rv-keys-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rv-keys-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.rv-keys-table td:first-child { white-space: nowrap; width: 72px; }
+.rv-keys-table kbd { font-family: var(--mono); font-size: 12px; background: var(--surface); border: 1px solid var(--border2); border-radius: 4px; padding: 1px 6px; }
+.rv-swipe { position: relative; touch-action: pan-y; transition: transform .12s ease-out; }
+.rv-swipe.swipe-right .card { background: var(--green-lo, rgba(60, 180, 100, .14)); }
+.rv-swipe.swipe-left .card { background: var(--yellow-lo); }
+.rv-swipe::after { content: attr(data-hint); position: absolute; top: 8px; right: 12px; font-size: 12px; color: var(--text-dim); pointer-events: none; }
+.rv-swipe.swipe-right::after { left: 12px; right: auto; }
+@media (hover: none) { .rv-keys-hint { display: none; } }
+@media (max-width: 640px) {
+  .rv-views { flex-wrap: wrap; }
+  .rv-views .btn { min-height: 40px; }
+  .rv-evidence { display: flex; flex-direction: column; }
+  .rv-evidence-row.differs { order: -1; }
+  .rv-actions { gap: 10px; }
+  .rv-action.suggested { order: -1; }
+  .rv-action.suggested .rv-action-btn .btn { width: 100%; min-height: 48px; font-size: 15px; justify-content: center; }
+  .rv-action:not(.suggested) .rv-action-btn .btn { min-height: 44px; }
+  .rv-panel select, .rv-panel input, .rv-panel .btn { min-height: 44px; font-size: 16px; }
+  .rv-panel { flex-direction: column; align-items: stretch; }
+  .rv-undo { left: 12px; right: 12px; transform: none; bottom: 12px; justify-content: space-between; }
+  .rv-selbar .btn, .rv-selbar select { min-height: 40px; }
+}

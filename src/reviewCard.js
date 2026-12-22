@@ -221,3 +221,102 @@ export function handledLine(row) {
     snooze: 'snoozed', auto_resolve: 'closed (now matched)' }[row.action] || row.action
   return `${who} ${did} this`
 }
+
+// ── Keyboard, swipe and mobile (phase 5) ──────────────────────────────────────────────────────────────────────────
+
+/** The keys the review screen understands, for the cheat sheet. Order is the order shown. */
+export const REVIEW_KEYS = [
+  ['j / k', 'Next / previous item (or group)'],
+  ['a', 'Do the suggested action (in Groups: review and apply to the group)'],
+  ['d', 'Dismiss: pick a reason with 1 to 6'],
+  ['s', 'Snooze: 1 = one day, 7 = seven days, u = until the next upload'],
+  ['e', 'Edit the ledger row (asks you to confirm)'],
+  ['x', 'Tick or untick the item for a bulk action'],
+  ['g', 'Groups view: show the items in this group'],
+  ['u', 'Undo the last action'],
+  ['Esc', 'Cancel what is open'],
+  ['?', 'Show or hide this list'],
+]
+
+/** True when the key press is going to a text field, so shortcuts must stay out of the way. */
+export function isTyping(target) {
+  if (!target) return false
+  const tag = String(target.tagName || '').toUpperCase()
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!target.isContentEditable
+}
+
+/** A key press to the thing it asks for, or null. `mode` is 'dismiss' or 'snooze' while a reason is being picked. */
+export function keyIntent(key, mode = null) {
+  if (key === 'Escape') return 'cancel'
+  if (mode === 'dismiss') {
+    if (/^[1-9]$/.test(key)) return `reason:${key}`
+  } else if (mode === 'snooze') {
+    if (key === '1' || key === '7' || key === 'u') return `until:${key}`
+  }
+  const map = { j: 'next', k: 'prev', ArrowDown: 'next', ArrowUp: 'prev', a: 'apply', d: 'dismiss', s: 'snooze', e: 'edit', x: 'tick', g: 'show', u: 'undo', '?': 'help' }
+  return map[key] || null
+}
+
+/** What picking `reason:3` or `until:7` means as action params, or null when the number is not on the list. */
+export function modeChoice(intent) {
+  const [kind, k] = String(intent).split(':')
+  if (kind === 'reason') {
+    const r = DISMISS_REASONS[Number(k) - 1]
+    return r ? { action: 'dismiss', params: { reason: r[0] } } : null
+  }
+  if (kind === 'until') {
+    const until = { 1: '1d', 7: '7d', u: 'next_upload' }[k]
+    return until ? { action: 'snooze', params: { until } } : null
+  }
+  return null
+}
+
+/**
+ * What to do with an item for 'apply' (a, swipe right), 'dismiss' (d), 'swipe-left' (dismiss, or the suggestion when
+ * that already is a dismiss), 'snooze' or 'edit'. The answer is { kind: 'run', action, params }, { kind: 'panel', panel }
+ * (the item's own form opens, so a person still picks the reason or confirms the edit) or { kind: 'none', message }.
+ */
+export function itemPlan(item, intent) {
+  const ex = item && item.explanation
+  if (!ex) return { kind: 'none', message: 'This item has no suggested action.' }
+  const sug = ex.suggestion || null
+  const acts = ex.actions || []
+  const has = (id) => acts.some((a) => a.id === id)
+  if (intent === 'dismiss') return has('dismiss') ? { kind: 'panel', panel: 'dismiss' } : { kind: 'none', message: 'This item cannot be dismissed.' }
+  if (intent === 'snooze') return has('snooze') ? { kind: 'panel', panel: 'snooze' } : { kind: 'none', message: 'This item cannot be snoozed.' }
+  if (intent === 'edit') return has('edit') ? { kind: 'panel', panel: 'edit' } : { kind: 'none', message: 'There is nothing to edit on this item.' }
+  if (intent === 'swipe-left') {
+    if (sug && sug.action === 'dismiss' && sug.params && Object.keys(sug.params).length) return { kind: 'run', action: 'dismiss', params: sug.params }
+    return itemPlan(item, 'dismiss')
+  }
+  if (intent === 'apply') {
+    if (!sug || !sug.action) return { kind: 'none', message: 'Nothing is suggested for this item. Press d, s or e.' }
+    const a = acts.find((x) => x.id === sug.action)
+    if (!a) return { kind: 'none', message: 'The suggested action is not available.' }
+    if (a.id === 'edit') return { kind: 'panel', panel: 'edit' }
+    if (needsInput(a, sug)) return { kind: 'panel', panel: a.id }
+    return { kind: 'run', action: a.id, params: sug.params || {} }
+  }
+  return { kind: 'none', message: '' }
+}
+
+/** Which way a finished touch drag counts as a swipe: 'right', 'left', or null (too short, or mostly vertical). */
+export function swipeVerdict(dx, dy, threshold = 90) {
+  if (Math.abs(dx) < threshold || Math.abs(dx) < 1.8 * Math.abs(dy)) return null
+  return dx > 0 ? 'right' : 'left'
+}
+
+/** The id to focus after moving `delta` places in `ids` from `current`; starts at the first (or last) when nothing is focused. */
+export function stepFocus(ids, current, delta) {
+  if (!ids.length) return null
+  const i = ids.indexOf(current)
+  if (i === -1) return delta >= 0 ? ids[0] : ids[ids.length - 1]
+  return ids[Math.max(0, Math.min(ids.length - 1, i + delta))]
+}
+
+/** Where focus goes when the focused item has gone (applied, snoozed, undone elsewhere): the item now in its place. */
+export function refocus(ids, current, lastIndex) {
+  if (!ids.length) return null
+  if (ids.includes(current)) return current
+  return ids[Math.max(0, Math.min(ids.length - 1, lastIndex))]
+}

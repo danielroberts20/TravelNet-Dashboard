@@ -118,3 +118,92 @@ test('labels for caps, hits and the log', async () => {
   assert.equal(m.handledLine({ source: 'rule', rule_name: 'Zeros', action: 'dismiss' }), 'Rule “Zeros” dismissed this')
   assert.equal(m.handledLine({ source: 'reconcile', action: 'auto_resolve' }), 'The reconcile run closed (now matched) this')
 })
+
+// ── phase 5: keys, swipe, focus ──────────────────────────────────────────────────────────────────────────────────
+import {
+  REVIEW_KEYS, isTyping, itemPlan, keyIntent, modeChoice, refocus, stepFocus, swipeVerdict,
+} from '../../src/reviewCard.js'
+
+const ex = (suggestion, ids = ['accept_api', 'accept_statement', 'dismiss', 'snooze', 'edit']) => ({
+  explanation: { suggestion, actions: ids.map((id) => ({ id, needs: id === 'dismiss' ? ['reason'] : id === 'snooze' ? ['until'] : id === 'edit' ? ['amount'] : [] })) },
+})
+
+test('keys map to intents, and digits only count while a reason is being picked', () => {
+  assert.equal(keyIntent('j'), 'next')
+  assert.equal(keyIntent('ArrowUp'), 'prev')
+  assert.equal(keyIntent('a'), 'apply')
+  assert.equal(keyIntent('?'), 'help')
+  assert.equal(keyIntent('Escape'), 'cancel')
+  assert.equal(keyIntent('3'), null)
+  assert.equal(keyIntent('3', 'dismiss'), 'reason:3')
+  assert.equal(keyIntent('3', 'snooze'), null)
+  assert.equal(keyIntent('7', 'snooze'), 'until:7')
+  assert.equal(keyIntent('u', 'snooze'), 'until:u')      // while snoozing, u means "until the next upload", not undo
+  assert.equal(keyIntent('u'), 'undo')
+  assert.equal(keyIntent('z'), null)
+  assert.ok(REVIEW_KEYS.length >= 9)
+})
+
+test('a picked number becomes the dismiss reason or snooze time, and one past the list is nothing', () => {
+  assert.deepEqual(modeChoice('reason:5'), { action: 'dismiss', params: { reason: 'zero_amount' } })
+  assert.equal(modeChoice('reason:9'), null)
+  assert.deepEqual(modeChoice('until:7'), { action: 'snooze', params: { until: '7d' } })
+  assert.deepEqual(modeChoice('until:u'), { action: 'snooze', params: { until: 'next_upload' } })
+  assert.equal(modeChoice('apply'), null)
+})
+
+test('shortcuts stay out of text fields', () => {
+  assert.equal(isTyping({ tagName: 'input' }), true)
+  assert.equal(isTyping({ tagName: 'SELECT' }), true)
+  assert.equal(isTyping({ tagName: 'DIV', isContentEditable: true }), true)
+  assert.equal(isTyping({ tagName: 'DIV' }), false)
+  assert.equal(isTyping(null), false)
+})
+
+test('apply does the suggestion, but opens the form when a person still has to choose or confirm', () => {
+  const api = { id: 1, ...ex({ action: 'accept_api', params: {} }) }
+  assert.deepEqual(itemPlan(api, 'apply'), { kind: 'run', action: 'accept_api', params: {} })
+  const dis = { id: 2, ...ex({ action: 'dismiss', params: { reason: 'zero_amount' } }) }
+  assert.deepEqual(itemPlan(dis, 'apply'), { kind: 'run', action: 'dismiss', params: { reason: 'zero_amount' } })
+  const bare = { id: 3, ...ex({ action: 'dismiss', params: {} }) }
+  assert.deepEqual(itemPlan(bare, 'apply'), { kind: 'panel', panel: 'dismiss' })
+  const edit = { id: 4, ...ex({ action: 'edit', params: { amount: 5 } }) }
+  assert.deepEqual(itemPlan(edit, 'apply'), { kind: 'panel', panel: 'edit' })      // never edits the ledger without the confirm form
+  assert.equal(itemPlan({ id: 5, ...ex(null) }, 'apply').kind, 'none')
+  assert.equal(itemPlan({ id: 6 }, 'apply').kind, 'none')
+})
+
+test('d, s and e always open the item\'s own form; swipe left dismisses only when that is already the suggestion', () => {
+  const api = { id: 1, ...ex({ action: 'accept_api', params: {} }) }
+  assert.deepEqual(itemPlan(api, 'dismiss'), { kind: 'panel', panel: 'dismiss' })
+  assert.deepEqual(itemPlan(api, 'snooze'), { kind: 'panel', panel: 'snooze' })
+  assert.deepEqual(itemPlan(api, 'edit'), { kind: 'panel', panel: 'edit' })
+  assert.deepEqual(itemPlan(api, 'swipe-left'), { kind: 'panel', panel: 'dismiss' })
+  const dis = { id: 2, ...ex({ action: 'dismiss', params: { reason: 'zero_amount' } }) }
+  assert.deepEqual(itemPlan(dis, 'swipe-left'), { kind: 'run', action: 'dismiss', params: { reason: 'zero_amount' } })
+  const noEdit = { id: 3, ...ex({ action: 'accept_api', params: {} }, ['accept_api', 'dismiss']) }
+  assert.equal(itemPlan(noEdit, 'edit').kind, 'none')
+  assert.equal(itemPlan(noEdit, 'snooze').kind, 'none')
+})
+
+test('a swipe needs to be long and mostly sideways', () => {
+  assert.equal(swipeVerdict(120, 10), 'right')
+  assert.equal(swipeVerdict(-120, -20), 'left')
+  assert.equal(swipeVerdict(60, 0), null)
+  assert.equal(swipeVerdict(120, 100), null)          // a diagonal scroll is not a swipe
+  assert.equal(swipeVerdict(-89, 0), null)
+})
+
+test('focus moves within the list and lands on the next item when its own has gone', () => {
+  const ids = [10, 11, 12]
+  assert.equal(stepFocus(ids, null, 1), 10)
+  assert.equal(stepFocus(ids, null, -1), 12)
+  assert.equal(stepFocus(ids, 10, -1), 10)
+  assert.equal(stepFocus(ids, 12, 1), 12)
+  assert.equal(stepFocus(ids, 11, 1), 12)
+  assert.equal(stepFocus([], 11, 1), null)
+  assert.equal(refocus([10, 12], 11, 1), 12)          // 11 was applied: the item now at its place
+  assert.equal(refocus([10], 11, 5), 10)
+  assert.equal(refocus([10, 11], 11, 0), 11)
+  assert.equal(refocus([], 11, 0), null)
+})
