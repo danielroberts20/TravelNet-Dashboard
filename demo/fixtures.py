@@ -22,7 +22,7 @@ CC, COUNTRY, TZ = "XX", "Exampleland", "Etc/UTC"
 # Max rows allowed per table in the demo DB; tables not listed may hold 1 row.
 ROW_CAPS = {
     "places": 3, "location_overland": 144, "location_shortcuts": 6, "known_places": 2,
-    "place_visits": 2, "journal_entries": 4, "daily_summary": 5, "transactions": 4,
+    "place_visits": 2, "journal_entries": 4, "daily_summary": 5, "transactions": 4, "spend_notes": 3,
     "fx_rates": 5, "health_quantity": 5, "health_heart_rate": 6, "health_sleep": 5,
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
@@ -167,6 +167,19 @@ def _transactions(days):
             for i, (name, a) in enumerate(items)]
 
 
+def _spend_notes(days):
+    """Three invented spend notes: one paired with a demo transaction, one waiting, one needing review."""
+    when = lambda i: _ts(days[-3:][min(i, 2)], 10 + i, 1)  # noqa: E731  (just after the demo transaction it describes)
+    rows = [("demo-note-1", "Demo Cafe", 4.5, "flat white, first of the day", "matched", "demo-tx-1"),
+            ("demo-note-2", "Demo Market", 18.2, "picnic things for the harbour", "pending", None),
+            ("demo-note-3", "Demo Ferry", 12.0, "ferry to the island", "ambiguous", None)]
+    return [{"id": nid, "bank": "demo", "noted_at": when(i), "received_at": when(i), "description": text,
+             "parse_status": "parsed", "amount": amount, "currency": "GBP", "merchant": merchant, "status": status,
+             "matched_tx_id": tx, "matched_tx_source": "demo" if tx else None,
+             "matched_tx_currency": "GBP" if tx else None, "matched_table": "transactions" if tx else None}
+            for i, (nid, merchant, amount, text, status, tx) in enumerate(rows)]
+
+
 def _fx(days):
     return [{"id": i + 1, "date": d.isoformat(), "source_currency": "GBP", "target_currency": "USD", "rate": 1.25 + i * 0.001,
              "timestamp": _ts(d, 0), "created_at": _ts(d, 0)} for i, d in enumerate(days)]
@@ -291,7 +304,7 @@ def _timezones(days):
 TRIP_BUILDERS = {
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
-    "transactions": _transactions, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
+    "transactions": _transactions, "spend_notes": _spend_notes, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
     "health_sleep": _sleep, "state_of_mind": _mood, "mood_labels": _mood_labels, "cron_results": _crons,
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
     "upload_log": _upload_log, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,

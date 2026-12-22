@@ -262,3 +262,12 @@ def test_watchdog_status_stub_has_the_checks_the_overview_card_reads():
     assert s["timestamp"] and len(s["checks"]) >= 8
     assert all(c["ok"] is True for c in s["checks"].values())
     assert s["api_ok"] is True and "ssh_lan" in s["checks"]
+
+
+def test_spend_notes_card_shows_only_the_invented_notes(client):
+    start(client)
+    items = client.get("/api/finance/spend-notes", headers=HDR).get_json()["items"]
+    assert {i["id"] for i in items} == {"demo-note-1", "demo-note-2", "demo-note-3"}
+    assert {i["status"] for i in items} == {"matched", "pending", "ambiguous"}
+    first = client.get("/api/finance/transactions", headers=HDR).get_json()["items"]
+    assert any(i.get("note") == "flat white, first of the day" for i in first)
