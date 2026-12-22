@@ -251,6 +251,13 @@ def test_review_card_routes_relay_only_known_params(client):
                           "note": "n" * 300}
 
 
+def test_set_category_reaches_the_server(client):
+    pair = {"category": "Entertainment", "sub_category": "Subscriptions & Apps"}
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"action_id": 5, "item": {}}')) as req:
+        client.post("/api/review-queue/7/action", json={"action": "set_category", "params": pair}, headers=XHR)
+    assert req.call_args.kwargs["json"]["params"] == pair
+
+
 def test_review_card_routes_pass_errors_through(client):
     with patch.object(dashboard.requests, "request", return_value=upstream(409, b'{"detail":"the ledger row has changed"}')) as req:
         r = client.post("/api/review-queue/actions/3/undo", headers=XHR)
