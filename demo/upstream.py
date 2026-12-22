@@ -42,7 +42,7 @@ class FakeResponse:
 # ------------------------------------------------------------------ category review (invented rows)
 _REVIEW_CATEGORIES = {
     "Groceries": ["Supermarket", "Convenience Store"],
-    "Food & Dining": ["Restaurant", "Cafe", "Takeaway / Delivery"],
+    "Food & Dining": ["Restaurant", "Cafe", "Delivery"],
     "Transportation": ["Public Transport", "Ride-share"],
 }
 
