@@ -36,7 +36,7 @@ TX_KEY = ("id", "source", "currency")
 NOT_SPENT = "COALESCE(state, '') NOT IN ('FAILED', 'DECLINED', 'REVERTED')"
 REVIEW_ACTIONS = ("resolve", "dismiss", "reopen")
 # What a review card may send as `params`: TravelNet validates the values, this only limits which keys pass through.
-REVIEW_PARAM_KEYS = ("reason", "note", "until", "amount", "timestamp", "description")
+REVIEW_PARAM_KEYS = ("reason", "note", "until", "amount", "timestamp", "description", "category", "sub_category")
 
 
 def _rows(conn, sql, args=()):
