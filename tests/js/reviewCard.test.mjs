@@ -258,3 +258,20 @@ test('location items offer their own dismiss reasons, finance never sees them, a
   const pick = modeChoice(`reason:${reasons.findIndex(([v]) => v === 'bad_fix') + 1}`, reasons, snoozeChoices(jump))
   assert.deepEqual(pick, { action: 'dismiss', params: { reason: 'bad_fix' } })
 })
+
+// ── phase 6c: category check ─────────────────────────────────────────────────────────────────────────────────────
+test('category items: labels, the e key opens the category picker, a suggested category runs from a, confirm runs directly', () => {
+  assert.equal(doneLabel('confirm_category'), 'Confirmed the category')
+  assert.equal(doneLabel('set_category'), 'Set the category')
+  const acts = [{ id: 'confirm_category', needs: [] }, { id: 'set_category', needs: ['category', 'sub_category'] }, { id: 'dismiss' }]
+  const sure = { explanation: { actions: acts, suggestion: { action: 'confirm_category', params: {} } } }
+  assert.deepEqual(itemPlan(sure, 'apply'), { kind: 'run', action: 'confirm_category', params: {} })
+  assert.deepEqual(itemPlan(sure, 'edit'), { kind: 'panel', panel: 'set_category' })
+  const params = { category: 'Groceries', sub_category: 'Supermarket' }
+  const hint = { explanation: { actions: acts, suggestion: { action: 'set_category', params } } }
+  assert.deepEqual(itemPlan(hint, 'apply'), { kind: 'run', action: 'set_category', params })
+  const unsure = { explanation: { actions: acts, suggestion: { action: 'set_category', params: {} } } }
+  assert.deepEqual(itemPlan(unsure, 'apply'), { kind: 'panel', panel: 'set_category' })
+  assert.deepEqual(orderedActions(sure.explanation).map((a) => a.id), ['confirm_category', 'set_category', 'dismiss'])
+  assert.deepEqual(dismissReasons({ actions: [{ id: 'dismiss', reasons: ['not_sure', 'other'] }] }).map(([v]) => v), ['not_sure', 'other'])
+})

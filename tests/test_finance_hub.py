@@ -165,7 +165,7 @@ ROUTES = [
     ("post", "/api/review-queue/rules/1"), ("get", "/api/review-queue/auto-handled"),
     ("post", "/api/review-queue/1/resolve"), ("post", "/api/finance/aliases/preview"), ("post", "/api/finance/aliases"),
     ("delete", "/api/finance/aliases/1"), ("post", "/api/finance/aliases/apply"), ("put", "/api/finance/annotation"),
-    ("post", "/api/finance/annotation/clear"),
+    ("post", "/api/finance/annotation/clear"), ("post", "/api/finance/category-sample"),
 ]
 
 

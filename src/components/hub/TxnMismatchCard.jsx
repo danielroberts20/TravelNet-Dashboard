@@ -19,7 +19,7 @@ function Evidence({ ex }) {
       <div className="rv-evidence rv-evidence-table">
         {table.rows.length === 0 ? <div className="dim">Nothing to show any more.</div> : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr>{table.columns.map((c) => <th key={c} style={{ textAlign: 'left', padding: '2px 8px 2px 0' }}>{c}</th>)}</tr></thead>
+            <thead><tr>{table.columns.map((c, i) => <th key={i} style={{ textAlign: 'left', padding: '2px 8px 2px 0' }}>{c}</th>)}</tr></thead>
             <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} style={{ padding: '2px 8px 2px 0' }}>{v}</td>)}</tr>)}</tbody>
           </table>
         )}
@@ -97,6 +97,12 @@ function History({ itemId, onUndo }) {
  * The card for a finance mismatch (kind txn_mismatch). Everything it shows comes from the explanation the server stored
  * with the item; `onAct(action, params, note)` runs an action and `onUndo(actionId)` reverses one.
  */
+let categoryList = null          // the valid (category -> sub-categories) pairs, fetched once for every card
+function loadCategories() {
+  if (!categoryList) categoryList = apiJson('/api/category-review/categories').then((d) => d.categories || {}).catch(() => { categoryList = null; return {} })
+  return categoryList
+}
+
 export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null, keyMode = null }) {
   const ex = item.explanation
   const [fold, setFold] = useState(false)
@@ -107,6 +113,8 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [until, setUntil] = useState('next_upload')
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(null)   // an action that changes stored data and asks first
+  const [cats, setCats] = useState({})
+  const [pick, setPick] = useState({ category: '', sub_category: '' })
   const manual = (item.payload && item.payload.manual) || {}
   const [form, setForm] = useState(null)
 
@@ -115,8 +123,18 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [variant, conf] = confidenceBadge(sug.confidence)
   const money = severityLabel(item.severity)
 
+  const openCategory = () => {
+    const s = ex.suggestion || {}
+    const p = s.action === 'set_category' && s.params ? s.params : { category: '', sub_category: '' }
+    setPick({ category: p.category || '', sub_category: p.sub_category || '' })
+    setPanel('set_category')
+    loadCategories().then(setCats)
+  }
+
   const start = (a) => {
-    if (a.confirm) {
+    if (a.id === 'set_category') {
+      openCategory()
+    } else if (a.confirm) {
       setConfirm(a)
     } else if (a.id === 'edit') {
       const d = a.defaults || {}
@@ -136,7 +154,8 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
     if (cmd.type === 'close') { setPanel(null); setEditing(false); setConfirm(null); return }
     const a = acts.find((x) => x.id === cmd.type)
     if (!a) return
-    if (cmd.type === 'edit' || a.confirm) start(a)
+    if (cmd.type === 'set_category') openCategory()
+    else if (cmd.type === 'edit' || a.confirm) start(a)
     else if (cmd.type === 'dismiss') { setPanel('dismiss'); if (sug.action === 'dismiss' && sug.params && sug.params.reason) setReason(sug.params.reason) }
     else if (cmd.type === 'snooze') { setPanel('snooze'); setUntil((a.defaults && a.defaults.until) || 'next_upload') }
     // On a phone the form is far below the card's top: bring it into view.
@@ -205,6 +224,21 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
           </select>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={300} />
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('dismiss', { reason }, note) }}>Dismiss</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </div>
+      )}
+      {panel === 'set_category' && (
+        <div className="rv-panel">
+          <select value={pick.category} onChange={(e) => setPick({ category: e.target.value, sub_category: '' })} aria-label="Category">
+            <option value="">Category…</option>
+            {Object.keys(cats).map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <select value={pick.sub_category} onChange={(e) => setPick({ ...pick, sub_category: e.target.value })} aria-label="Sub-category" disabled={!pick.category}>
+            <option value="">Sub-category…</option>
+            {(cats[pick.category] || []).map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <button className="btn btn-primary btn-sm" disabled={busy || !pick.category || !pick.sub_category}
+                  onClick={() => { setPanel(null); onAct('set_category', pick) }}>Set category</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
         </div>
       )}
