@@ -19,6 +19,7 @@ helpers so this file needs nothing from app.py at import time.
     POST /api/finance/aliases               make a rule and apply it (relay)
     DELETE /api/finance/aliases/<id>        remove a rule and what it applied (relay)
     POST /api/finance/aliases/apply         run every rule again (relay)
+    POST /api/finance/category-sample       top the category spot check up in the review queue (relay)
     PUT  /api/finance/annotation            name or place one transaction (relay)
     POST /api/finance/annotation/clear      clear one transaction's name and place (relay)
 """
@@ -414,6 +415,12 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @login_required
     def finance_alias_delete(rule_id):
         return relay("DELETE", f"/upload/transaction/aliases/{rule_id}")
+
+    @app.route("/api/finance/category-sample", methods=["POST"])
+    @login_required
+    def finance_category_sample():
+        """Top the category spot check up to 10 open items (relay)."""
+        return relay("POST", "/upload/review-queue/scan/categories")
 
     @app.route("/api/finance/aliases/apply", methods=["POST"])
     @login_required

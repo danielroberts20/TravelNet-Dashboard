@@ -14,6 +14,7 @@ export const EXTRA_REASONS = [
   ['bad_fix', 'Bad GPS fix'],
   ['real_travel', 'Real travel (no flight logged)'],
   ['not_a_place', 'Not a place worth naming'],
+  ['not_sure', 'Not sure'],
 ]
 
 export const SNOOZE_CHOICES = [
@@ -28,12 +29,14 @@ const CONFIDENCE = {
   low: ['dim', 'Low confidence'],
 }
 
-const ORDER = ['accept_api', 'accept_statement', 'edit', 'dismiss', 'snooze', 'ask_later']
+const ORDER = ['accept_api', 'accept_statement', 'confirm_category', 'set_category', 'edit', 'dismiss', 'snooze', 'ask_later']
 
 const DONE = {
   accept_api: 'Accepted the API version',
   accept_statement: 'Accepted the statement version',
   edit: 'Edited the ledger row',
+  confirm_category: 'Confirmed the category',
+  set_category: 'Set the category',
   remove_duplicates: 'Removed the duplicate records',
   dismiss: 'Dismissed',
   snooze: 'Snoozed',
@@ -313,7 +316,10 @@ export function itemPlan(item, intent) {
   const has = (id) => acts.some((a) => a.id === id)
   if (intent === 'dismiss') return has('dismiss') ? { kind: 'panel', panel: 'dismiss' } : { kind: 'none', message: 'This item cannot be dismissed.' }
   if (intent === 'snooze') return has('snooze') ? { kind: 'panel', panel: 'snooze' } : { kind: 'none', message: 'This item cannot be snoozed.' }
-  if (intent === 'edit') return has('edit') ? { kind: 'panel', panel: 'edit' } : { kind: 'none', message: 'There is nothing to edit on this item.' }
+  if (intent === 'edit') {
+    if (has('set_category')) return { kind: 'panel', panel: 'set_category' }
+    return has('edit') ? { kind: 'panel', panel: 'edit' } : { kind: 'none', message: 'There is nothing to edit on this item.' }
+  }
   if (intent === 'swipe-left') {
     if (sug && sug.action === 'dismiss' && sug.params && Object.keys(sug.params).length) return { kind: 'run', action: 'dismiss', params: sug.params }
     return itemPlan(item, 'dismiss')

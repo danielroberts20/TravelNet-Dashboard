@@ -48,6 +48,23 @@ export default function Finance() {
     reloadSummary()
   }, [reloadSummary])
 
+  const [sampling, setSampling] = useState(false)
+  const [sampleKey, setSampleKey] = useState(0)        // remounts the review list after a sample is pulled
+  const pullSample = useCallback(async () => {
+    setSampling(true)
+    try {
+      const r = await apiJson('/api/finance/category-sample', { method: 'POST' })
+      if (r.error || r.detail) throw new Error(r.error || r.detail)
+      showToast(r.raised ? `Added ${r.raised} transaction${r.raised === 1 ? '' : 's'} to check` : `Nothing to add: ${r.open} already waiting`, 'var(--green)')
+      setSampleKey((k) => k + 1)
+      changed()
+    } catch (e) {
+      showToast(`Could not pull a sample: ${e.message}`, 'var(--red)')
+    } finally {
+      setSampling(false)
+    }
+  }, [showToast, changed])
+
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/finance/overview" replace />
 
   const s = summary.data
@@ -79,13 +96,21 @@ export default function Finance() {
       {tab === 'overview' && <OverviewTab summary={s} />}
       {tab === 'transactions' && <TransactionsTab summary={s} onName={setNaming} refreshKey={refreshKey} />}
       {tab === 'review' && (
-        <ReviewQueue domain="finance" onChange={changed}
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+            <button className="btn btn-ghost" onClick={pullSample} disabled={sampling}>{sampling ? 'Pulling…' : '🎲 Pull a category sample'}</button>
+            <span className="dim" style={{ fontSize: 12 }}>
+              Adds up to 10 automatically categorised transactions to check, the unsure ones more often. Confirm or correct each one here.
+            </span>
+          </div>
+        <ReviewQueue key={sampleKey} domain="finance" onChange={changed}
                      actions={(item) => item.kind === 'unique_amount' && item.payload ? (
                        <button className="btn btn-ghost btn-sm" onClick={() => setNaming({
                          id: item.payload.id, source: item.payload.source, currency: item.payload.currency,
                          amount: item.payload.amount, merchant: item.payload.merchant, timestamp: item.payload.timestamp,
                        })}>Name it…</button>
                      ) : null} />
+        </>
       )}
       {tab === 'categories' && <CategoryReview embedded />}
       {tab === 'names' && <NamesTab onName={setNaming} refreshKey={refreshKey} showToast={showToast} onChange={changed} />}
