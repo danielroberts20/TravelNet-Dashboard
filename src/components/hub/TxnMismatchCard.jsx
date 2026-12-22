@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiJson } from '../../api'
 import { Badge } from '../Badge'
 import { Modal } from '../Modal'
@@ -82,7 +82,7 @@ function History({ itemId, onUndo }) {
  * The card for a finance mismatch (kind txn_mismatch). Everything it shows comes from the explanation the server stored
  * with the item; `onAct(action, params, note)` runs an action and `onUndo(actionId)` reverses one.
  */
-export default function TxnMismatchCard({ item, busy, onAct, onUndo }) {
+export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null, keyMode = null }) {
   const ex = item.explanation
   const [fold, setFold] = useState(false)
   const [hist, setHist] = useState(false)
@@ -112,8 +112,27 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo }) {
     }
   }
 
+  // The queue's keys and swipes ask this card to open its own form, so a person still picks the reason or confirms an edit.
+  useEffect(() => {
+    if (!cmd) return
+    if (cmd.type === 'close') { setPanel(null); setEditing(false); return }
+    const a = acts.find((x) => x.id === cmd.type)
+    if (!a) return
+    if (cmd.type === 'edit') start(a)
+    else if (cmd.type === 'dismiss') { setPanel('dismiss'); if (sug.action === 'dismiss' && sug.params && sug.params.reason) setReason(sug.params.reason) }
+    else if (cmd.type === 'snooze') { setPanel('snooze'); setUntil((a.defaults && a.defaults.until) || 'next_upload') }
+    // On a phone the form is far below the card's top: bring it into view.
+    setTimeout(() => {
+      const f = rootRef.current && rootRef.current.querySelector('.rv-panel, .rv-edit')
+      if (f && f.scrollIntoView) f.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }, 60)
+  }, [cmd && cmd.n]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const rootRef = useRef(null)
+  const snoozeKeys = { '1d': '1', '7d': '7', next_upload: 'u' }
+
   return (
-    <div>
+    <div ref={rootRef}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 320px' }}>
           <div style={{ fontWeight: 600 }}>{ex.headline}</div>
@@ -154,7 +173,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo }) {
       {panel === 'dismiss' && (
         <div className="rv-panel">
           <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason">
-            {DISMISS_REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {DISMISS_REASONS.map(([v, l], i) => <option key={v} value={v}>{keyMode === 'dismiss' ? `${i + 1} · ${l}` : l}</option>)}
           </select>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" maxLength={300} />
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('dismiss', { reason }, note) }}>Dismiss</button>
@@ -164,7 +183,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo }) {
       {panel === 'snooze' && (
         <div className="rv-panel">
           <select value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Snooze until">
-            {SNOOZE_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {SNOOZE_CHOICES.map(([v, l]) => <option key={v} value={v}>{keyMode === 'snooze' ? `${snoozeKeys[v]} · ${l}` : l}</option>)}
           </select>
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('snooze', { until }) }}>Snooze</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>

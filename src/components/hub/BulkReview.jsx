@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiJson } from '../../api'
 import { usePolling } from '../../hooks/usePolling'
 import { Badge } from '../Badge'
@@ -6,7 +6,7 @@ import { Card } from '../Card'
 import { Modal } from '../Modal'
 import {
   BULK_ACTIONS, DISMISS_REASONS, SNOOZE_CHOICES, bulkBody, bulkLabel, bulkParams, confidenceBadge, groupSuggestion,
-  groupTitle, severityLabel, ticked, toggled,
+  groupTitle, isTyping, keyIntent, severityLabel, stepFocus, ticked, toggled,
 } from '../../reviewCard'
 
 const post = (path, body) => apiJson(path, {
@@ -102,7 +102,7 @@ export function BulkModal({ spec, onClose, onDone }) {
 }
 
 /** One card per pattern: how many, how much, why, and the action the server suggests for all of them. */
-export function GroupCard({ g, onBulk, onShow }) {
+export function GroupCard({ g, onBulk, onShow, focused = false }) {
   const sug = groupSuggestion(g)
   const [variant, conf] = confidenceBadge(g.suggestion && g.suggestion.confidence)
   const money = severityLabel(g.severity)
@@ -111,7 +111,7 @@ export function GroupCard({ g, onBulk, onShow }) {
     suggestedDismiss: !!sug && sug.action === 'dismiss' && action === 'dismiss',
   })
   return (
-    <Card style={{ marginBottom: 10 }}>
+    <Card style={{ marginBottom: 10 }} className={focused ? 'rv-focus' : undefined}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 320px' }}>
           <div style={{ fontWeight: 600 }}>{groupTitle(g)}</div>
@@ -145,9 +145,41 @@ export function GroupCard({ g, onBulk, onShow }) {
 }
 
 /** The Groups view: patterns of two or more items; everything else stays in the Items view. */
-export function GroupsView({ version, onBulk, onShow }) {
+export function GroupsView({ version, onBulk, onShow, blocked = false, onHelp }) {
   const { data, error, loading, reload } = usePolling('/api/review-queue/groups?domain=finance', 30000)
   useEffect(() => { reload() }, [version, reload])
+  const [focusKey, setFocusKey] = useState(null)
+  const groupsList = (data && data.groups) || []
+  const keyOf = (g) => `${g.key}|${g.suggestion && g.suggestion.action}`
+  const latest = useRef({})
+  latest.current = { groupsList, focusKey, blocked, onBulk, onShow, onHelp }
+  useEffect(() => {
+    const onKey = (e) => {
+      const s = latest.current
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || s.blocked || isTyping(e.target)) return
+      const intent = keyIntent(e.key)
+      if (!['next', 'prev', 'apply', 'show', 'help'].includes(intent)) return
+      e.preventDefault()
+      const keys = s.groupsList.map(keyOf)
+      if (intent === 'help') { s.onHelp && s.onHelp(); return }
+      if (intent === 'next' || intent === 'prev') {
+        const k = stepFocus(keys, s.focusKey, intent === 'next' ? 1 : -1)
+        setFocusKey(k)
+        return
+      }
+      const g = s.groupsList.find((x) => keyOf(x) === s.focusKey)
+      if (!g) return
+      if (intent === 'show') { s.onShow(g); return }
+      const sug = groupSuggestion(g)
+      if (sug) s.onBulk({ ids: g.item_ids, action: sug.action, params: sug.params || {}, suggestedDismiss: sug.action === 'dismiss' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  useEffect(() => {
+    const el = document.querySelector('.rv-focus')
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' })
+  }, [focusKey])
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the groups: {error}</span></Card>
   if (loading) return <div className="dim">Loading…</div>
   const groups = (data && data.groups) || []
@@ -159,7 +191,7 @@ export function GroupsView({ version, onBulk, onShow }) {
       <div className="dim" style={{ fontSize: 12, marginBottom: 8 }}>
         Items that look alike, biggest money first.{data.singles ? ` ${data.singles} more are one-offs, in the Items view.` : ''}
       </div>
-      {groups.map((g) => <GroupCard key={`${g.key}|${g.suggestion && g.suggestion.action}`} g={g} onBulk={onBulk} onShow={onShow} />)}
+      {groups.map((g) => <GroupCard key={keyOf(g)} g={g} onBulk={onBulk} onShow={onShow} focused={focusKey === keyOf(g)} />)}
     </div>
   )
 }
