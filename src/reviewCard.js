@@ -9,6 +9,13 @@ export const DISMISS_REASONS = [
   ['other', 'Other'],
 ]
 
+/** Reasons only some kinds offer (an item's dismiss action names the ones it wants). Finance never shows these. */
+export const EXTRA_REASONS = [
+  ['bad_fix', 'Bad GPS fix'],
+  ['real_travel', 'Real travel (no flight logged)'],
+  ['not_a_place', 'Not a place worth naming'],
+]
+
 export const SNOOZE_CHOICES = [
   ['1d', '1 day'],
   ['7d', '7 days'],
@@ -281,7 +288,9 @@ export function explained(item) {
 export function dismissReasons(explanation) {
   const a = ((explanation && explanation.actions) || []).find((x) => x.id === 'dismiss')
   const want = a && a.reasons
-  return want && want.length ? DISMISS_REASONS.filter(([v]) => want.includes(v)) : DISMISS_REASONS
+  if (!(want && want.length)) return DISMISS_REASONS
+  const all = [...DISMISS_REASONS, ...EXTRA_REASONS]
+  return want.map((v) => all.find(([id]) => id === v)).filter(Boolean)          // the server's order: the likeliest reason is number 1
 }
 
 /** The snooze choices this item offers (a statement-upload wake only makes sense for statement rows). */

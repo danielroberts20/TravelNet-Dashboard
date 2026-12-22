@@ -265,7 +265,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
     await changed()
   }
 
-  const keyed = finance || domain === 'health'           // the hubs whose items carry an explanation and its actions
+  const keyed = finance || domain === 'health' || domain === 'location'           // the hubs whose items carry an explanation and its actions
   const itemsView = keyed && (!finance || view === 'items')
   const mismatches = shown.filter(explained)
   const latest = useRef({})
