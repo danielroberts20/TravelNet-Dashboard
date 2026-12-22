@@ -1078,7 +1078,7 @@ CREATE TABLE visit_sub_places (
                     source        TEXT NOT NULL CHECK (source IN ('auto', 'manual', 'merge')),
                     created_at    TEXT NOT NULL,
                     removed_at    TEXT
-                , removed_reason TEXT);
+                , removed_reason TEXT, confidence REAL);
 
 CREATE TABLE watchdog_heartbeat (
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
