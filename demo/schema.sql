@@ -1061,6 +1061,13 @@ CREATE TABLE upload_log (
             UNIQUE(source, period_start, period_end)
         );
 
+CREATE TABLE visit_sub_place_status (
+                    visit_id     INTEGER PRIMARY KEY REFERENCES place_visits(id) ON DELETE CASCADE,
+                    status       TEXT NOT NULL CHECK (status IN ('resolved', 'unsure', 'unknown', 'n/a', 'dismissed')),
+                    reason       TEXT,
+                    evaluated_at TEXT NOT NULL
+                );
+
 CREATE TABLE visit_sub_places (
                     id            INTEGER PRIMARY KEY AUTOINCREMENT,
                     visit_id      INTEGER NOT NULL REFERENCES place_visits(id) ON DELETE CASCADE,
@@ -1071,7 +1078,7 @@ CREATE TABLE visit_sub_places (
                     source        TEXT NOT NULL CHECK (source IN ('auto', 'manual', 'merge')),
                     created_at    TEXT NOT NULL,
                     removed_at    TEXT
-                );
+                , removed_reason TEXT);
 
 CREATE TABLE watchdog_heartbeat (
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
