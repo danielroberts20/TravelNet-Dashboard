@@ -103,7 +103,8 @@ export default function NameModal({ tx, places, onClose, onSaved, showToast }) {
       <div className="dim" style={{ fontSize: 12, marginBottom: 14 }}>
         {preview
           ? <>A rule would apply to: <strong style={{ color: 'var(--text-hi)' }}>{previewLabel(preview)}</strong>.
-              {' '}Amounts within about 25% (or 5 {tx.currency}) of {money(preview.amount_centre, tx.currency)} count as the same;
+              {' '}Amounts from {money(preview.amount_low, tx.currency)} to {money(preview.amount_high, tx.currency)} count as the
+              same (usually {money(Math.abs(preview.amount_centre), tx.currency)}, a tip counted with its payment);
               much larger or smaller ones are flagged, not named.</>
           : 'Checking how many similar transactions there are…'}
       </div>
