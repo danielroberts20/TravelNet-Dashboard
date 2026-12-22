@@ -33,11 +33,11 @@ def db(tmp_path):
     conn.close()
 
 
-def item(conn, domain, kind, ref, payload=None, explanation=None, severity=None, deferred=None):
-    conn.execute("INSERT INTO review_queue (domain, kind, ref_key, title, payload, explanation, severity, deferred_at, created_at) "
-                 "VALUES (?, ?, ?, 'Secret Cafe', ?, ?, ?, ?, '2026-01-18T00:00:00Z')",
+def item(conn, domain, kind, ref, payload=None, explanation=None, severity=None, deferred=None, snoozed=None):
+    conn.execute("INSERT INTO review_queue (domain, kind, ref_key, title, payload, explanation, severity, deferred_at, snoozed_until, created_at) "
+                 "VALUES (?, ?, ?, 'Secret Cafe', ?, ?, ?, ?, ?, '2026-01-18T00:00:00Z')",
                  (domain, kind, ref, json.dumps(payload) if payload else None,
-                  json.dumps(explanation) if explanation else None, severity, deferred))
+                  json.dumps(explanation) if explanation else None, severity, deferred, snoozed))
     conn.commit()
 
 
@@ -71,8 +71,22 @@ def test_finance_review_splits_suggested_from_unsure_without_names(db):
     got = build(db, "finance", WARN("Review"))["Review"]
     assert got[0] == "2 items have a suggested answer: 1 to dismiss (1 zero amount); 1 to accept the bank's figure (1 weekend booking)."
     assert got[1] == "1 needs a look by hand, £40 between them: 1 Revolut on the statement but not in the bank feed."
-    assert got[2] == "You already put 1 of these off."
+    assert got[2] == "You chose ask me later on 1 of these."
     assert "Secret" not in json.dumps(got)
+
+
+def test_snoozed_items_are_left_out_of_the_reasons(db):
+    item(db, "finance", "txn_mismatch", "1", explanation=mismatch("missing_in_manual", "dismiss", "zero_amount"),
+         snoozed="2026-01-25")
+    item(db, "finance", "txn_mismatch", "2", explanation=mismatch("date_mismatch", "accept_api", "weekend"))
+    got = build(db, "finance", WARN("Review"))["Review"]
+    assert got == ["1 item has a suggested answer: 1 to accept the bank's figure (1 weekend booking).",
+                   "1 snoozed item is left out."]
+
+
+def test_a_queue_that_is_all_snoozed_says_nothing_to_review(db):
+    item(db, "health", "sleep_overlap", "2026-01-15", payload={"night": "2026-01-15", "minutes": 47}, snoozed="upload>2026-01-01")
+    assert build(db, "health", WARN("Review"))["Review"] == ["The only open item is snoozed, so there is nothing to review now."]
 
 
 def test_categoriser_counts_what_past_decisions_will_answer(db):

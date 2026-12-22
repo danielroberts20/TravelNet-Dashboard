@@ -95,9 +95,23 @@ def _json(text) -> dict:
     return d if isinstance(d, dict) else {}
 
 
-def _put_off(items: list) -> list:
-    n = sum(1 for i in items if i.get("snoozed_until") or i.get("deferred_at"))
-    return [f"You already put {n} of these off."] if n else []
+def _split_snoozed(items: list) -> tuple:
+    """(items in the inbox now, how many are snoozed). The card counts both; only the first are worth explaining."""
+    active = [i for i in items if not i.get("snoozed_until")]
+    return active, len(items) - len(active)
+
+
+def _left_out(active: list, snoozed: int) -> list:
+    out = []
+    later = sum(1 for i in active if i.get("deferred_at"))
+    if later:
+        out.append(f"You chose ask me later on {later} of these.")
+    if snoozed and active:
+        out.append(f"{_n(snoozed, 'snoozed item is', 'snoozed items are')} left out.")
+    elif snoozed:
+        out.append("The only open item is snoozed, so there is nothing to review now." if snoozed == 1 else
+                   f"All {snoozed} open items are snoozed, so there is nothing to review now.")
+    return out
 
 
 def _account_label(ctx, source: str) -> str:
@@ -135,9 +149,7 @@ def _job(ctx, name: str) -> dict:
 # ── finance ──────────────────────────────────────────────────────────────────
 
 def _finance_review(ctx) -> list:
-    items = _open_items(ctx, "finance")
-    if not items:
-        return []
+    items, snoozed = _split_snoozed(_open_items(ctx, "finance"))
     suggested, unsure, other = [], [], Counter()
     for item in items:
         expl = _json(item.get("explanation"))
@@ -169,7 +181,7 @@ def _finance_review(ctx) -> list:
         out.append(f"{_n(len(unsure), 'needs', 'need')} a look by hand{money}: {'; '.join(parts)}.")
     for kind, n in other.most_common():
         out.append(f"{n} waiting under {kind}.")
-    return out + _put_off(items)
+    return out + _left_out(items, snoozed)
 
 
 def _normalise(value) -> str:
@@ -279,20 +291,16 @@ def _before(a: str, b: str) -> bool:
 
 
 def _location_review(ctx) -> list:
-    items = _open_items(ctx, "location")
-    if not items:
-        return []
+    items, snoozed = _split_snoozed(_open_items(ctx, "location"))
     kinds = Counter(i["kind"] for i in items)
     out = [f"{n} waiting under {kind.replace('_', ' ')}." for kind, n in kinds.most_common()]
-    return out + _put_off(items)
+    return out + _left_out(items, snoozed)
 
 
 # ── health ───────────────────────────────────────────────────────────────────
 
 def _health_review(ctx) -> list:
-    items = _open_items(ctx, "health")
-    if not items:
-        return []
+    items, snoozed = _split_snoozed(_open_items(ctx, "health"))
     nights = sorted((p for p in (_json(i.get("payload")) for i in items if i["kind"] == "sleep_overlap") if p.get("night")),
                     key=lambda p: p["night"], reverse=True)
     out = []
@@ -307,8 +315,9 @@ def _health_review(ctx) -> list:
                    f"sensor misreading.")
     for kind, n in Counter(i["kind"] for i in items if i["kind"] not in ("sleep_overlap", "hr_spike")).most_common():
         out.append(f"{n} waiting under {kind.replace('_', ' ')}.")
-    out.append("Review can dismiss or postpone these; it does not change the recorded figures.")
-    return out + _put_off(items)
+    if items:
+        out.append("Review can dismiss or postpone these; it does not change the recorded figures.")
+    return out + _left_out(items, snoozed)
 
 
 def _gaps(ctx) -> list:
