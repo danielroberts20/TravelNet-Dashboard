@@ -3143,6 +3143,27 @@ def category_review_stats():
     return _category_review_proxy("GET", "/stats")
 
 
+@app.route("/api/categoriser-report")
+@login_required
+def categoriser_report():
+    """How accurate categorisation is, as last measured by TravelNet's evaluate-categoriser flow.
+
+    Only ``notes`` is read: it holds counts, scores and category names. The test set and the cached model answers are
+    in ``params_json``, which is never sent to the page.
+    """
+    try:
+        conn = get_db()
+        try:
+            row = conn.execute("SELECT notes FROM ml_runs WHERE model = 'categoriser_eval' AND status = 'success' "
+                               "ORDER BY id DESC LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        return jsonify({"report": json.loads(row["notes"]) if row else None})
+    except (sqlite3.Error, ValueError, TypeError):
+        app.logger.warning("Could not read the categoriser report", exc_info=True)
+        return jsonify({"report": None})
+
+
 @app.route("/api/category-review", methods=["POST"])
 @login_required
 def category_review_save():

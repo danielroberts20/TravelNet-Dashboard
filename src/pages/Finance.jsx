@@ -10,6 +10,7 @@ import {
   backupsCard, bankApiCard, categoriserCard, fxCard, queueCard, uploadsCard,
 } from '../hubStatus'
 import CategoryReview from './CategoryReview'
+import CategoriserReport from '../components/CategoriserReport'
 import NameModal from './finance/NameModal'
 import NamesTab from './finance/NamesTab'
 import OverviewTab from './finance/OverviewTab'
@@ -112,7 +113,12 @@ export default function Finance() {
                      ) : null} />
         </>
       )}
-      {tab === 'categories' && <CategoryReview embedded />}
+      {tab === 'categories' && (
+        <>
+          <CategoryReview embedded />
+          <CategoriserReport />
+        </>
+      )}
       {tab === 'names' && <NamesTab onName={setNaming} refreshKey={refreshKey} showToast={showToast} onChange={changed} />}
       {tab === 'sources' && <SourcesTab summary={s} backups={backups} />}
 
