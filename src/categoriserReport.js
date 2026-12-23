@@ -33,6 +33,21 @@ export function headline(report) {
   return local ? [tile('Local model', local, rows)] : []
 }
 
+/**
+ * How the local steps have done while running in shadow (recorded, not used), in a sentence or two. "" before the
+ * first shadow run.
+ */
+export function shadowLine(shadow) {
+  if (!shadow || !shadow.rows) return ''
+  let line = `Shadow run: ${shadow.rows} new transactions, of which memory and the local model answered ` +
+    `${shadow.local_answered} and matched what was written on ${shadow.agreed}.`
+  if (shadow.reviewed) {
+    line += ` On the ${shadow.reviewed} you have reviewed, they were right ${shadow.local_right} times and ` +
+      `the written category ${shadow.written_right} times.`
+  }
+  return line
+}
+
 /** The method shown in detail first: the live one if the report has it, else the first. */
 export function defaultMethod(report) {
   const methods = report?.methods || []

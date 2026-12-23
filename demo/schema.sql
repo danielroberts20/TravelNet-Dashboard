@@ -32,6 +32,27 @@ CREATE TABLE bank_accounts (
         UNIQUE(provider, external_id)
     );
 
+CREATE TABLE category_decisions (
+        run_at                 TEXT NOT NULL,
+        id                     TEXT NOT NULL,
+        source                 TEXT NOT NULL,
+        currency               TEXT NOT NULL,
+        mode                   TEXT NOT NULL CHECK (mode IN ('off', 'shadow', 'live')),
+        step                   TEXT NOT NULL CHECK (step IN ('memory', 'model', 'openai')),
+        category               TEXT,
+        sub_category           TEXT,
+        confidence             REAL,
+        previous_category      TEXT,
+        previous_sub_category  TEXT,
+        previous_confidence    REAL,
+        local_step             TEXT,
+        local_category         TEXT,
+        local_sub_category     TEXT,
+        local_confidence       REAL,
+        undone_at              TEXT,
+        PRIMARY KEY (run_at, id, currency, source)
+    );
+
 CREATE TABLE category_feedback (
         id                     TEXT NOT NULL,
         source                 TEXT NOT NULL,

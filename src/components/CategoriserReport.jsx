@@ -7,7 +7,7 @@ import { apiJson } from '../api'
 import { Card } from './Card'
 import { StatTile } from './StatTile'
 import { Time } from './Time'
-import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range } from '../categoriserReport'
+import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range, shadowLine } from '../categoriserReport'
 
 const CHART = 180
 
@@ -90,6 +90,7 @@ export default function CategoriserReport() {
       <div className="grid grid-3">
         {headline(report).map((t) => <StatTile key={t.label} {...t} />)}
       </div>
+      {shadowLine(report.shadow) && <p className="dim">{shadowLine(report.shadow)}</p>}
       {llm?.note && <p className="dim">{llm.note}</p>}
 
       <Fold title="Compare all methods">

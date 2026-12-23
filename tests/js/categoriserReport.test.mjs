@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range } from '../../src/categoriserReport.js'
+import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range, shadowLine } from '../../src/categoriserReport.js'
 
 const method = {
   key: 'model',
@@ -26,6 +26,13 @@ test('the headline is live, new design and what still goes to OpenAI', () => {
   assert.deepEqual(headline(report).map((t) => t.value), ['80%', '90%', '20%'])
   assert.deepEqual(headline({ methods: [{ key: 'model', accuracy_sub: 0.7 }] }).map((t) => t.label), ['Local model'])
   assert.deepEqual(headline(null), [])
+})
+
+test('the shadow line appears once there are shadow rows, and mentions reviews only when there are some', () => {
+  assert.equal(shadowLine(null), '')
+  const shadow = { rows: 10, local_answered: 6, agreed: 5, reviewed: 0 }
+  assert.match(shadowLine(shadow), /10 new transactions.*answered 6 .*on 5\.$/)
+  assert.match(shadowLine({ ...shadow, reviewed: 2, local_right: 2, written_right: 1 }), /right 2 times .* 1 times/)
 })
 
 test('the live method is shown first when the report has it', () => {
