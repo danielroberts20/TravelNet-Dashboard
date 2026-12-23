@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, pct } from '../../src/categoriserReport.js'
+import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, pct, range } from '../../src/categoriserReport.js'
 
 const method = {
   key: 'model',
@@ -13,6 +13,11 @@ test('pct', () => {
   assert.equal(pct(0.8866), '88.7%')
   assert.equal(pct(1), '100%')
   assert.equal(pct(null), 'n/a')
+})
+
+test('range', () => {
+  assert.equal(range([0.84, 0.9209]), '84–92%')
+  assert.equal(range(undefined), '')
 })
 
 test('the live method is shown first when the report has it', () => {

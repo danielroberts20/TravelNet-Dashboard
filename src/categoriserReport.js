@@ -6,6 +6,12 @@ export function pct(share) {
   return `${(share * 100).toFixed(1).replace(/\.0$/, '')}%`
 }
 
+/** "84–92%" for a [low, high] pair of shares, or "" when there is none. */
+export function range(interval) {
+  if (!interval) return ''
+  return `${Math.round(interval[0] * 100)}–${Math.round(interval[1] * 100)}%`
+}
+
 /** The method shown in detail first: the live one if the report has it, else the first. */
 export function defaultMethod(report) {
   const methods = report?.methods || []

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { apiJson } from '../api'
 import { Card } from './Card'
 import { Time } from './Time'
-import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, pct } from '../categoriserReport'
+import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, pct, range } from '../categoriserReport'
 
 const CHART = 180
 
@@ -17,7 +17,7 @@ function Calibration({ method }) {
       <svg width={CHART + 12} height={CHART + 12} viewBox={`-6 -6 ${CHART + 12} ${CHART + 12}`} role="img"
            aria-label="Stated confidence against share actually right">
         <rect x="0" y="0" width={CHART} height={CHART} fill="none" stroke="var(--border)" />
-        <line x1="0" y1={CHART} x2={CHART} y2="0" stroke="var(--border)" strokeDasharray="4 4" />
+        <line x1="0" y1={CHART} x2={CHART} y2="0" stroke="currentColor" strokeOpacity="0.45" strokeDasharray="4 4" />
         {calibrationPoints(method, CHART).map((p) => (
           <circle key={p.from} cx={p.x} cy={p.y} r="4" fill="var(--accent)">
             <title>{`${p.n} rows: said ${pct(p.confidence)}, right ${pct(p.accuracy)}`}</title>
@@ -84,14 +84,18 @@ export default function CategoriserReport() {
       <div style={{ overflowX: 'auto' }}>
         <table>
           <thead>
-            <tr><th>Method</th><th>Right subcategory</th><th>Right category</th><th>Rows answered</th><th>Sent to OpenAI</th></tr>
+            <tr>
+              <th>Method</th><th>Right subcategory</th><th>Right category</th>
+              <th>New names</th><th>Rows answered</th><th>Sent to OpenAI</th>
+            </tr>
           </thead>
           <tbody>
             {report.methods.map((m) => (
               <tr key={m.key}>
-                <td>{m.name}</td>
-                <td>{pct(m.accuracy_sub)}</td>
+                <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{m.name}</td>
+                <td>{pct(m.accuracy_sub)} <span className="dim">{range(m.interval_sub)}</span></td>
                 <td>{pct(m.accuracy_cat)}</td>
+                <td>{pct(m.new_names?.accuracy_sub)}</td>
                 <td>{pct(m.coverage)}</td>
                 <td>{pct(m.openai_share)}</td>
               </tr>
@@ -99,6 +103,10 @@ export default function CategoriserReport() {
           </tbody>
         </table>
       </div>
+      <p className="dim">
+        The range is what chance alone could move the figure by. New names are the {holdout.new_names ?? 0} test rows
+        whose merchant, payee or description never appeared before: the closest thing to arriving somewhere new.
+      </p>
 
       <p style={{ marginTop: 20 }}>
         <label>Detail for{' '}
