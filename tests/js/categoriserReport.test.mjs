@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, pct, range } from '../../src/categoriserReport.js'
+import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range } from '../../src/categoriserReport.js'
 
 const method = {
   key: 'model',
@@ -18,6 +18,14 @@ test('pct', () => {
 test('range', () => {
   assert.equal(range([0.84, 0.9209]), '84–92%')
   assert.equal(range(undefined), '')
+})
+
+test('the headline is live, new design and what still goes to OpenAI', () => {
+  const report = { holdout: { n: 10 }, methods: [
+    { key: 'live', accuracy_sub: 0.8 }, { key: 'layered', accuracy_sub: 0.9, openai_share: 0.2 }] }
+  assert.deepEqual(headline(report).map((t) => t.value), ['80%', '90%', '20%'])
+  assert.deepEqual(headline({ methods: [{ key: 'model', accuracy_sub: 0.7 }] }).map((t) => t.label), ['Local model'])
+  assert.deepEqual(headline(null), [])
 })
 
 test('the live method is shown first when the report has it', () => {

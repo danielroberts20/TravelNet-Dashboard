@@ -5,8 +5,9 @@
 import { useEffect, useState } from 'react'
 import { apiJson } from '../api'
 import { Card } from './Card'
+import { StatTile } from './StatTile'
 import { Time } from './Time'
-import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, pct, range } from '../categoriserReport'
+import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range } from '../categoriserReport'
 
 const CHART = 180
 
@@ -63,6 +64,15 @@ function Confusion({ method }) {
   )
 }
 
+function Fold({ title, children }) {
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary style={{ cursor: 'pointer', color: 'var(--text-dim)' }}>{title}</summary>
+      <div style={{ marginTop: 10 }}>{children}</div>
+    </details>
+  )
+}
+
 export default function CategoriserReport() {
   const [report, setReport] = useState(null)
   const [chosen, setChosen] = useState('')
@@ -76,11 +86,17 @@ export default function CategoriserReport() {
   const { holdout, llm } = report
 
   return (
-    <Card title="Accuracy on a fixed test set" style={{ marginTop: 24 }}>
-      <p className="dim">
-        {holdout.n} reviewed transactions from {holdout.from} to {holdout.to}. Each method learned only from older ones.
-        Updated <Time value={report.generated_at} />.{llm?.note ? ` ${llm.note}` : ''}
-      </p>
+    <Card title="Categoriser accuracy" style={{ marginTop: 24 }}>
+      <div className="grid grid-3">
+        {headline(report).map((t) => <StatTile key={t.label} {...t} />)}
+      </div>
+      {llm?.note && <p className="dim">{llm.note}</p>}
+
+      <Fold title="Compare all methods">
+        <p className="dim" style={{ marginTop: 0 }}>
+          {holdout.n} reviewed transactions from {holdout.from} to {holdout.to}. Each method learned only from older ones.
+          Updated <Time value={report.generated_at} />.
+        </p>
       <div style={{ overflowX: 'auto' }}>
         <table>
           <thead>
@@ -108,7 +124,10 @@ export default function CategoriserReport() {
         whose merchant, payee or description never appeared before: the closest thing to arriving somewhere new.
       </p>
 
-      <p style={{ marginTop: 20 }}>
+      </Fold>
+
+      <Fold title="Categories, confidence and mistakes">
+      <p>
         <label>Detail for{' '}
           <select value={method.key} onChange={(e) => setChosen(e.target.value)}>
             {report.methods.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
@@ -135,6 +154,7 @@ export default function CategoriserReport() {
 
       <h4>Confusion matrix</h4>
       <Confusion method={method} />
+      </Fold>
     </Card>
   )
 }

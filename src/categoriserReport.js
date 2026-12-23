@@ -12,6 +12,27 @@ export function range(interval) {
   return `${Math.round(interval[0] * 100)}–${Math.round(interval[1] * 100)}%`
 }
 
+/**
+ * The few figures shown before anything is unfolded: how the live categoriser does, how the new design does, and how
+ * many rows the new design still sends to OpenAI. Without OpenAI answers, the local model stands in.
+ */
+export function headline(report) {
+  const find = (key) => (report?.methods || []).find((m) => m.key === key)
+  const rows = `${report?.holdout?.n ?? 0} reviewed rows`
+  const live = find('live')
+  const planned = find('layered')
+  const tile = (label, m, sub) => ({ label, value: pct(m.accuracy_sub), sub })
+  if (live && planned) {
+    return [
+      tile('Right today', live, rows),
+      tile('New design', planned, 'memory, local model, then OpenAI'),
+      { label: 'Still sent to OpenAI', value: pct(planned.openai_share), sub: 'by the new design' },
+    ]
+  }
+  const local = find('memory_model') || find('model')
+  return local ? [tile('Local model', local, rows)] : []
+}
+
 /** The method shown in detail first: the live one if the report has it, else the first. */
 export function defaultMethod(report) {
   const methods = report?.methods || []
