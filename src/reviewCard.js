@@ -43,6 +43,7 @@ const DONE = {
   set_category: 'Set the category',
   remove_duplicates: 'Removed the duplicate records',
   name_spot: 'Named the spot',
+  mark_main: 'Saved as the place itself',
   widen: 'Widened the circle',
   shrink: 'Shrank the place',
   dismiss: 'Dismissed',
