@@ -1,5 +1,7 @@
 // Pure helpers for the review card (kept free of React so node:test can run them).
 
+import { destination } from './components/map/geo.js'
+
 export const DISMISS_REASONS = [
   ['fee_folded', 'Fee folded into another row'],
   ['bank_rounding', 'Bank rounding'],
@@ -14,6 +16,8 @@ export const EXTRA_REASONS = [
   ['bad_fix', 'Bad GPS fix'],
   ['real_travel', 'Real travel (no flight logged)'],
   ['not_a_place', 'Not a place worth naming'],
+  ['separate_places', 'They are separate places'],
+  ['circle_is_right', 'The circle is right'],
   ['not_sure', 'Not sure'],
 ]
 
@@ -38,6 +42,9 @@ const DONE = {
   confirm_category: 'Confirmed the category',
   set_category: 'Set the category',
   remove_duplicates: 'Removed the duplicate records',
+  name_spot: 'Named the spot',
+  widen: 'Widened the circle',
+  shrink: 'Shrank the place',
   dismiss: 'Dismissed',
   snooze: 'Snoozed',
   ask_later: 'Moved to the bottom',
@@ -333,6 +340,23 @@ export function itemPlan(item, intent) {
     return { kind: 'run', action: a.id, params: sug.params || {} }
   }
   return { kind: 'none', message: '' }
+}
+
+/**
+ * A card's `map` ({ circles: [{latitude, longitude, radius_m, label, style}], points: [[lat, lon]] }) as TravelMap
+ * props: the proposed circle is the dashed preview, the others are drawn as sub-places, and the view frames them all.
+ */
+export function mapView(map) {
+  const circles = (map && map.circles) || []
+  const proposed = circles.find((c) => c.style === 'proposed') || null
+  const subPlaces = circles.filter((c) => c !== proposed)
+    .map((c, i) => ({ id: i, latitude: c.latitude, longitude: c.longitude, radius_m: c.radius_m, name: c.label }))
+  const points = ((map && map.points) || []).map(([latitude, longitude]) => ({ latitude, longitude }))
+  // Frame what the card is about: the proposed circle and the points, or every circle when nothing is proposed.
+  const framed = proposed ? [proposed, ...circles.filter((c) => c.frame)] : circles
+  const fitTo = framed.flatMap((c) => [0, 90, 180, 270].map((b) => destination(c.latitude, c.longitude, b, c.radius_m * 1.3)))
+    .concat(points.map((p) => [p.longitude, p.latitude]))
+  return { subPlaces, preview: proposed, points, fitTo }
 }
 
 /** Which way a finished touch drag counts as a swipe: 'right', 'left', or null (too short, or mostly vertical). */

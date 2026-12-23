@@ -4,6 +4,7 @@ import { apiJson } from '../../api'
 import { Badge } from '../Badge'
 import { Modal } from '../Modal'
 import { agoLabel } from '../../hubStatus'
+import CardMap from './CardMap'
 import {
   confidenceBadge, diffLine, dismissReasons, editParams, needsInput, orderedActions,
   severityLabel, snoozeChoices, undoableAction,
@@ -113,6 +114,8 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [until, setUntil] = useState('next_upload')
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(null)   // an action that changes stored data and asks first
+  const [showMap, setShowMap] = useState(false)
+  const [spot, setSpot] = useState({ name: '', type: '', radius_m: '' })
   const [cats, setCats] = useState({})
   const [pick, setPick] = useState({ category: '', sub_category: '' })
   const manual = (item.payload && item.payload.manual) || {}
@@ -142,6 +145,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       setEditing(true)
     } else if (needsInput(a, a.suggested ? sug : null)) {
       setPanel(a.id)
+      if (a.needs.includes('name')) setSpot((s) => ({ ...s, radius_m: (a.defaults && a.defaults.radius_m) || '' }))
       if (a.id === 'snooze') setUntil((a.defaults && a.defaults.until) || 'next_upload')
     } else {
       onAct(a.id, a.suggested ? sug.params : {})
@@ -155,7 +159,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
     const a = acts.find((x) => x.id === cmd.type)
     if (!a) return
     if (cmd.type === 'set_category') openCategory()
-    else if (cmd.type === 'edit' || a.confirm) start(a)
+    else if (cmd.type === 'edit' || a.confirm || (a.needs && a.needs.includes('name'))) start(a)
     else if (cmd.type === 'dismiss') { setPanel('dismiss'); if (sug.action === 'dismiss' && sug.params && sug.params.reason) setReason(sug.params.reason) }
     else if (cmd.type === 'snooze') { setPanel('snooze'); setUntil((a.defaults && a.defaults.until) || 'next_upload') }
     // On a phone the form is far below the card's top: bring it into view.
@@ -195,6 +199,13 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       )}
       {fold && <MoreAndContext ex={ex} />}
 
+      {ex.map && (
+        <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setShowMap(!showMap)}>
+          {showMap ? 'Hide map' : 'Show map'}
+        </button>
+      )}
+      {ex.map && showMap && <CardMap id={item.id} map={ex.map} />}
+
       {ex.links && ex.links.length > 0 && (
         <div className="rv-links" style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {ex.links.map((l) => <Link key={l.to} className="btn btn-ghost btn-sm" to={l.to}>{l.label}</Link>)}
@@ -226,6 +237,17 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('dismiss', { reason }, note) }}>Dismiss</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
         </div>
+      )}
+      {panel === 'name_spot' && (
+        <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); if (!spot.name.trim()) return; setPanel(null); onAct('name_spot', spot) }}>
+          <input autoFocus value={spot.name} onChange={(e) => setSpot({ ...spot, name: e.target.value })} placeholder="Name" maxLength={80} aria-label="Name" />
+          <input value={spot.type} onChange={(e) => setSpot({ ...spot, type: e.target.value })} placeholder="Type (optional)" maxLength={40} aria-label="Type" />
+          <label className="dim" style={{ fontSize: 12 }}>Radius (m){' '}
+            <input type="number" min={10} max={200} value={spot.radius_m} onChange={(e) => setSpot({ ...spot, radius_m: e.target.value })} style={{ width: 70 }} />
+          </label>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !spot.name.trim()}>Name it</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </form>
       )}
       {panel === 'set_category' && (
         <div className="rv-panel">

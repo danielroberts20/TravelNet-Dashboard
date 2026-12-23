@@ -93,7 +93,7 @@ export default function LocationHub() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
             <button className="btn btn-ghost" onClick={scan} disabled={scanning}>{scanning ? 'Scanning…' : '🔎 Scan now'}</button>
             <span className="dim" style={{ fontSize: 12 }}>
-              Looks for visited places with no name and GPS jumps in the last 3 days. It also runs after every noise check.
+              Looks for visited places with no name and GPS jumps in the last 3 days. It also runs after every noise check. Spot and place suggestions take a couple of minutes to appear.
             </span>
           </div>
           <ReviewQueue domain="location" onChange={reloadSummary}

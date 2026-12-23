@@ -146,6 +146,7 @@ function VisitRow({ visit, timezone, onUpdate, subs, showToast }) {
           <div style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--text-hi)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             <span>{timeRange}</span>
             {visit.is_ongoing && <Badge variant="green">Ongoing</Badge>}
+            {visit.sub_place_unknown && <Badge variant="yellow">sub-place unknown</Badge>}
           </div>
           {dur && (
             <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>{dur}</div>
@@ -834,6 +835,16 @@ export default function Places({ embedded = false }) {
   }
 
   useEffect(() => { loadPlaces().then(() => { if (wantedPlace) selectPlace(wantedPlace) }) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // `?merge=3,9` (from a review card) ticks those places and opens the merge dialog once they have loaded.
+  const wantedMerge = params.get('merge')
+  const [mergeOpened, setMergeOpened] = useState(false)
+  useEffect(() => {
+    if (!wantedMerge || mergeOpened || !places) return
+    const ids = wantedMerge.split(',').map(Number).filter(id => places.some(p => p.id === id))
+    setMergeOpened(true)
+    if (ids.length > 1) { setCheckedIds(ids); setMergeOpen(true) }
+  }, [wantedMerge, mergeOpened, places])
 
   async function handleAddCurrent() {
     if (!window.confirm('Add your current location as a known place now?')) return
