@@ -25,3 +25,9 @@ test('naming a spot opens its form and the new dismiss reasons read plainly', ()
   assert.deepEqual(dismissReasons(ex), [['circle_is_right', 'The circle is right']])
   assert.equal(doneLabel('widen'), 'Widened the circle')
 })
+
+test('a circle marked to be framed stays in view beside a smaller proposal', () => {
+  const v = mapView({ circles: [{ ...circle('current', 'Old'), frame: true }, circle('current', 'Other'), circle('proposed', 'New')], points: [] })
+  assert.equal(v.fitTo.length, 8)
+  assert.equal(doneLabel('shrink'), 'Shrank the place')
+})

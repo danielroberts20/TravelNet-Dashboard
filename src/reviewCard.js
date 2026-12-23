@@ -44,6 +44,7 @@ const DONE = {
   remove_duplicates: 'Removed the duplicate records',
   name_spot: 'Named the spot',
   widen: 'Widened the circle',
+  shrink: 'Shrank the place',
   dismiss: 'Dismissed',
   snooze: 'Snoozed',
   ask_later: 'Moved to the bottom',
@@ -352,7 +353,7 @@ export function mapView(map) {
     .map((c, i) => ({ id: i, latitude: c.latitude, longitude: c.longitude, radius_m: c.radius_m, name: c.label }))
   const points = ((map && map.points) || []).map(([latitude, longitude]) => ({ latitude, longitude }))
   // Frame what the card is about: the proposed circle and the points, or every circle when nothing is proposed.
-  const framed = proposed ? [proposed] : circles
+  const framed = proposed ? [proposed, ...circles.filter((c) => c.frame)] : circles
   const fitTo = framed.flatMap((c) => [0, 90, 180, 270].map((b) => destination(c.latitude, c.longitude, b, c.radius_m * 1.3)))
     .concat(points.map((p) => [p.longitude, p.latitude]))
   return { subPlaces, preview: proposed, points, fitTo }
