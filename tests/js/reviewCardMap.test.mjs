@@ -24,6 +24,7 @@ test('naming a spot opens its form and the new dismiss reasons read plainly', ()
   assert.deepEqual(itemPlan({ explanation: ex }, 'apply'), { kind: 'panel', panel: 'name_spot' })
   assert.deepEqual(dismissReasons(ex), [['circle_is_right', 'The circle is right']])
   assert.equal(doneLabel('widen'), 'Widened the circle')
+  assert.equal(doneLabel('mark_main'), 'Saved as the place itself')
 })
 
 test('a circle marked to be framed stays in view beside a smaller proposal', () => {
