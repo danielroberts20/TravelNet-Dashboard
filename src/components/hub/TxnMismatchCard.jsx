@@ -139,6 +139,8 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       openCategory()
     } else if (a.confirm) {
       setConfirm(a)
+    } else if (a.id === 'confirm_unusual') {
+      setPanel('confirm_unusual')          // a note on why is optional, so it asks before saving
     } else if (a.id === 'edit') {
       const d = a.defaults || {}
       setForm({ amount: d.amount ?? manual.amount ?? '', timestamp: d.timestamp || manual.timestamp || '', description: manual.description || '' })
@@ -237,6 +239,13 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
           <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPanel(null); onAct('dismiss', { reason }, note) }}>Dismiss</button>
           <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
         </div>
+      )}
+      {panel === 'confirm_unusual' && (
+        <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); setPanel(null); onAct('confirm_unusual', {}, note) }}>
+          <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why was it unusual? (optional)" maxLength={300} aria-label="Note" />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </form>
       )}
       {panel === 'name_spot' && (
         <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); if (!spot.name.trim()) return; setPanel(null); onAct('name_spot', spot) }}>
