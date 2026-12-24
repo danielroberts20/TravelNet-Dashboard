@@ -25,6 +25,8 @@ test('naming a spot opens its form and the new dismiss reasons read plainly', ()
   assert.deepEqual(dismissReasons(ex), [['circle_is_right', 'The circle is right']])
   assert.equal(doneLabel('widen'), 'Widened the circle')
   assert.equal(doneLabel('mark_main'), 'Saved as the place itself')
+  assert.equal(doneLabel('move_pin'), 'Moved the pin')
+  assert.deepEqual(dismissReasons({ actions: [{ id: 'dismiss', reasons: ['pin_is_right'] }] }), [['pin_is_right', 'The pin is right']])
 })
 
 test('a circle marked to be framed stays in view beside a smaller proposal', () => {
