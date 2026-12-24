@@ -18,6 +18,7 @@ export const EXTRA_REASONS = [
   ['not_a_place', 'Not a place worth naming'],
   ['separate_places', 'They are separate places'],
   ['circle_is_right', 'The circle is right'],
+  ['pin_is_right', 'The pin is right'],
   ['not_sure', 'Not sure'],
 ]
 
@@ -46,6 +47,7 @@ const DONE = {
   mark_main: 'Saved as the place itself',
   widen: 'Widened the circle',
   shrink: 'Shrank the place',
+  move_pin: 'Moved the pin',
   dismiss: 'Dismissed',
   snooze: 'Snoozed',
   ask_later: 'Moved to the bottom',
