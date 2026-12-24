@@ -107,7 +107,7 @@ function Details({ item }) {
     const a = p.api, m = p.manual
     const keys = [...new Set([...Object.keys(a || {}), ...Object.keys(m || {})])]
     return (
-      <div style={{ marginTop: 10, overflowX: 'auto' }}>
+      <div className="rv-table-scroll" style={{ marginTop: 10 }}>
         <div className="dim" style={{ fontSize: 12, marginBottom: 4 }}>Found by the check: {fmt(p.type).replaceAll('_', ' ')}. Differences are marked.</div>
         <table style={table}>
           <thead><tr><th style={th} /><th style={th}>Bank API</th><th style={th}>Manual / import</th></tr></thead>
@@ -127,7 +127,7 @@ function Details({ item }) {
   }
   const entries = Object.entries(p)
   return (
-    <div style={{ marginTop: 10, overflowX: 'auto' }}>
+    <div className="rv-table-scroll" style={{ marginTop: 10 }}>
       <table style={table}>
         <tbody>
           <tr><td style={td} className="dim">reference</td><td style={td}>{item.ref_key}</td></tr>
@@ -348,7 +348,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
 
   if (finance && (view === 'rules' || view === 'auto')) {
     return (
-      <div>
+      <div className="rv-list">
         {switcher}
         {offerBar}
         {view === 'rules'
@@ -361,7 +361,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
 
   if (finance && view === 'groups') {
     return (
-      <div>
+      <div className="rv-list">
         {switcher}
         {keysHint}
         {offerBar}
@@ -374,7 +374,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
 
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the review queue: {error}</span></Card>
   if (loading) return <div className="dim">Loading…</div>
-  if (shown.length === 0) return <div>{switcher}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
+  if (shown.length === 0) return <div className="rv-list">{switcher}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
 
   const selectable = finance && !snoozedView
   const mismatchIds = mismatches.map((i) => i.id)
@@ -394,7 +394,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   )
 
   return (
-    <div>
+    <div className="rv-list">
       {switcher}
       {keysHint}
       {offerBar}

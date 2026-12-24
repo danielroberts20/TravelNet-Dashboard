@@ -132,6 +132,7 @@ nav {
 /* ── Main content ───────────────────────────────────── */
 main {
   flex: 1;
+  min-width: 0; /* wide content must not stretch the page sideways */
   min-height: 100vh;
   overflow-y: auto;
   padding: 32px 36px;
@@ -1255,4 +1256,19 @@ td:hover { white-space: normal; word-break: break-all; }
   .rv-panel { flex-direction: column; align-items: stretch; }
   .rv-undo { left: 12px; right: 12px; transform: none; bottom: 12px; justify-content: space-between; }
   .rv-selbar .btn, .rv-selbar select { min-height: 40px; }
+}
+
+/* Review cards, every hub and kind: content wraps inside the card. Swipeable cards cannot be scrolled sideways by
+   touch, and the global `td` rule is nowrap, so table cells have to opt back into wrapping. */
+.rv-list, .rv-list .card { min-width: 0; }
+.rv-list .card { overflow-wrap: anywhere; }
+.rv-list table th, .rv-list table td { white-space: normal; max-width: none; overflow: visible; text-overflow: clip; vertical-align: top; }
+.rv-list table th { overflow-wrap: break-word; }
+.rv-evidence-table td { overflow-wrap: break-word; }
+.rv-evidence-table td.rv-long { overflow-wrap: anywhere; min-width: 8em; } /* one unbroken string, such as a bank reference */
+.rv-evidence-table td:first-child { white-space: nowrap; }
+.rv-table-scroll, .rv-evidence-table { overflow-x: auto; }
+@media (max-width: 640px) {
+  .rv-evidence-table th, .rv-evidence-table td { font-size: 11px; }
+  .rv-evidence-table th { letter-spacing: 0; }
 }
