@@ -18,6 +18,9 @@ export const EXTRA_REASONS = [
   ['not_a_place', 'Not a place worth naming'],
   ['separate_places', 'They are separate places'],
   ['circle_is_right', 'The circle is right'],
+  ['normal_for_me', 'Normal for me'],
+  ['planned', 'Planned, I expected it'],
+  ['data_wrong', 'The data is wrong'],
   ['not_sure', 'Not sure'],
 ]
 
@@ -33,7 +36,7 @@ const CONFIDENCE = {
   low: ['dim', 'Low confidence'],
 }
 
-const ORDER = ['accept_api', 'accept_statement', 'confirm_category', 'set_category', 'edit', 'dismiss', 'snooze', 'ask_later']
+const ORDER = ['accept_api', 'accept_statement', 'confirm_category', 'set_category', 'confirm_unusual', 'edit', 'dismiss', 'snooze', 'ask_later']
 
 const DONE = {
   accept_api: 'Accepted the API version',
@@ -41,6 +44,7 @@ const DONE = {
   edit: 'Edited the ledger row',
   confirm_category: 'Confirmed the category',
   set_category: 'Set the category',
+  confirm_unusual: 'Marked as unusual',
   remove_duplicates: 'Removed the duplicate records',
   name_spot: 'Named the spot',
   mark_main: 'Saved as the place itself',
