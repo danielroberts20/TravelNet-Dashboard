@@ -21,7 +21,7 @@ function Evidence({ ex }) {
         {table.rows.length === 0 ? <div className="dim">Nothing to show any more.</div> : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>{table.columns.map((c, i) => <th key={i} style={{ textAlign: 'left', padding: '2px 8px 2px 0' }}>{c}</th>)}</tr></thead>
-            <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} style={{ padding: '2px 8px 2px 0' }}>{v}</td>)}</tr>)}</tbody>
+            <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={/\S{16}/.test(String(v)) ? 'rv-long' : undefined} style={{ padding: '2px 8px 2px 0' }}>{v}</td>)}</tr>)}</tbody>
           </table>
         )}
         {ex.evidence.truncated > 0 && <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>…and {ex.evidence.truncated} more.</div>}
