@@ -70,6 +70,11 @@ export function orderedActions(explanation) {
   return acts.map((a) => ({ ...a, suggested: a.id === want })).sort((a, b) => rank(a) - rank(b))
 }
 
+/** The text a note box starts with: the server's suggestion when the action carries one, else empty. */
+export function suggestedNote(action) {
+  return (action && action.defaults && action.defaults.note) || ''
+}
+
 /** Toast text for a finished action. */
 export function doneLabel(action) {
   return DONE[action] || 'Done'

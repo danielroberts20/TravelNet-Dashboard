@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  confidenceBadge, orderedActions, doneLabel, severityLabel, diffLine, actionBody, editParams, needsInput, undoableAction,
+  confidenceBadge, orderedActions, doneLabel, severityLabel, diffLine, actionBody, editParams, needsInput, undoableAction, suggestedNote,
 } from '../../src/reviewCard.js'
 
 const acts = ['ask_later', 'dismiss', 'edit', 'accept_statement', 'accept_api', 'snooze'].map((id) => ({ id, needs: [] }))
@@ -274,4 +274,10 @@ test('category items: labels, the e key opens the category picker, a suggested c
   assert.deepEqual(itemPlan(unsure, 'apply'), { kind: 'panel', panel: 'set_category' })
   assert.deepEqual(orderedActions(sure.explanation).map((a) => a.id), ['confirm_category', 'set_category', 'dismiss'])
   assert.deepEqual(dismissReasons({ actions: [{ id: 'dismiss', reasons: ['not_sure', 'other'] }] }).map(([v]) => v), ['not_sure', 'other'])
+})
+
+test('a note box starts from the suggestion only when the action carries one', () => {
+  assert.equal(suggestedNote({ defaults: { note: 'Probably the lantern walk.' } }), 'Probably the lantern walk.')
+  assert.equal(suggestedNote({ defaults: {} }), '')
+  assert.equal(suggestedNote(undefined), '')
 })
