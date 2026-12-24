@@ -619,6 +619,20 @@ CREATE TABLE ml_feature_correlations (
                     PRIMARY KEY (run_id, view, lag, feature_x, feature_y)
                 );
 
+CREATE TABLE ml_labels (
+                    id            INTEGER PRIMARY KEY,
+                    kind          TEXT NOT NULL,
+                    ref_key       TEXT NOT NULL,
+                    entity_id     INTEGER,
+                    start_ts      TEXT,
+                    end_ts        TEXT,
+                    value         TEXT,
+                    detail_json   TEXT,
+                    source        TEXT NOT NULL CHECK (source IN ('review', 'manual')),
+                    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                    superseded_by INTEGER REFERENCES ml_labels(id)
+                );
+
 CREATE TABLE ml_location_cluster_members (
                     overland_id INTEGER NOT NULL REFERENCES location_overland(id) ON DELETE CASCADE,
                     cluster_id  INTEGER NOT NULL REFERENCES ml_location_clusters(id),
@@ -650,6 +664,34 @@ CREATE TABLE ml_location_segments (
                     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE ml_model_status (
+                    model          TEXT PRIMARY KEY,
+                    mode           TEXT,
+                    can_train      INTEGER,
+                    can_show       INTEGER,
+                    reason         TEXT,
+                    metric         TEXT,
+                    model_score    REAL,
+                    simple_score   REAL,
+                    serving_run_id INTEGER,
+                    last_run_at    TEXT,
+                    last_error     TEXT
+                );
+
+CREATE TABLE ml_predictions (
+                    id         INTEGER PRIMARY KEY,
+                    model      TEXT NOT NULL,
+                    run_id     INTEGER,
+                    ts_key     TEXT NOT NULL,
+                    key        TEXT NOT NULL DEFAULT '',
+                    value,
+                    actual,
+                    surprise   REAL,
+                    source     TEXT NOT NULL CHECK (source IN ('model', 'simple')),
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                    UNIQUE (model, ts_key, key, source)
+                );
+
 CREATE TABLE ml_runs (
                     id            INTEGER PRIMARY KEY,
                     model         TEXT NOT NULL,
@@ -663,7 +705,7 @@ CREATE TABLE ml_runs (
                     params_json   TEXT,
                     notes         TEXT,
                     created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , feature_version INTEGER, train_start TEXT, train_end TEXT, data_hash TEXT, scores_json TEXT, artefact_path TEXT, artefact_sha256 TEXT, serving INTEGER DEFAULT 0, mlflow_run_id TEXT);
 
 CREATE TABLE ml_segments (
                     id            INTEGER PRIMARY KEY,
@@ -1332,6 +1374,8 @@ CREATE INDEX idx_lshortcuts_place
 
 CREATE INDEX idx_lshortcuts_timestamp
                 ON location_shortcuts(timestamp);
+
+CREATE INDEX idx_ml_labels_ref ON ml_labels(kind, ref_key);
 
 CREATE INDEX idx_ml_loc_seg_range
                     ON ml_location_segments(start_ts, end_ts)
