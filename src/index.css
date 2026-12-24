@@ -1190,8 +1190,9 @@ td:hover { white-space: normal; word-break: break-all; }
 .rv-action-btn { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .rv-consequence { font-size: 12px; }
 .rv-panel { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.rv-panel select, .rv-panel input, .rv-edit input { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 6px 8px; font: inherit; }
+.rv-panel select, .rv-panel input, .rv-panel textarea, .rv-edit input { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 6px 8px; font: inherit; }
 .rv-panel input { flex: 1 1 180px; min-width: 0; }
+.rv-panel textarea { flex: 1 1 100%; min-width: 0; resize: vertical; }
 .rv-edit label { display: block; font-size: 12px; margin-top: 10px; color: var(--text-dim); }
 .rv-edit input { display: block; width: 100%; margin-top: 4px; box-sizing: border-box; }
 .rv-undo { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 400; display: flex; gap: 12px; align-items: center;
@@ -1252,7 +1253,7 @@ td:hover { white-space: normal; word-break: break-all; }
   .rv-action.suggested { order: -1; }
   .rv-action.suggested .rv-action-btn .btn { width: 100%; min-height: 48px; font-size: 15px; justify-content: center; }
   .rv-action:not(.suggested) .rv-action-btn .btn { min-height: 44px; }
-  .rv-panel select, .rv-panel input, .rv-panel .btn { min-height: 44px; font-size: 16px; }
+  .rv-panel select, .rv-panel input, .rv-panel textarea, .rv-panel .btn { min-height: 44px; font-size: 16px; }
   .rv-panel { flex-direction: column; align-items: stretch; }
   .rv-undo { left: 12px; right: 12px; transform: none; bottom: 12px; justify-content: space-between; }
   .rv-selbar .btn, .rv-selbar select { min-height: 40px; }

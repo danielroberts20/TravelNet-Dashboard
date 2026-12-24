@@ -7,7 +7,7 @@ import { agoLabel } from '../../hubStatus'
 import CardMap from './CardMap'
 import {
   confidenceBadge, diffLine, dismissReasons, editParams, needsInput, orderedActions,
-  severityLabel, snoozeChoices, undoableAction,
+  severityLabel, snoozeChoices, undoableAction, suggestedNote,
 } from '../../reviewCard'
 
 const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -111,6 +111,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [panel, setPanel] = useState(null)       // 'dismiss' | 'snooze' | null
   const [reason, setReason] = useState('known_quirk')
   const [note, setNote] = useState('')
+  const [why, setWhy] = useState('')             // the note on "Yes, unusual", starting from the suggestion when there is one
   const [until, setUntil] = useState('next_upload')
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(null)   // an action that changes stored data and asks first
@@ -140,6 +141,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
     } else if (a.confirm) {
       setConfirm(a)
     } else if (a.id === 'confirm_unusual') {
+      setWhy(suggestedNote(a))
       setPanel('confirm_unusual')          // a note on why is optional, so it asks before saving
     } else if (a.id === 'edit') {
       const d = a.defaults || {}
@@ -194,6 +196,14 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       </div>
 
       <Evidence ex={ex} />
+      {ex.draft && (
+        <div style={{ marginTop: 8, fontSize: 13 }}>
+          <b>Suggested explanation:</b> {ex.draft.text}
+          <div className="dim" style={{ fontSize: 12, marginTop: 2 }}>
+            {ex.draft.basis ? `Based on ${ex.draft.basis}. ` : ''}A guess until you save it under “Yes, unusual”, where you can change it.
+          </div>
+        </div>
+      )}
       {!(ex.evidence && ex.evidence.table) && (
         <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setFold(!fold)}>
           {fold ? 'Hide more and nearby rows' : 'More and nearby rows'}
@@ -241,8 +251,9 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
         </div>
       )}
       {panel === 'confirm_unusual' && (
-        <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); setPanel(null); onAct('confirm_unusual', {}, note) }}>
-          <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why was it unusual? (optional)" maxLength={300} aria-label="Note" />
+        <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); setPanel(null); onAct('confirm_unusual', {}, why) }}>
+          <textarea autoFocus rows={3} value={why} onChange={(e) => setWhy(e.target.value)} onFocus={(e) => e.target.select()}
+                    placeholder="Why was it unusual? (optional)" maxLength={300} aria-label="Note" />
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
         </form>
