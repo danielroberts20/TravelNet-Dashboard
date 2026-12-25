@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dismissReasons, doneLabel, itemPlan, mapView } from '../../src/reviewCard.js'
+import { dismissReasons, doneLabel, itemPlan, mapView, splitActions } from '../../src/reviewCard.js'
 
 const circle = (style, label) => ({ latitude: 0, longitude: 0, radius_m: 30, label, style })
 
@@ -33,4 +33,19 @@ test('a circle marked to be framed stays in view beside a smaller proposal', () 
   const v = mapView({ circles: [{ ...circle('current', 'Old'), frame: true }, circle('current', 'Other'), circle('proposed', 'New')], points: [] })
   assert.equal(v.fitTo.length, 8)
   assert.equal(doneLabel('shrink'), 'Shrank the place')
+})
+
+test("a journey card draws its route, names its ends and frames the whole of it", () => {
+  const v = mapView({ circles: [], points: [[0, 0, "Start"], [0.01, 0, "End"]], track: [[0, 0], [0.005, 0.02], [0.01, 0]] })
+  assert.equal(v.segments.length, 1)
+  assert.equal(v.segments[0].length, 3)
+  assert.deepEqual(v.points.map((p) => p.name), ["Start", "End"])
+  assert.equal(v.fitTo.length, 5)
+})
+
+test("one-tap answers keep the server order and the other actions stay apart", () => {
+  const ex = { suggestion: { action: "mode_car" }, actions: [{ id: "mode_walk", chip: true }, { id: "mode_car", chip: true }, { id: "snooze" }] }
+  const { chips, rest } = splitActions(ex)
+  assert.deepEqual(chips.map((a) => [a.id, a.suggested]), [["mode_walk", false], ["mode_car", true]])
+  assert.deepEqual(rest.map((a) => a.id), ["snooze"])
 })

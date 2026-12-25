@@ -4,9 +4,9 @@ import { apiJson } from '../../api'
 import { Badge } from '../Badge'
 import { Modal } from '../Modal'
 import { agoLabel } from '../../hubStatus'
-import CardMap from './CardMap'
+import CardMap, { VisibleCardMap } from './CardMap'
 import {
-  confidenceBadge, diffLine, dismissReasons, editParams, needsInput, orderedActions,
+  confidenceBadge, diffLine, dismissReasons, editParams, needsInput, orderedActions, splitActions,
   severityLabel, snoozeChoices, undoableAction, suggestedNote,
 } from '../../reviewCard'
 import { dayLabel, withWeekdays } from '../../time'
@@ -125,6 +125,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [form, setForm] = useState(null)
 
   const acts = orderedActions(ex)
+  const { chips, rest } = splitActions(ex)
   const sug = ex.suggestion || {}
   const [variant, conf] = confidenceBadge(sug.confidence)
   const money = severityLabel(item.severity)
@@ -213,12 +214,13 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       )}
       {fold && <MoreAndContext ex={ex} />}
 
-      {ex.map && (
+      {ex.map && !ex.map.open && (
         <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setShowMap(!showMap)}>
           {showMap ? 'Hide map' : 'Show map'}
         </button>
       )}
-      {ex.map && showMap && <CardMap id={item.id} map={ex.map} />}
+      {ex.map && !ex.map.open && showMap && <CardMap id={item.id} map={ex.map} />}
+      {ex.map && ex.map.open && <VisibleCardMap id={item.id} map={ex.map} />}
 
       {ex.links && ex.links.length > 0 && (
         <div className="rv-links" style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -226,8 +228,22 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
         </div>
       )}
 
+      {chips.length > 0 && (
+        <div className="rv-chips">
+          {sug.reason && chips.some((a) => a.suggested) && (
+            <div className="dim rv-consequence" style={{ flexBasis: '100%' }}><b>Suggested:</b> {sug.reason}</div>
+          )}
+          {chips.map((a) => (
+            <button key={a.id} className={`btn btn-sm ${a.suggested ? 'btn-primary' : 'btn-ghost'}${a.highlight ? ' rv-chip-hint' : ''}`}
+                    disabled={busy} onClick={() => start(a)}>
+              {a.suggested ? `✓ ${a.label}` : a.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="rv-actions">
-        {acts.map((a) => (
+        {rest.map((a) => (
           <div key={a.id} className={`rv-action${a.suggested ? ' suggested' : ''}`}>
             <div className="rv-action-btn">
               <button className={`btn btn-sm ${a.suggested ? 'btn-primary' : 'btn-ghost'}`} disabled={busy} onClick={() => start(a)}>
