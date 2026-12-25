@@ -10,10 +10,11 @@ import { usePolling } from '../hooks/usePolling'
 import { geocodeCard, lastFixCard, pointsCard, queueCard, unnamedPlacesCard, whereCard } from '../hubStatus'
 import Location from './Location'
 import Places from './Places'
+import PatternsTab from './location/PatternsTab'
 import QualityTab from './location/QualityTab'
 import TripsTab from './location/TripsTab'
 
-const TAB_KEYS = ['live', 'places', 'trips', 'quality', 'review']
+const TAB_KEYS = ['live', 'places', 'trips', 'patterns', 'quality', 'review']
 
 /** Live tab header: the distances and place counts, above the map. */
 function LiveStats({ s }) {
@@ -32,7 +33,7 @@ function LiveStats({ s }) {
 
 /**
  * Location hub: is the phone reporting and is the data clean (status cards), the live map (Live), places and their
- * sub-places (Places), countries, flights and timezones (Trips), gaps and noise (Data quality) and things to check
+ * sub-places (Places), countries, flights and timezones (Trips), what the models see (Patterns), gaps and noise (Data quality) and things to check
  * (Review).
  */
 export default function LocationHub() {
@@ -73,6 +74,7 @@ export default function LocationHub() {
     { key: 'live', label: 'Live' },
     { key: 'places', label: 'Places' },
     { key: 'trips', label: 'Trips' },
+    { key: 'patterns', label: 'Patterns' },
     { key: 'quality', label: 'Data quality' },
     { key: 'review', label: 'Review', badge: s?.queue?.total },
   ]
@@ -87,6 +89,7 @@ export default function LocationHub() {
       {tab === 'live' && (<><LiveStats s={s} /><Location embedded /></>)}
       {tab === 'places' && <Places embedded />}
       {tab === 'trips' && <TripsTab />}
+      {tab === 'patterns' && <PatternsTab />}
       {tab === 'quality' && <QualityTab />}
       {tab === 'review' && (
         <>

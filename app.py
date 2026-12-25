@@ -28,6 +28,7 @@ import explain_why
 import finance_hub
 import health_hub
 import location_hub
+import location_ml
 
 class SilenceGetRequests(logging.Filter):
     def filter(self, record):
@@ -3189,6 +3190,8 @@ def _relay(method, path, params=None, json_body=None):
 finance_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
 # The Location hub's reads and the scan relay live in location_hub.py (see its docstring for the routes).
 location_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
+# The model status table and the Patterns cards, in location_ml.py.
+location_ml.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required)
 # The Health hub's reads and its gap and scan relays live in health_hub.py (see its docstring for the routes).
 health_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
 

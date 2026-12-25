@@ -1,0 +1,111 @@
+"""Location model routes: the status table on the ML page and the cards in the Location page's Patterns tab.
+
+Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is called once from app.py.
+
+    GET /api/ml/models                ml_model_status, one row per model that has run
+    GET /api/location/ml/novelty      the movement novelty card
+
+A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
+"""
+from datetime import date, timedelta
+
+from flask import jsonify  # type: ignore
+
+STRIP_DAYS = 30
+TOP_DAYS = 3
+WARMUP_DAYS = 28        # as TravelNet's ml/location/novelty/model.py
+SPLIT = ("new", "occasional", "routine")
+STATUS_SQL = ("SELECT model, mode, can_train, can_show, reason, metric, model_score, simple_score, last_run_at, "
+              "last_error FROM ml_model_status")
+
+
+def _shift(day: str, days: int) -> str:
+    return (date.fromisoformat(day) + timedelta(days=days)).isoformat()
+
+
+def model_status(conn, table_exists) -> dict:
+    if not table_exists(conn, "ml_model_status"):
+        return {"models": []}
+    return {"models": [dict(r) for r in conn.execute(STATUS_SQL + " ORDER BY model")]}
+
+
+def _stretches(conn, warmup_until: str) -> list[dict]:
+    """The most exploratory days of each unbroken stretch in one country, newest stretch first. Warm-up days are
+    left out. The same rule as records() in TravelNet's ml/location/novelty/data.py."""
+    rows = conn.execute("""
+        SELECT f.date, f.country_code, p.value
+        FROM ml_day_facts f
+        LEFT JOIN ml_predictions p ON p.model = 'loc_novelty' AND p.source = 'model' AND p.key = 'new' AND p.ts_key = f.date
+        ORDER BY f.date
+    """).fetchall()
+    stretches: list[dict] = []
+    for day, country, value in rows:
+        if not stretches or (country is not None and stretches[-1]["country_code"] not in (None, country)):
+            stretches.append({"country_code": country, "start": day, "end": day, "days": []})
+        stretch = stretches[-1]
+        stretch["country_code"] = stretch["country_code"] or country
+        stretch["end"] = day
+        if value is not None and day > warmup_until:
+            stretch["days"].append((day, value))
+    for stretch in stretches:
+        best = sorted(stretch["days"], key=lambda d: (-d[1], d[0]))[:TOP_DAYS]
+        stretch["days"] = [{"date": day, "new": value} for day, value in best]
+    return [s for s in reversed(stretches) if s["days"]]
+
+
+def build_novelty(conn, table_exists) -> dict:
+    out = {"status": None, "latest": None, "days": [], "total_cells": 0, "warmup_until": None, "stretches": []}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_predictions", "ml_cell_days", "ml_day_facts")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_novelty'").fetchone()
+    out["status"] = dict(status) if status else None
+    first = conn.execute("SELECT MIN(date) FROM ml_cell_days").fetchone()[0]
+    if first is None:
+        return out
+    out["warmup_until"] = warmup_until = _shift(first, WARMUP_DAYS - 1)
+    out["total_cells"] = conn.execute("SELECT COUNT(*) FROM (SELECT DISTINCT lat_i, lon_i FROM ml_cell_days)").fetchone()[0]
+
+    last = conn.execute("SELECT MAX(ts_key) FROM ml_predictions WHERE model = 'loc_novelty' AND source = 'model'").fetchone()[0]
+    if last is None:
+        return out
+    start = max(first, _shift(last, 1 - STRIP_DAYS))
+    values = {(r[0], r[1], r[2]): r[3] for r in conn.execute(
+        "SELECT ts_key, source, key, value FROM ml_predictions WHERE model = 'loc_novelty' AND ts_key >= ?", (start,))}
+    out["latest"] = {"date": last, **{k: values.get((last, "model", k)) for k in SPLIT}}
+    day = start
+    while day <= last:      # every calendar day, so a day with no GPS shows as a gap
+        out["days"].append({"date": day, "new": values.get((day, "model", "new")),
+                            "simple": values.get((day, "simple", "new")), "warmup": day <= warmup_until})
+        day = _shift(day, 1)
+    out["stretches"] = _stretches(conn, warmup_until)
+    if out["stretches"] and table_exists(conn, "places"):
+        names = dict(conn.execute("SELECT country_code, MAX(country) FROM places WHERE country_code IS NOT NULL "
+                                  "GROUP BY country_code").fetchall())
+        for stretch in out["stretches"]:
+            stretch["country"] = names.get(stretch["country_code"])
+    return out
+
+
+def register(app, *, get_db, table_exists, login_required):
+    """Add the model routes to ``app``."""
+
+    def _db_json(fn):
+        try:
+            conn = get_db()
+            try:
+                return jsonify(fn(conn, table_exists))
+            finally:
+                conn.close()
+        except Exception as e:  # a failed read must not crash the page
+            app.logger.exception("Location model read failed")
+            return jsonify({"error": str(e)}), 500
+
+    @app.route("/api/ml/models")
+    @login_required
+    def ml_models():
+        return _db_json(model_status)
+
+    @app.route("/api/location/ml/novelty")
+    @login_required
+    def location_ml_novelty():
+        return _db_json(build_novelty)

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { apiJson } from '../api'
 import FeatureCorrelations from '../components/FeatureCorrelations'
 import CoverageCard from '../components/CoverageCard'
+import LocationModels from '../components/LocationModels'
 import { dayLabel } from '../time'
 
 // ── Static data ───────────────────────────────────────────────────────────────
@@ -15,19 +16,13 @@ const PHASES = [
   { label: 'Post-trip' },
 ]
 
+// Models outside the location plan. The location models come from /api/ml/models (components/LocationModels.jsx).
 const MODEL_REGISTRY = [
   { model: 'Feature Correlations',             phase: 1, requirement: '30 shared days per pair',   status: 'Deployed',            eta: 'Now' },
-  { model: 'Transport Mode Classifier',        phase: 1, requirement: '60+ days GPS',              status: 'Planned',             eta: 'Australia (month 2)' },
-  { model: 'Spend Anomaly Detection',          phase: 1, requirement: '60 days spend',             status: 'Planned',             eta: 'Australia (month 2)' },
-  { model: 'Movement Novelty Score',           phase: 1, requirement: 'Day 1+',                    status: 'Planned',             eta: 'Australia (month 1)' },
+  { model: 'Spend Anomaly Detection',          phase: 1, requirement: '60 days spend',             status: 'Deployed',            eta: 'Now' },
   { model: 'ATL/CTL Fitness Load',             phase: 1, requirement: 'Day 1+',                    status: 'Active — populating', eta: 'Now' },
   { model: 'Sleep Quality Regression',         phase: 1, requirement: '90 days',                   status: 'Planned',             eta: 'Australia (month 3)' },
-  { model: 'HMM Travel Phase Segmentation',    phase: 2, requirement: '100+ days',                 status: 'Planned',             eta: 'Post-Australia' },
-  { model: 'Settling-In Curve',                phase: 2, requirement: 'First transition',          status: 'Planned',             eta: 'Post-Australia' },
-  { model: 'Circadian Rhythm / Jet Lag',       phase: 2, requirement: 'First timezone crossing',   status: 'Planned',             eta: 'Post-Australia' },
   { model: 'Budget Trajectory (GP)',           phase: 2, requirement: '60 days spend',             status: 'Planned',             eta: 'Post-Australia' },
-  { model: 'Day Embeddings Autoencoder',       phase: 3, requirement: '200+ days',                 status: 'Planned',             eta: 'Mid-trip' },
-  { model: 'Destination Behavioural Signature',phase: 3, requirement: '3+ countries',              status: 'Planned',             eta: 'Mid-trip' },
   { model: 'Causal Wellbeing Graph',           phase: 3, requirement: '200+ days',                 status: 'Planned',             eta: 'Mid-trip' },
   { model: 'Social Pattern Detection',         phase: 3, requirement: '200+ days',                 status: 'Planned',             eta: 'Mid-trip' },
   { model: 'Purchasing Power Model',           phase: 4, requirement: 'Full trip',                 status: 'Planned',             eta: 'Post-trip' },
@@ -408,13 +403,13 @@ function MLTableStatus({ tables, loading, error }) {
   )
 }
 
-// ── Section 5: Model registry (static) ───────────────────────────────────────
+// ── Section 5: Other models (static) ─────────────────────────────────────────
 
 function ModelRegistry() {
   return (
     <>
       <div style={{ marginBottom: '8px' }}>
-        <span className="card-title">Model Registry</span>
+        <span className="card-title">Other models</span>
       </div>
       <div className="card" style={{ marginBottom: '24px' }}>
         <div className="table-wrap">
@@ -509,6 +504,8 @@ export default function ML() {
         loading={!tables && !tablesError}
         error={tablesError}
       />
+
+      <LocationModels />
 
       <ModelRegistry />
 
