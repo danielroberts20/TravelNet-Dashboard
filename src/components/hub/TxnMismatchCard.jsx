@@ -260,6 +260,13 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
         </form>
       )}
+      {panel === 'rename' && (
+        <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); if (!spot.name.trim()) return; setPanel(null); onAct('rename', { name: spot.name.trim() }) }}>
+          <input autoFocus value={spot.name} onChange={(e) => setSpot({ ...spot, name: e.target.value })} placeholder="Name" maxLength={80} aria-label="Name" />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !spot.name.trim()}>Name it</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </form>
+      )}
       {panel === 'name_spot' && (
         <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); if (!spot.name.trim()) return; setPanel(null); onAct('name_spot', spot) }}>
           <input autoFocus value={spot.name} onChange={(e) => setSpot({ ...spot, name: e.target.value })} placeholder="Name" maxLength={80} aria-label="Name" />

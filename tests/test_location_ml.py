@@ -92,3 +92,19 @@ def test_best_days_are_per_country_stretch_without_the_warm_up(db, client):
     assert [(s["country_code"], s["start"], s["end"]) for s in stretches] == [
         ("AA", day(36), day(39)), ("BB", day(32), day(35)), ("AA", day(0), day(31))]
     assert [d["date"] for d in stretches[2]["days"]] == [day(31), day(30), day(29)]
+
+
+def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
+    assert client.get("/api/location/ml/phases").get_json() == {"runs": [], "baselines": []}
+    for start, label, detail, confirmed in ((day(0), "moving", '{"first": "a", "days": 2}', None),
+                                            (day(2), "settled", '{"first": "b", "days": 9, "name": "Invented farm"}', day(11))):
+        db.execute("INSERT INTO ml_segments (start_ts, end_ts, label, source, country_code, confirmed_at, detail_json) "
+                   "VALUES (?, ?, ?, 'rule', 'AA', ?, ?)", (start, start, label, confirmed, detail))
+    db.execute("INSERT INTO ml_baselines (scope, scope_key, feature, window_days, n, computed_at) "
+               "VALUES ('phase', 'AA|settled', 'steps', 90, 9, 'now')")
+    db.commit()
+    out = client.get("/api/location/ml/phases").get_json()
+    assert [(r["phase"], r["name"], r["confirmed"]) for r in out["runs"]] == [
+        ("settled", "Invented farm", True), ("moving", None, False)]
+    assert out["baselines"] == [{"country_code": "AA", "country": None, "phase": "settled", "days": 9}]
+    assert dashboard.app.test_client().get("/api/location/ml/phases").status_code != 200

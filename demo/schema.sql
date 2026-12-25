@@ -542,7 +542,7 @@ CREATE TABLE ml_anomalies (
                 );
 
 CREATE TABLE ml_baselines (
-                    scope       TEXT NOT NULL CHECK (scope IN ('kind', 'country')),
+                    scope       TEXT NOT NULL CHECK (scope IN ('kind', 'country', 'phase')),
                     scope_key   TEXT NOT NULL,
                     feature     TEXT NOT NULL,
                     window_days INTEGER NOT NULL,
@@ -761,7 +761,7 @@ CREATE TABLE ml_segments (
                     confidence    REAL,
                     model_version TEXT,
                     created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , source TEXT, confirmed_at TEXT, base_place_id INTEGER, country_code TEXT, detail_json TEXT);
 
 CREATE TABLE ml_stay_points (
                     id              INTEGER PRIMARY KEY,

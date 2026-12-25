@@ -4,9 +4,11 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
 
     GET /api/ml/models                ml_model_status, one row per model that has run
     GET /api/location/ml/novelty      the movement novelty card
+    GET /api/location/ml/phases       the trip phase timeline and the phase baselines
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
+import json
 from datetime import date, timedelta
 
 from flask import jsonify  # type: ignore
@@ -79,10 +81,41 @@ def build_novelty(conn, table_exists) -> dict:
         day = _shift(day, 1)
     out["stretches"] = _stretches(conn, warmup_until)
     if out["stretches"] and table_exists(conn, "places"):
-        names = dict(conn.execute("SELECT country_code, MAX(country) FROM places WHERE country_code IS NOT NULL "
-                                  "GROUP BY country_code").fetchall())
+        names = _names(conn, table_exists)
         for stretch in out["stretches"]:
             stretch["country"] = names.get(stretch["country_code"])
+    return out
+
+
+def _names(conn, table_exists) -> dict:
+    """Country names by code, from the geocoded places."""
+    if not table_exists(conn, "places"):
+        return {}
+    return dict(conn.execute("SELECT country_code, MAX(country) FROM places WHERE country_code IS NOT NULL "
+                             "GROUP BY country_code").fetchall())
+
+
+def build_phases(conn, table_exists) -> dict:
+    """The trip phase rule's runs of days, newest first, and how many days each phase baseline rests on."""
+    out = {"runs": [], "baselines": []}
+    if not table_exists(conn, "ml_segments") or "detail_json" not in (
+            r[1] for r in conn.execute("PRAGMA table_info(ml_segments)")):
+        return out
+    countries = _names(conn, table_exists)
+    places = dict(conn.execute("SELECT id, label FROM known_places").fetchall()) if table_exists(conn, "known_places") else {}
+    for label, place_id, code, confirmed_at, detail_json in conn.execute(
+            "SELECT label, base_place_id, country_code, confirmed_at, detail_json FROM ml_segments "
+            "WHERE source = 'rule' ORDER BY start_ts DESC"):
+        d = json.loads(detail_json or "{}")
+        out["runs"].append({"phase": label, "first": d.get("first"), "last": d.get("last"), "days": d.get("days"),
+                            "open": bool(d.get("open")), "away_nights": d.get("away_nights"), "name": d.get("name"),
+                            "confirmed": confirmed_at is not None, "country_code": code,
+                            "country": countries.get(code), "place": places.get(place_id)})
+    if table_exists(conn, "ml_baselines"):
+        for key, days in conn.execute("SELECT scope_key, MAX(n) FROM ml_baselines WHERE scope = 'phase' "
+                                      "GROUP BY scope_key ORDER BY scope_key"):
+            code, _, phase = key.partition("|")
+            out["baselines"].append({"country_code": code, "country": countries.get(code), "phase": phase, "days": days})
     return out
 
 
@@ -109,3 +142,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_novelty():
         return _db_json(build_novelty)
+
+    @app.route("/api/location/ml/phases")
+    @login_required
+    def location_ml_phases():
+        return _db_json(build_phases)
