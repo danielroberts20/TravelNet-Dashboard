@@ -74,6 +74,14 @@ export function orderedActions(explanation) {
   return acts.map((a) => ({ ...a, suggested: a.id === want })).sort((a, b) => rank(a) - rank(b))
 }
 
+/** One-tap answers (``chip`` actions, in the server's order) and every other action (suggested first). */
+export function splitActions(explanation) {
+  const ordered = orderedActions(explanation)
+  const suggested = new Set(ordered.filter((a) => a.suggested).map((a) => a.id))
+  const chips = ((explanation && explanation.actions) || []).filter((a) => a.chip).map((a) => ({ ...a, suggested: suggested.has(a.id) }))
+  return { chips, rest: ordered.filter((a) => !a.chip) }
+}
+
 /** The text a note box starts with: the server's suggestion when the action carries one, else empty. */
 export function suggestedNote(action) {
   return (action && action.defaults && action.defaults.note) || ''
@@ -367,12 +375,15 @@ export function mapView(map) {
   const proposed = circles.find((c) => c.style === 'proposed') || null
   const subPlaces = circles.filter((c) => c !== proposed)
     .map((c, i) => ({ id: i, latitude: c.latitude, longitude: c.longitude, radius_m: c.radius_m, name: c.label }))
-  const points = ((map && map.points) || []).map(([latitude, longitude]) => ({ latitude, longitude }))
+  const points = ((map && map.points) || []).map(([latitude, longitude, name]) => (name ? { latitude, longitude, name } : { latitude, longitude }))
+  // A journey's route, drawn as one line.
+  const track = ((map && map.track) || []).map(([latitude, longitude]) => ({ latitude, longitude }))
+  const segments = track.length > 1 ? [track] : []
   // Frame what the card is about: the proposed circle and the points, or every circle when nothing is proposed.
   const framed = proposed ? [proposed, ...circles.filter((c) => c.frame)] : circles
   const fitTo = framed.flatMap((c) => [0, 90, 180, 270].map((b) => destination(c.latitude, c.longitude, b, c.radius_m * 1.3)))
-    .concat(points.map((p) => [p.longitude, p.latitude]))
-  return { subPlaces, preview: proposed, points, fitTo }
+    .concat(points.concat(track).map((p) => [p.longitude, p.latitude]))
+  return { subPlaces, preview: proposed, points, segments, fitTo }
 }
 
 /** Which way a finished touch drag counts as a swipe: 'right', 'left', or null (too short, or mostly vertical). */
