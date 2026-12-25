@@ -542,18 +542,18 @@ CREATE TABLE ml_anomalies (
                 );
 
 CREATE TABLE ml_baselines (
-                    scope       TEXT NOT NULL CHECK (scope IN ('kind', 'country', 'phase')),
-                    scope_key   TEXT NOT NULL,
-                    feature     TEXT NOT NULL,
-                    window_days INTEGER NOT NULL,
-                    median      REAL,
-                    spread      REAL,
-                    n           INTEGER NOT NULL,
-                    first_date  TEXT,
-                    last_date   TEXT,
-                    computed_at TEXT NOT NULL,
-                    PRIMARY KEY (scope, scope_key, feature)
-                );
+        scope       TEXT NOT NULL CHECK (scope IN ('kind', 'country', 'phase')),
+        scope_key   TEXT NOT NULL,
+        feature     TEXT NOT NULL,
+        window_days INTEGER NOT NULL,
+        median      REAL,
+        spread      REAL,
+        n           INTEGER NOT NULL,
+        first_date  TEXT,
+        last_date   TEXT,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (scope, scope_key, feature)
+    );
 
 CREATE TABLE ml_causal_graph (
                     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -708,7 +708,7 @@ CREATE TABLE ml_location_segments (
                     source         TEXT NOT NULL DEFAULT 'model',
                     model_version  TEXT,
                     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , features_json TEXT);
 
 CREATE TABLE ml_model_status (
                     model          TEXT PRIMARY KEY,
