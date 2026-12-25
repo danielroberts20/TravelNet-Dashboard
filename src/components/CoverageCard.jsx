@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DOMAINS, bucket, domainPct, streaks, recentGaps, missingDomains, trend } from '../coverage'
+import { dayLabel } from '../time'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const DOW = ['M','T','W','T','F','S','S']
@@ -169,7 +170,7 @@ export default function CoverageCard({ heatmap, loading, error }) {
                 ? <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>None. Every recent day is complete.</div>
                 : gaps.map(g => (
                   <div key={g.date} style={{ display: 'flex', gap: '10px', ...mono, fontSize: '11px', marginBottom: '4px' }}>
-                    <span style={{ color: 'var(--text-hi)', width: '82px' }}>{g.date}</span>
+                    <span style={{ color: 'var(--text-hi)', width: '104px' }}>{dayLabel(g.date)}</span>
                     <span style={{ color: 'var(--text-dim)' }}>
                       missing {missingDomains(g).map(k => (k === 'health' && HEALTH_REASON[g.health_reason] ? `health (${HEALTH_REASON[g.health_reason]})` : k)).join(', ')}
                     </span>
@@ -182,7 +183,7 @@ export default function CoverageCard({ heatmap, loading, error }) {
 
       {tip && (
         <div style={{ position: 'fixed', left: tip.x + 14, top: tip.y - 12, background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: '5px', padding: '8px 12px', ...mono, fontSize: '11px', color: 'var(--text)', zIndex: 1000, pointerEvents: 'none', whiteSpace: 'nowrap', boxShadow: '0 4px 16px rgba(0,0,0,.4)' }}>
-          <div style={{ color: 'var(--text-hi)', fontWeight: 600, marginBottom: '5px' }}>{tip.day.date}</div>
+          <div style={{ color: 'var(--text-hi)', fontWeight: 600, marginBottom: '5px' }}>{dayLabel(tip.day.date)}</div>
           {DOMAINS.map(k => {
             const v = tip.day[`${k}_complete`]
             return (

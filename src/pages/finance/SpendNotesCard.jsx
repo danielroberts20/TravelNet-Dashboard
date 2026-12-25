@@ -3,6 +3,7 @@ import { apiJson } from '../../api'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { money } from '../../hubStatus'
+import { Time } from '../../components/Time'
 
 /** What each note's status means, in plain words, and the badge colour to show it in. */
 export function noteStatus(n) {
@@ -39,7 +40,7 @@ export default function SpendNotesCard() {
               const [label, variant, why] = noteStatus(n)
               return (
                 <tr key={n.id}>
-                  <td className="mono dim" style={{ whiteSpace: 'nowrap' }}>{String(n.noted_at).slice(0, 16).replace('T', ' ')}</td>
+                  <td className="mono dim" style={{ whiteSpace: 'nowrap' }}><Time value={n.noted_at} /></td>
                   <td style={{ maxWidth: 320, wordBreak: 'break-word' }}>
                     <div style={{ color: 'var(--text-hi)' }}>{n.description}</div>
                     {n.merchant && <div className="dim" style={{ fontSize: 11 }}>{n.merchant}</div>}

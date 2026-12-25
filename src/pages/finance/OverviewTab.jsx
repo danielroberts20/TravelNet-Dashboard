@@ -2,6 +2,7 @@ import { Card } from '../../components/Card'
 import SpendStoryCard from './SpendStoryCard'
 import { StatTile } from '../../components/StatTile'
 import { money, sparkPoints } from '../../hubStatus'
+import { dayLabel } from '../../time'
 
 /** Spend and totals for the last `spend_days` days, in sterling, with the biggest categories and merchants. */
 export default function OverviewTab({ summary }) {
@@ -18,7 +19,7 @@ export default function OverviewTab({ summary }) {
       <div className="grid grid-4" style={{ marginBottom: 20 }}>
         <StatTile label={`Spent, ${days} days`} value={money(w.spent)} sub={`about ${money(average)} a day`} />
         <StatTile label={`Received, ${days} days`} value={money(w.received)} sub="excluding transfers between accounts" />
-        <StatTile label="Transactions" value={totals.n.toLocaleString()} sub={totals.first ? `since ${String(totals.first).slice(0, 10)}` : ''} />
+        <StatTile label="Transactions" value={totals.n.toLocaleString()} sub={totals.first ? `since ${dayLabel(totals.first)}` : ''} />
         <StatTile label="Named" value={String(names.named)} sub={`${names.rules} rule${names.rules === 1 ? '' : 's'}`} />
       </div>
 
@@ -32,7 +33,7 @@ export default function OverviewTab({ summary }) {
             </svg>
           )}
           <div className="dim" style={{ fontSize: 11 }}>
-            {daily.length ? `${daily[0].day} to ${daily[daily.length - 1].day}` : ''}
+            {daily.length ? `${dayLabel(daily[0].day)} to ${dayLabel(daily[daily.length - 1].day)}` : ''}
           </div>
         </Card>
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiJson } from '../../api'
 import { Modal } from '../../components/Modal'
 import { money, previewLabel } from '../../hubStatus'
+import { dayLabel } from '../../time'
 
 const send = (path, method, body) => apiJson(path, {
   method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -78,7 +79,7 @@ export default function NameModal({ tx, places, onClose, onSaved, showToast }) {
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{tx.merchant || tx.description || '(no description)'}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>
-          {String(tx.timestamp || '').slice(0, 10)} · {money(tx.amount, tx.currency)}
+          {dayLabel(tx.timestamp)} · {money(tx.amount, tx.currency)}
         </div>
       </div>
 

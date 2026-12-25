@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { apiJson } from '../api'
 import FeatureCorrelations from '../components/FeatureCorrelations'
 import CoverageCard from '../components/CoverageCard'
+import { dayLabel } from '../time'
 
 // ── Static data ───────────────────────────────────────────────────────────────
 
@@ -387,7 +388,7 @@ function MLTableStatus({ tables, loading, error }) {
                             </span>
                           ) : t.date_range ? (
                             <span style={{ color: 'var(--text-dim)' }}>
-                              {t.date_range.min?.slice(0, 10)} → {t.date_range.max?.slice(0, 10)}
+                              {dayLabel(t.date_range.min)} → {dayLabel(t.date_range.max)}
                             </span>
                           ) : '—'}
                         </td>

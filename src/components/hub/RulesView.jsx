@@ -5,6 +5,7 @@ import { Badge } from '../Badge'
 import { Card } from '../Card'
 import { agoLabel } from '../../hubStatus'
 import { capLabel, handledLine, hitsLabel, offerLine, ruleBody, severityLabel } from '../../reviewCard'
+import { withWeekdays } from '../../time'
 
 const post = (path, body) => apiJson(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -130,7 +131,7 @@ export function AutoHandled({ version, onUndo }) {
         <Card key={r.action_id} style={{ marginBottom: 8, opacity: r.undone ? 0.55 : 1 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ minWidth: 0, flex: '1 1 320px' }}>
-              <div style={{ fontSize: 13 }}>{r.headline}</div>
+              <div style={{ fontSize: 13 }}>{withWeekdays(r.headline)}</div>
               <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{handledLine(r)} · {agoLabel(r.handled_at)}{r.undone ? ' · undone' : ''}</div>
             </div>
             <div style={{ textAlign: 'right' }}>

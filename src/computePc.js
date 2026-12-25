@@ -1,3 +1,4 @@
+import { dayLabel } from './time.js'
 // Pure helpers for the Overview page's Compute PC card (tested in tests/js/computePc.test.mjs).
 // Input: GET /api/compute/state → { lease, ssh_reachable, heartbeat, error }.
 
@@ -20,7 +21,8 @@ export function formatDuration(ms) {
 
 export function formatUtc(ms) {
   if (ms === null || Number.isNaN(ms)) return '—'
-  return new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  const at = new Date(ms).toISOString()
+  return `${dayLabel(at)} ${at.slice(11, 16)} UTC`
 }
 
 const parse = s => (s ? Date.parse(s) : null)

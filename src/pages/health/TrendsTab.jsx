@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Card } from '../../components/Card'
 import { usePolling } from '../../hooks/usePolling'
 import { hoursLabel } from '../../hubStatus'
+import { dayLabel } from '../../time'
 
 const RANGES = [14, 30, 60]
 const SLEEP = [['deep_h', 'Deep', 'var(--accent)'], ['rem_h', 'REM', 'var(--blue, #3d8ef0)'], ['core_h', 'Core', 'var(--text-dim)']]
@@ -19,7 +20,7 @@ function Bars({ days, value, stack, format = (v) => v }) {
         const parts = stack || [[value, 'var(--accent)']]
         return (
           <g key={d.day}>
-            <title>{`${d.day}: ${format(total(d))}`}</title>
+            <title>{`${dayLabel(d.day)}: ${format(total(d))}`}</title>
             {parts.map(([k, colour]) => {
               const h = ((d[k] || 0) / max) * (H - 4)
               y -= h
@@ -58,7 +59,7 @@ export default function TrendsTab() {
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load trends: {error}</span></Card>
   if (loading || !data) return <div className="dim">Loading…</div>
   const d = data.days
-  const range = d.length ? `${d[0].day} to ${d[d.length - 1].day}` : ''
+  const range = d.length ? `${dayLabel(d[0].day)} to ${dayLabel(d[d.length - 1].day)}` : ''
   const slept = d.filter((x) => x.sleep_h)
   const avgSleep = slept.length ? slept.reduce((a, x) => a + x.sleep_h, 0) / slept.length : null
 

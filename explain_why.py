@@ -71,7 +71,7 @@ def _day(value) -> str:
         d = datetime.fromisoformat(str(value)[:10])
     except ValueError:
         return str(value)[:10]
-    return f"{d.day} {d:%b}"
+    return f"{d:%a} {d.day} {d:%b}"
 
 
 def _columns(conn, table: str) -> set:
@@ -135,7 +135,7 @@ def _job(ctx, name: str) -> dict:
     sched = dep.get("schedule") or {}
     if sched.get("next_run_epoch") and not dep.get("paused"):
         when = datetime.fromtimestamp(sched["next_run_epoch"], ZoneInfo(sched.get("timezone") or "UTC"))
-        out["next"] = f"{when.day} {when:%b} at {when:%H:%M}"
+        out["next"] = f"{when:%a} {when.day} {when:%b} at {when:%H:%M}"
     runs = [r for r in (dep.get("last_auto_run"), dep.get("last_manual_run")) if r and r.get("start_time_iso")]
     if runs:
         last = max(runs, key=lambda r: r["start_time_iso"])

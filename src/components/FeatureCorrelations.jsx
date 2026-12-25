@@ -5,6 +5,7 @@ import {
   VIEWS, LAGS, FDR_Q, FAMILY_LABEL, cellsToMap, getCell, rho, cellState, corrColor, formatR, formatQ, orderFeatures,
   familyBands, describe, strongestRobust, extent, fitLine, isSignificant,
 } from '../mlCorrelations'
+import { dayLabel } from '../time'
 
 // Feature correlations on the ML page. Written nightly by TravelNet's compute-feature-correlations flow; method and
 // rules are on the docs page travelnet/reference/correlations.md. Plain SVG: the Dashboard has no chart library.
@@ -229,7 +230,7 @@ function Scatter({ points, fx, fy, view, lag }) {
         {view === 'day_to_day' && y0 < 0 && y1 > 0 && <line x1={L} x2={W - R} y1={sy(0)} y2={sy(0)} stroke="var(--border)" strokeDasharray="3 3" />}
         {points.map(p => (
           <circle key={p.date} cx={sx(p.x)} cy={sy(p.y)} r={3} fill={color(p.country)} fillOpacity={0.7}>
-            <title>{`${p.date}${p.country ? ' · ' + p.country.toUpperCase() : ''}\n${fx.label}: ${fmt(p.x)}\n${fy.label}${lag === 1 ? ' (next day)' : ''}: ${fmt(p.y)}`}</title>
+            <title>{`${dayLabel(p.date)}${p.country ? ' · ' + p.country.toUpperCase() : ''}\n${fx.label}: ${fmt(p.x)}\n${fy.label}${lag === 1 ? ' (next day)' : ''}: ${fmt(p.y)}`}</title>
           </circle>
         ))}
         {line && <line x1={sx(x0)} x2={sx(x1)} y1={sy(line.intercept + line.slope * x0)} y2={sy(line.intercept + line.slope * x1)}

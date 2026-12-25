@@ -1,6 +1,7 @@
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { agoLabel, daysUntil, freshness, STATUS } from '../../hubStatus'
+import { dayLabel } from '../../time'
 
 const MODE_BADGE = { live: 'green', shadow: 'blue', off: 'dim' }
 
@@ -31,7 +32,7 @@ export default function SourcesTab({ summary, backups }) {
                     </td>
                     <td><Badge variant={MODE_BADGE[a.mode] || 'dim'}>{a.mode}</Badge></td>
                     <td className="mono">{a.mode === 'off' ? '—' : agoLabel(a.last_sync_at)}</td>
-                    <td className="mono dim">{a.shadow_last_txn ? String(a.shadow_last_txn).slice(0, 10) : '—'}</td>
+                    <td className="mono dim">{a.shadow_last_txn ? dayLabel(a.shadow_last_txn) : '—'}</td>
                     <td className="mono">{a.shadow_rows}</td>
                     <td className="mono">{days == null ? <span className="dim">n/a</span> : days <= 0 ? <span style={{ color: 'var(--red)' }}>expired</span> : `${days}d`}</td>
                     <td>
@@ -60,7 +61,7 @@ export default function SourcesTab({ summary, backups }) {
                   <tr key={s.source}>
                     <td className="mono">{s.source}</td>
                     <td className="mono">{s.rows}</td>
-                    <td className="mono dim">{s.last_txn ? String(s.last_txn).slice(0, 10) : '—'}</td>
+                    <td className="mono dim">{s.last_txn ? dayLabel(s.last_txn) : '—'}</td>
                     <td className="mono">{s.last_upload ? agoLabel(s.last_upload) : <span className="dim">API / none</span>}</td>
                     <td className="mono dim">{s.covered_to || '—'}</td>
                     <td>{!info ? <span className="dim">—</span> : info.error ? <Badge variant="red">error</Badge>

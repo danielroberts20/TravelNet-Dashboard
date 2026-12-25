@@ -13,6 +13,8 @@ import { KeysHelp, KeysHint, Swipeable } from './ReviewKeys'
 import { BulkModal, GroupsView } from './BulkReview'
 import { AutoHandled, RuleOfferBar, RulesList } from './RulesView'
 import TxnMismatchCard from './TxnMismatchCard'
+import { dayLabel, withWeekdays } from '../../time'
+import { Time } from '../Time'
 
 const post = (path, body) => apiJson(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -26,7 +28,7 @@ function Summary({ item }) {
       <>
         <div style={{ fontWeight: 600 }}>{p.merchant || item.title}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
-          {String(p.timestamp || '').slice(0, 10)} · {money(p.amount, p.currency)} · usually about {money(p.usual_amount, p.currency)}
+          {dayLabel(p.timestamp)} · {money(p.amount, p.currency)} · usually about {money(p.usual_amount, p.currency)}
         </div>
         <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
           Far from the usual amount for this merchant, so no name or place was applied. Is it a different kind of purchase?
@@ -37,9 +39,9 @@ function Summary({ item }) {
   if (item.kind === 'unnamed_place') {
     return (
       <>
-        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div style={{ fontWeight: 600 }}>{withWeekdays(item.title)}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
-          visited {p.visits}× · {p.minutes} min in total · last {String(p.last_visited || '').slice(0, 10) || 'never'}
+          visited {p.visits}× · {p.minutes} min in total · last {p.last_visited ? <Time value={p.last_visited} /> : 'never'}
         </div>
         <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>The map has a circle here but no name yet.</div>
       </>
@@ -48,9 +50,9 @@ function Summary({ item }) {
   if (item.kind === 'suspicious_jump') {
     return (
       <>
-        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div style={{ fontWeight: 600 }}>{withWeekdays(item.title)}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
-          {String(p.timestamp || '').slice(0, 16).replace('T', ' ')} UTC · about {p.distance_km} km{p.speed_kmh ? `, roughly ${p.speed_kmh} km/h` : ''}
+          <Time value={p.timestamp} /> · about {p.distance_km} km{p.speed_kmh ? `, roughly ${p.speed_kmh} km/h` : ''}
         </div>
         <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
           Faster than a plane with no flight on record, so probably a bad GPS fix the noise checks missed.
@@ -61,9 +63,9 @@ function Summary({ item }) {
   if (item.kind === 'hr_spike') {
     return (
       <>
-        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div style={{ fontWeight: 600 }}>{withWeekdays(item.title)}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
-          {String(p.timestamp || '').slice(0, 16).replace('T', ' ')} UTC · {p.min_bpm} to {p.max_bpm} bpm, average {p.avg_bpm}{p.source ? ` · ${p.source}` : ''}
+          <Time value={p.timestamp} /> · {p.min_bpm} to {p.max_bpm} bpm, average {p.avg_bpm}{p.source ? ` · ${p.source}` : ''}
         </div>
         <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Outside what a heart does, so probably a bad sensor reading.</div>
       </>
@@ -72,7 +74,7 @@ function Summary({ item }) {
   if (item.kind === 'sleep_overlap') {
     return (
       <>
-        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div style={{ fontWeight: 600 }}>{withWeekdays(item.title)}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
           {p.overlaps} overlapping record{p.overlaps === 1 ? '' : 's'}{(p.sources || []).length ? ` · ${p.sources.join(', ')}` : ''}
         </div>
@@ -85,7 +87,7 @@ function Summary({ item }) {
   const simple = Object.entries(p).filter(([, v]) => ['string', 'number'].includes(typeof v)).slice(0, 5)
   return (
     <>
-      <div style={{ fontWeight: 600 }}>{item.title}</div>
+      <div style={{ fontWeight: 600 }}>{withWeekdays(item.title)}</div>
       {simple.length > 0 && (
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12, marginTop: 4 }}>
           {simple.map(([k, v]) => `${k}: ${v}`).join(' · ')}
@@ -95,7 +97,7 @@ function Summary({ item }) {
   )
 }
 
-const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : withWeekdays(String(v)))
 
 /** Everything the finder recorded for an item. A finance mismatch shows its two sources side by side. */
 function Details({ item }) {

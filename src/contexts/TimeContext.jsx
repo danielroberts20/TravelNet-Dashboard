@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
 import { apiJson } from '../api'
 import { onLoginPage } from '../loginRedirect'
-import { STORAGE_KEY, validMode, prepareTransitions, formatParts, formatTime, formatRange, deviceNote } from '../time'
+import { STORAGE_KEY, validMode, prepareTransitions, formatParts, formatTime, formatRange, formatDay, deviceNote } from '../time'
 
 // Trip time for the whole console: the Local / UTC / Both mode (remembered in this browser) and TravelNet's
 // timezone transitions, fetched once per load. Until they arrive (or if the request fails) times show in UTC.
@@ -35,6 +35,7 @@ export function TimeProvider({ children }) {
     fmt: (v, opts) => formatTime(v, mode, transitions, opts),
     parts: (v, opts) => formatParts(v, mode, transitions, opts),
     range: (a, b, opts) => formatRange(a, b, mode, transitions, opts),
+    day: (v, opts) => formatDay(v, mode, transitions, opts),
     note: deviceNote(transitions),
   }), [mode, setMode, transitions])
 
@@ -47,6 +48,7 @@ const FALLBACK = {
   fmt: (v, opts) => formatTime(v, 'local', [], opts),
   parts: (v, opts) => formatParts(v, 'local', [], opts),
   range: (a, b, opts) => formatRange(a, b, 'local', [], opts),
+  day: (v, opts) => formatDay(v, 'local', [], opts),
 }
 
 export function useTime() { return useContext(Ctx) ?? FALLBACK }
