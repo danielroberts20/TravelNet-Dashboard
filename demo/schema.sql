@@ -566,6 +566,14 @@ CREATE TABLE ml_causal_graph (
                     UNIQUE(version, edge_from, edge_to)
                 );
 
+CREATE TABLE ml_cell_days (
+                    lat_i    INTEGER NOT NULL,
+                    lon_i    INTEGER NOT NULL,
+                    date     TEXT NOT NULL,
+                    n_points INTEGER NOT NULL,
+                    PRIMARY KEY (lat_i, lon_i, date)
+                );
+
 CREATE TABLE ml_daily_features (
                     run_id   INTEGER NOT NULL REFERENCES ml_runs(id) ON DELETE CASCADE,
                     date     TEXT NOT NULL,
@@ -1428,6 +1436,8 @@ CREATE INDEX idx_lshortcuts_place
 
 CREATE INDEX idx_lshortcuts_timestamp
                 ON location_shortcuts(timestamp);
+
+CREATE INDEX idx_ml_cell_days_date ON ml_cell_days(date);
 
 CREATE INDEX idx_ml_hour_facts_date ON ml_hour_facts(local_date);
 
