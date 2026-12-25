@@ -96,7 +96,7 @@ def test_categoriser_counts_what_past_decisions_will_answer(db):
     tx(db, "b", "secret   cafe")
     tx(db, "c", "Elsewhere")
     got = build(db, "finance", WARN("Categoriser"), [job("Categorise Transactions")])["Categoriser"]
-    assert got[0] == "2 transactions are waiting for the categoriser, last run 17 Jan; its next run is 24 Jan at 03:00."
+    assert got[0] == "2 transactions are waiting for the categoriser, last run Sat 17 Jan; its next run is Sat 24 Jan at 03:00."
     assert got[1].startswith("1 of the 2 are from merchants you have filed before")
     assert "Secret" not in json.dumps(got) and "Elsewhere" not in json.dumps(got)
 

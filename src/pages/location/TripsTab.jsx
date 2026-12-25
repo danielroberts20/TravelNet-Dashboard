@@ -3,11 +3,12 @@ import { Card } from '../../components/Card'
 import { Time } from '../../components/Time'
 import { usePolling } from '../../hooks/usePolling'
 import { minutesLabel } from '../../hubStatus'
-
-const day = (ts) => (ts ? String(ts).slice(0, 10) : '—')
+import { dayLabel } from '../../time'
+import { useTime } from '../../contexts/TimeContext'
 
 /** Countries, flights and timezone changes along the trip. */
 export default function TripsTab() {
+  const { day } = useTime()
   const { data, error, loading } = usePolling('/api/location/trips', 300000)
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load trips: {error}</span></Card>
   if (loading || !data) return <div className="dim">Loading…</div>
@@ -46,7 +47,7 @@ export default function TripsTab() {
                     <span style={{ color: 'var(--text-hi)' }}>{f.origin_iata} → {f.destination_iata}</span>
                     <div className="dim" style={{ fontSize: 11 }}>{[f.origin_city, f.destination_city].filter(Boolean).join(' → ')}</div>
                   </td>
-                  <td className="mono">{day(f.departed_at)}</td>
+                  <td className="mono">{f.departed_at ? dayLabel(f.departed_at) : '—'}</td>
                   <td className="mono">{minutesLabel(f.duration_mins)}</td>
                   <td className="mono">{f.distance_km ? `${Math.round(f.distance_km).toLocaleString()} km` : '—'}</td>
                   <td className="dim">{f.airline || '—'}</td>

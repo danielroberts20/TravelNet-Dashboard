@@ -8,6 +8,7 @@ import {
   BULK_ACTIONS, DISMISS_REASONS, SNOOZE_CHOICES, bulkBody, bulkLabel, bulkParams, confidenceBadge, groupSuggestion,
   groupTitle, isTyping, keyIntent, severityLabel, stepFocus, ticked, toggled,
 } from '../../reviewCard'
+import { withWeekdays } from '../../time'
 
 const post = (path, body) => apiJson(path, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -83,7 +84,7 @@ export function BulkModal({ spec, onClose, onDone }) {
             {preview.items.map((r) => (
               <label key={r.id} className={`rv-bulk-row${r.ok ? '' : ' skipped'}`}>
                 <input type="checkbox" disabled={!r.ok} checked={r.ok && !off.has(r.id)} onChange={() => setOff(toggled(off, r.id))} />
-                <span style={{ flex: 1, minWidth: 0 }}>{r.headline || `Item ${r.id}`}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>{withWeekdays(r.headline) || `Item ${r.id}`}</span>
                 <span className="dim" style={{ fontSize: 12 }}>{r.ok ? severityLabel(r.severity) || '' : r.skip}</span>
               </label>
             ))}
@@ -124,10 +125,10 @@ export function GroupCard({ g, onBulk, onShow, focused = false }) {
         </div>
       </div>
       <ul className="rv-group-examples">
-        {g.examples.map((e) => <li key={e.id} className="dim">{e.headline}</li>)}
+        {g.examples.map((e) => <li key={e.id} className="dim">{withWeekdays(e.headline)}</li>)}
         {g.count > g.examples.length && <li className="dim">…and {g.count - g.examples.length} more</li>}
       </ul>
-      {sug && g.suggestion.reason && <div className="dim" style={{ fontSize: 12 }}><b>Suggested:</b> {g.suggestion.reason}</div>}
+      {sug && g.suggestion.reason && <div className="dim" style={{ fontSize: 12 }}><b>Suggested:</b> {withWeekdays(g.suggestion.reason)}</div>}
       {!sug && <div className="dim" style={{ fontSize: 12 }}>No known pattern fits these, so nothing is suggested.</div>}
       <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {sug && (

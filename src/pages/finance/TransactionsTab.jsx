@@ -4,11 +4,14 @@ import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
 import { money } from '../../hubStatus'
 import SpendNotesCard from './SpendNotesCard'
+import { dayLabel } from '../../time'
+import { useTime } from '../../contexts/TimeContext'
 
 const PAGE = 50
 
 /** The transaction list: search, filter, and name a transaction (opens the naming dialog via `onName`). */
 export default function TransactionsTab({ summary, onName, refreshKey }) {
+  const { fmt: fmtTime } = useTime()
   const [q, setQ] = useState('')
   const [source, setSource] = useState('')
   const [currency, setCurrency] = useState('')
@@ -83,14 +86,14 @@ export default function TransactionsTab({ summary, onName, refreshKey }) {
               {!loading && !items.length && <tr><td colSpan={6} className="dim">No transactions match.</td></tr>}
               {items.map((t) => (
                 <tr key={`${t.source}|${t.currency}|${t.id}`}>
-                  <td className="mono dim" style={{ whiteSpace: 'nowrap' }}>{String(t.timestamp).slice(0, 10)}</td>
+                  <td className="mono dim" style={{ whiteSpace: 'nowrap' }}>{dayLabel(t.timestamp)}</td>
                   <td style={{ maxWidth: 280, wordBreak: 'break-word' }}>
                     <div style={{ color: 'var(--text-hi)' }}>{t.display_name || t.merchant || t.description || '—'}</div>
                     {t.display_name && (t.merchant || t.description) && (
                       <div className="dim" style={{ fontSize: 11 }}>{t.merchant || t.description}</div>
                     )}
                     {t.note && (
-                      <div style={{ fontSize: 12, marginTop: 3, color: 'var(--text-hi)' }} title={t.note_at ? `Noted ${String(t.note_at).slice(0, 16).replace('T', ' ')} UTC` : undefined}>
+                      <div style={{ fontSize: 12, marginTop: 3, color: 'var(--text-hi)' }} title={t.note_at ? `Noted ${fmtTime(t.note_at)}` : undefined}>
                         <span aria-hidden="true">📝 </span>{t.note}
                       </div>
                     )}

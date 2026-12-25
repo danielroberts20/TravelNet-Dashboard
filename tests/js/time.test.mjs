@@ -2,11 +2,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  parseStored, isDateOnly, prepareTransitions, zoneAt, zoneLabel, offsetLabel, formatParts, formatTime,
-  relabelLogLine, deviceNote, validMode, formatRange,
+  parseStored, isDateOnly, prepareTransitions, zoneAt, zoneLabel, offsetLabel, formatParts as rawParts, formatTime as rawTime,
+  relabelLogLine, deviceNote, validMode, formatRange as rawRange,
+  dayLabel, withWeekdays, formatDay,
 } from '../../src/time.js'
 
 // An invented trip: Los Angeles from August, Melbourne from November.
+// Fix "this year" so the expected labels do not change with the clock.
+const Y = { thisYear: 2026 }
+const formatTime = (v, m, t, o) => rawTime(v, m, t, { ...o, ...Y })
+const formatParts = (v, m, t, o) => rawParts(v, m, t, { ...o, ...Y })
+const formatRange = (a, b, m, t, o) => rawRange(a, b, m, t, { ...o, ...Y })
+
 const T = prepareTransitions([
   { from: '2026-11-02T03:00:00Z', tz: 'Australia/Melbourne' },
   { from: '2026-08-01T00:00:00Z', tz: 'America/Los_Angeles' },
@@ -50,30 +57,30 @@ test('labels: abbreviations where browsers have one, the offset otherwise', () =
 
 test('a past event shows in the zone in force then, in all three modes', () => {
   const v = '2026-08-15T19:05:00Z'   // 12:05 in Los Angeles
-  assert.equal(formatTime(v, 'local', T), '2026-08-15 12:05 PDT')
-  assert.equal(formatTime(v, 'utc', T), '2026-08-15 19:05 UTC')
-  assert.equal(formatTime(v, 'both', T), '2026-08-15 12:05 PDT · 19:05 UTC')
+  assert.equal(formatTime(v, 'local', T), 'Sat 15 Aug 12:05 PDT')
+  assert.equal(formatTime(v, 'utc', T), 'Sat 15 Aug 19:05 UTC')
+  assert.equal(formatTime(v, 'both', T), 'Sat 15 Aug 12:05 PDT · 19:05 UTC')
   const p = formatParts(v, 'local', T)
-  assert.equal(p.title, '2026-08-15 19:05 UTC')
-  assert.equal(formatParts(v, 'utc', T).title, '2026-08-15 12:05 PDT')
+  assert.equal(p.title, 'Sat 15 Aug 19:05 UTC')
+  assert.equal(formatParts(v, 'utc', T).title, 'Sat 15 Aug 12:05 PDT')
 })
 
 test('"both" keeps the UTC date when it is a different day; seconds on request; dateless', () => {
   const v = '2026-12-06T03:05:00Z'   // 14:05 in Melbourne
-  assert.equal(formatTime(v, 'both', T), '2026-12-06 14:05 AEDT · 03:05 UTC')
-  assert.equal(formatTime('2026-12-06T20:00:00Z', 'both', T), '2026-12-07 07:00 AEDT · 2026-12-06 20:00 UTC')
-  assert.equal(formatTime(v, 'local', T, { precision: 'second' }), '2026-12-06 14:05:00 AEDT')
+  assert.equal(formatTime(v, 'both', T), 'Sun 6 Dec 14:05 AEDT · 03:05 UTC')
+  assert.equal(formatTime('2026-12-06T20:00:00Z', 'both', T), 'Mon 7 Dec 07:00 AEDT · Sun 6 Dec 20:00 UTC')
+  assert.equal(formatTime(v, 'local', T, { precision: 'second' }), 'Sun 6 Dec 14:05:00 AEDT')
   assert.equal(formatTime(v, 'both', T, { dateless: true }), '14:05 AEDT · 03:05 UTC')
 })
 
 test('a UTC trip zone shows once; dates and junk pass through unchanged; an unknown mode is local', () => {
   const U = prepareTransitions([{ from: '2026-01-01T00:00:00Z', tz: 'Etc/UTC' }])
-  assert.equal(formatTime('2026-12-06T03:05:00Z', 'both', U), '2026-12-06 03:05 UTC')
-  assert.equal(formatTime('2026-12-06', 'both', T), '2026-12-06')
+  assert.equal(formatTime('2026-12-06T03:05:00Z', 'both', U), 'Sun 6 Dec 03:05 UTC')
+  assert.equal(formatTime('2026-12-06', 'both', T), 'Sun 6 Dec')
   assert.equal(formatTime('whenever', 'local', T), 'whenever')
   assert.equal(formatTime(null, 'local', T), '—')
   assert.equal(validMode('nonsense'), 'local')
-  assert.equal(formatTime('2026-12-06T03:05:00Z', 'nonsense', T), '2026-12-06 14:05 AEDT')
+  assert.equal(formatTime('2026-12-06T03:05:00Z', 'nonsense', T), 'Sun 6 Dec 14:05 AEDT')
 })
 
 test('log lines: the leading UTC stamp is relabelled, the rest is kept', () => {
@@ -93,16 +100,37 @@ test('the device note appears only when the device clock differs from trip time 
 
 test('a known zone (a place, a journal day) wins over the transitions', () => {
   const v = '2026-12-06T03:05:00Z'
-  assert.equal(formatTime(v, 'local', T, { tz: 'Pacific/Auckland' }), '2026-12-06 16:05 NZDT')
+  assert.equal(formatTime(v, 'local', T, { tz: 'Pacific/Auckland' }), 'Sun 6 Dec 16:05 NZDT')
   assert.equal(formatTime(v, 'both', T, { tz: 'Pacific/Auckland', dateless: true }), '16:05 NZDT · 03:05 UTC')
-  assert.equal(formatTime(v, 'local', T, { tz: 'Not/AZone' }), '2026-12-06 14:05 AEDT')
+  assert.equal(formatTime(v, 'local', T, { tz: 'Not/AZone' }), 'Sun 6 Dec 14:05 AEDT')
 })
 
 test('ranges: the end drops its date on the same local day; ongoing; UTC days count in UTC mode', () => {
   const a = '2026-12-06T01:00:00Z', b = '2026-12-06T05:30:00Z'     // 12:00 and 16:30 in Melbourne
-  assert.equal(formatRange(a, b, 'local', T), '2026-12-06 12:00 AEDT → 16:30 AEDT')
-  assert.equal(formatRange(a, null, 'local', T, { ongoing: true }), '2026-12-06 12:00 AEDT → Ongoing')
-  assert.equal(formatRange(a, '2026-12-06T14:00:00Z', 'local', T), '2026-12-06 12:00 AEDT → 2026-12-07 01:00 AEDT')
-  assert.equal(formatRange('2026-12-05T23:00:00Z', b, 'utc', T), '2026-12-05 23:00 UTC → 2026-12-06 05:30 UTC')
+  assert.equal(formatRange(a, b, 'local', T), 'Sun 6 Dec 12:00 AEDT → 16:30 AEDT')
+  assert.equal(formatRange(a, null, 'local', T, { ongoing: true }), 'Sun 6 Dec 12:00 AEDT → Ongoing')
+  assert.equal(formatRange(a, '2026-12-06T14:00:00Z', 'local', T), 'Sun 6 Dec 12:00 AEDT → Mon 7 Dec 01:00 AEDT')
+  assert.equal(formatRange('2026-12-05T23:00:00Z', b, 'utc', T), 'Sat 5 Dec 23:00 UTC → Sun 6 Dec 05:30 UTC')
   assert.equal(formatRange(null, b, 'local', T), '—')
 })
+
+test('weekday labels: the date as written, the year only when it differs, junk unchanged', () => {
+  assert.equal(dayLabel('2026-07-12', 2026), 'Sun 12 Jul')
+  assert.equal(dayLabel('2026-07-12T23:30:00Z', 2026), 'Sun 12 Jul')
+  assert.equal(dayLabel('2027-01-01', 2026), 'Fri 1 Jan 2027')
+  assert.equal(dayLabel('2026-02-30', 2026), '2026-02-30')
+  assert.equal(dayLabel(null, 2026), '')
+})
+
+test('weekdays in card sentences, leaving links and timestamps alone', () => {
+  assert.equal(withWeekdays('dates it 12 Jul 2026, not 2026-07-13.', 2026), 'dates it Sun 12 Jul, not Mon 13 Jul.')
+  for (const v of ['/location/live?date=2026-07-12', '2026-07-12T01:00:00Z', 'ref-2026-07-12']) assert.equal(withWeekdays(v, 2026), v)
+  assert.equal(withWeekdays(5), 5)
+})
+
+test('a day column shows the trip local day, or the UTC day in UTC mode', () => {
+  assert.equal(formatDay('2026-12-06T20:00:00Z', 'local', T, Y), 'Mon 7 Dec')
+  assert.equal(formatDay('2026-12-06T20:00:00Z', 'utc', T, Y), 'Sun 6 Dec')
+  assert.equal(formatDay(null, 'local', T, Y), '—')
+})
+

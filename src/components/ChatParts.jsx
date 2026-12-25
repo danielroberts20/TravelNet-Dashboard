@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { apiUrl } from '../api'
 import { elapsedLabel, CITE_HREF, SPEC_HREF, citeLabel, citePreview } from '../trevorChat'
+import { dayLabel } from '../time'
 
 // The pieces the Trevor page and the Ask the docs panel share, so both read and behave the same: Markdown replies,
 // copy buttons, the sources list, the waiting indicator and the composer. Styles: the .tv-* rules in index.css.
@@ -109,8 +110,8 @@ export function Sources({ sources, numbers }) {
         <div className="tv-photos">
           {photos.slice(0, 12).map(p => (
             <a key={p.photo_id} href={apiUrl(`/api/photos/${p.photo_id}/full`)} target="_blank" rel="noopener noreferrer"
-               className="tv-photo" title={p.date ? `Photo from ${p.date}` : 'Photo'}>
-              <img src={apiUrl(`/api/photos/${p.photo_id}/thumb`)} alt={p.date ? `Photo from ${p.date}` : 'Photo'} loading="lazy" />
+               className="tv-photo" title={p.date ? `Photo from ${dayLabel(p.date)}` : 'Photo'}>
+              <img src={apiUrl(`/api/photos/${p.photo_id}/thumb`)} alt={p.date ? `Photo from ${dayLabel(p.date)}` : 'Photo'} loading="lazy" />
             </a>
           ))}
         </div>

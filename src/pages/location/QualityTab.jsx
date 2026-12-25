@@ -5,6 +5,7 @@ import { StatTile } from '../../components/StatTile'
 import { Time } from '../../components/Time'
 import { usePolling } from '../../hooks/usePolling'
 import { gapVariant, minutesLabel } from '../../hubStatus'
+import { dayLabel } from '../../time'
 
 /** Stacked bars: fixes per day from each source. One bar per day, scaled to the busiest day. */
 function DailyBars({ daily }) {
@@ -20,7 +21,7 @@ function DailyBars({ daily }) {
         const s = (d.shortcuts / max) * (H - 4)
         return (
           <g key={d.day}>
-            <title>{`${d.day}: ${d.overland} overland, ${d.shortcuts} shortcuts`}</title>
+            <title>{`${dayLabel(d.day)}: ${d.overland} overland, ${d.shortcuts} shortcuts`}</title>
             <rect x={i * w + 1} y={H - o} width={w - 2} height={o} fill="var(--accent)" />
             <rect x={i * w + 1} y={H - o - s} width={w - 2} height={s} fill="var(--blue, #3d8ef0)" />
           </g>
@@ -53,7 +54,7 @@ export default function QualityTab() {
         <div className="dim" style={{ fontSize: 11 }}>
           <span style={{ color: 'var(--accent)' }}>■</span> Overland &nbsp;
           <span style={{ color: 'var(--blue, #3d8ef0)' }}>■</span> Shortcuts
-          {daily.length ? ` · ${daily[0].day} to ${daily[daily.length - 1].day}` : ''}
+          {daily.length ? ` · ${dayLabel(daily[0].day)} to ${dayLabel(daily[daily.length - 1].day)}` : ''}
         </div>
       </Card>
 

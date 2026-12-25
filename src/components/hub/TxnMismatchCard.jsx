@@ -9,8 +9,10 @@ import {
   confidenceBadge, diffLine, dismissReasons, editParams, needsInput, orderedActions,
   severityLabel, snoozeChoices, undoableAction, suggestedNote,
 } from '../../reviewCard'
+import { dayLabel, withWeekdays } from '../../time'
+import { Time } from '../Time'
 
-const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const fmt = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : withWeekdays(String(v)))
 
 /** The two sources side by side, the differing fields marked, then the computed gap. */
 function Evidence({ ex }) {
@@ -21,7 +23,7 @@ function Evidence({ ex }) {
         {table.rows.length === 0 ? <div className="dim">Nothing to show any more.</div> : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>{table.columns.map((c, i) => <th key={i} style={{ textAlign: 'left', padding: '2px 8px 2px 0' }}>{c}</th>)}</tr></thead>
-            <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={/\S{16}/.test(String(v)) ? 'rv-long' : undefined} style={{ padding: '2px 8px 2px 0' }}>{v}</td>)}</tr>)}</tbody>
+            <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={/\S{16}/.test(String(v)) ? 'rv-long' : undefined} style={{ padding: '2px 8px 2px 0' }}>{withWeekdays(v)}</td>)}</tr>)}</tbody>
           </table>
         )}
         {ex.evidence.truncated > 0 && <div className="dim" style={{ fontSize: 12, marginTop: 6 }}>…and {ex.evidence.truncated} more.</div>}
@@ -62,7 +64,7 @@ function MoreAndContext({ ex }) {
       {groups.map(([label, rows]) => (
         <div key={label} style={{ marginBottom: 4 }}>
           <span className="dim">{label}: </span>
-          {rows.map((r) => `${r.date} ${r.text} ${r.amount} ${r.currency} (${r.side})`).join(' · ')}
+          {rows.map((r) => `${dayLabel(r.date)} ${r.text} ${r.amount} ${r.currency} (${r.side})`).join(' · ')}
         </div>
       ))}
     </div>
@@ -85,7 +87,7 @@ function History({ itemId, onUndo }) {
       {rows.length === 0 && <div className="dim">No decisions yet.</div>}
       {rows.map((h) => (
         <div key={h.id} className="dim" style={{ fontFamily: 'var(--mono)' }}>
-          {String(h.created_at).slice(0, 16).replace('T', ' ')} · {h.actor} · {h.action.replaceAll('_', ' ')}
+          <Time value={h.created_at} /> · {h.actor} · {h.action.replaceAll('_', ' ')}
           {h.note ? ` · ${h.note}` : ''}{h.undone_at ? ' · undone' : ''}
           {last && last.id === h.id && <button className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={() => onUndo(h.id)}>Undo</button>}
         </div>
@@ -182,9 +184,9 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
     <div ref={rootRef}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 320px' }}>
-          <div style={{ fontWeight: 600 }}>{ex.headline}</div>
-          <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{ex.reason}</div>
-          {ex.cause && <div style={{ fontSize: 12, marginTop: 4 }}><b>Likely cause:</b> {ex.cause.text}</div>}
+          <div style={{ fontWeight: 600 }}>{withWeekdays(ex.headline)}</div>
+          <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>{withWeekdays(ex.reason)}</div>
+          {ex.cause && <div style={{ fontSize: 12, marginTop: 4 }}><b>Likely cause:</b> {withWeekdays(ex.cause.text)}</div>}
         </div>
         <div style={{ textAlign: 'right' }}>
           <Badge variant="yellow">{String(ex.type).replaceAll('_', ' ')}</Badge>
@@ -198,7 +200,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       <Evidence ex={ex} />
       {ex.draft && (
         <div style={{ marginTop: 8, fontSize: 13 }}>
-          <b>Suggested explanation:</b> {ex.draft.text}
+          <b>Suggested explanation:</b> {withWeekdays(ex.draft.text)}
           <div className="dim" style={{ fontSize: 12, marginTop: 2 }}>
             {ex.draft.basis ? `Based on ${ex.draft.basis}. ` : ''}A guess until you save it under “Yes, unusual”, where you can change it.
           </div>
@@ -234,7 +236,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
               {a.suggested && <Badge variant={variant}>{conf}</Badge>}
             </div>
             <div className="dim rv-consequence">
-              {a.suggested && sug.reason ? <><b>Suggested:</b> {sug.reason} </> : null}{a.consequence}
+              {a.suggested && sug.reason ? <><b>Suggested:</b> {withWeekdays(sug.reason)} </> : null}{a.consequence}
             </div>
           </div>
         ))}

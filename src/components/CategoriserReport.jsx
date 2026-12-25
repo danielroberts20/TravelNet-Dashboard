@@ -8,6 +8,7 @@ import { Card } from './Card'
 import { StatTile } from './StatTile'
 import { Time } from './Time'
 import { calibrationPoints, categoryRows, confusionGrid, defaultMethod, headline, pct, range, shadowLine } from '../categoriserReport'
+import { dayLabel } from '../time'
 
 const CHART = 180
 
@@ -95,7 +96,7 @@ export default function CategoriserReport() {
 
       <Fold title="Compare all methods">
         <p className="dim" style={{ marginTop: 0 }}>
-          {holdout.n} reviewed transactions from {holdout.from} to {holdout.to}. Each method learned only from older ones.
+          {holdout.n} reviewed transactions from {dayLabel(holdout.from)} to {dayLabel(holdout.to)}. Each method learned only from older ones.
           Updated <Time value={report.generated_at} />.
         </p>
       <div style={{ overflowX: 'auto' }}>

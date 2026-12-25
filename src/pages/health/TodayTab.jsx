@@ -1,11 +1,13 @@
 import { Card } from '../../components/Card'
 import { StatTile } from '../../components/StatTile'
 import { hoursLabel } from '../../hubStatus'
+import { useTime } from '../../contexts/TimeContext'
 
 const STAGES = [['Deep', 'var(--accent)'], ['REM', 'var(--blue, #3d8ef0)'], ['Core', 'var(--text-dim)']]
 
 /** Steps, heart rate and last night's sleep for the current day in the trip's time zone. */
 export default function TodayTab({ summary }) {
+  const { day, range } = useTime()
   if (!summary) return <div className="dim">Loading…</div>
   const { today: t, workouts: w, mood } = summary
   const hr = t.heart_rate
@@ -18,7 +20,7 @@ export default function TodayTab({ summary }) {
         <StatTile label="Steps today" value={t.steps.toLocaleString()} sub={`${t.steps_avg_7d.toLocaleString()} a day over the last 7`} />
         <StatTile label="Heart rate today" value={hr ? `${hr.avg} bpm` : '—'} sub={hr ? `${hr.lo} to ${hr.hi}` : 'no samples yet'} />
         <StatTile label="Resting heart rate" value={t.resting_hr ? `${Math.round(t.resting_hr.value)} bpm` : '—'}
-                  sub={t.resting_hr ? `latest ${String(t.resting_hr.timestamp).slice(0, 10)}` : ''} />
+                  sub={t.resting_hr ? `latest ${day(t.resting_hr.timestamp)}` : ''} />
         <StatTile label="Workouts, 7 days" value={String(w.week_count)} sub={w.week_count ? `${w.week_minutes} min in total` : 'none yet'} />
       </div>
 
@@ -28,7 +30,7 @@ export default function TodayTab({ summary }) {
           <>
             <div style={{ fontSize: 24, fontFamily: 'var(--mono)', color: 'var(--text-hi)' }}>{hoursLabel(sleep.hours)}</div>
             <div className="dim" style={{ fontSize: 12, marginBottom: 12 }}>
-              {String(sleep.started).slice(0, 16).replace('T', ' ')} to {String(sleep.ended).slice(11, 16)} UTC, not counting time awake
+              {range(sleep.started, sleep.ended)}, not counting time awake
             </div>
             <div style={{ display: 'flex', height: 14, borderRadius: 4, overflow: 'hidden', background: 'var(--surface)' }}>
               {STAGES.map(([name, colour]) => sleep.stages[name] ? (

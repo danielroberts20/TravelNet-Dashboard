@@ -42,6 +42,32 @@ export function parseStored(value) {
   return Number.isNaN(t) ? null : t
 }
 
+// ---- weekdays ---------------------------------------------------------------------------------------------------
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// "Sun 12 Jul" from a value that starts "2026-07-12" (the date as written, no zone conversion), with the year only
+// when it is not this year. Anything else comes back unchanged.
+export function dayLabel(value, thisYear = new Date().getFullYear()) {
+  const text = String(value ?? '')
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return text
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return text
+  return `${DAYS[date.getUTCDay()]} ${d} ${MONTHS[mo - 1]}${y === thisYear ? '' : ' ' + y}`
+}
+
+// Dates inside a sentence TravelNet wrote ("2026-07-12" or "12 Jul 2026"), each given its weekday. Dates that are
+// part of a longer token (an id, a link, a full timestamp) are left alone.
+const IN_TEXT = new RegExp(`(?<![\\w/=:-])(?:(\\d{4}-\\d{2}-\\d{2})(?![\\w/:-])|(\\d{1,2}) (${MONTHS.join('|')}) (\\d{4})(?!\\d))`, 'g')
+export function withWeekdays(text, thisYear = new Date().getFullYear()) {
+  if (typeof text !== 'string') return text
+  return text.replace(IN_TEXT, (all, iso, d, mon, y) =>
+    dayLabel(iso || `${y}-${String(MONTHS.indexOf(mon) + 1).padStart(2, '0')}-${d.padStart(2, '0')}`, thisYear))
+}
+
 // ---- which zone ------------------------------------------------------------------------------------------------
 
 // [{from, tz}] from the API -> [{at: ms, tz}] sorted, with unusable rows dropped.
@@ -132,21 +158,30 @@ export function zoneLabel(tz, ms) {
 // precision: 'minute' (default) or 'second'. Returns {primary, secondary, title}; secondary is the UTC part in
 // "both" mode (shown smaller), title is the other clock for a tooltip. Unparseable values come back as they are.
 // tz: a known zone for this value (a place's own timezone, a journal day's zone); it wins over the transitions.
-export function formatParts(value, mode, transitions, { precision = 'minute', dateless = false, tz: given = null } = {}) {
-  if (isDateOnly(value)) return { primary: String(value).trim(), secondary: null, title: null }
+export function formatParts(value, mode, transitions, { precision = 'minute', dateless = false, tz: given = null, iso = false, thisYear } = {}) {
+  const day = d => (iso ? d : dayLabel(d, thisYear))
+  if (isDateOnly(value)) return { primary: day(String(value).trim()), secondary: null, title: null }
   const ms = parseStored(value)
   if (ms === null) return { primary: value == null || value === '' ? '—' : String(value), secondary: null, title: null }
   const cut = t => (precision === 'second' ? t : t.slice(0, 5))
   const tz = given && validZone(given) ? given : zoneAt(transitions, ms)
   const loc = wallClock(ms, tz), utc = wallClock(ms, 'UTC')
-  const localText = `${dateless ? '' : loc.date + ' '}${cut(loc.time)} ${zoneLabel(tz, ms)}`
-  const utcText = `${dateless ? '' : utc.date + ' '}${cut(utc.time)} UTC`
+  const localText = `${dateless ? '' : day(loc.date) + ' '}${cut(loc.time)} ${zoneLabel(tz, ms)}`
+  const utcText = `${dateless ? '' : day(utc.date) + ' '}${cut(utc.time)} UTC`
   const sameAsUtc = offsetMinutes(ms, tz) === 0
   if (validMode(mode) === 'utc') return { primary: utcText, secondary: null, title: sameAsUtc ? null : localText }
   if (validMode(mode) === 'local' || sameAsUtc) return { primary: localText, secondary: null, title: sameAsUtc ? null : utcText }
   // Both: the UTC part drops the date when it is the same day as the local one.
-  const utcShort = `${!dateless && utc.date !== loc.date ? utc.date + ' ' : ''}${cut(utc.time)} UTC`
+  const utcShort = `${!dateless && utc.date !== loc.date ? day(utc.date) + ' ' : ''}${cut(utc.time)} UTC`
   return { primary: localText, secondary: utcShort, title: null }
+}
+
+// The day alone, for a column that shows no time: the trip's local day (the UTC day in UTC mode).
+export function formatDay(value, mode, transitions, { tz = null, thisYear } = {}) {
+  const ms = parseStored(value)
+  if (ms === null) return value == null || value === '' ? '—' : dayLabel(value, thisYear)
+  const zone = validMode(mode) === 'utc' ? 'UTC' : (tz && validZone(tz) ? tz : zoneAt(transitions, ms))
+  return dayLabel(wallClock(ms, zone).date, thisYear)
 }
 
 export function formatTime(value, mode, transitions, opts) {
@@ -159,7 +194,7 @@ const LOG_STAMP = /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})(?:[.,]\d{1,6})?(Z|\
 export function relabelLogLine(text, mode, transitions) {
   const m = typeof text === 'string' && text.match(LOG_STAMP)
   if (!m) return text
-  return formatTime(m[1], mode, transitions, { precision: 'second' }) + text.slice(m[0].length)
+  return formatTime(m[1], mode, transitions, { precision: 'second', iso: true }) + text.slice(m[0].length)
 }
 
 // ---- the device note -------------------------------------------------------------------------------------------

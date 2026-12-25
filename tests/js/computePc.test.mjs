@@ -1,3 +1,4 @@
+import { dayLabel } from '../../src/time.js'
 // Run with:  node --test tests/js/
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,9 +19,9 @@ test('loading and unknown states', () => {
 test('a fresh report means on, with the shadow deadline and its reason', () => {
   const d = describeComputePc({ lease, ssh_reachable: false, heartbeat: hb() }, NOW)
   assert.equal(d.statusText, 'On')
-  assert.equal(d.woken, '2026-12-05 08:00 UTC')
+  assert.equal(d.woken, `${dayLabel("2026-12-05")} 08:00 UTC`)
   assert.equal(d.guard, 'Shadow · v2')
-  assert.match(d.deadline.text, /^Would shut down \(shadow mode\) in 22 h, at 2026-12-06 08:00 UTC \(24 h limit/)
+  assert.match(d.deadline.text, /^Would shut down \(shadow mode\) in 22 h, at Sun 6 Dec 08:00 UTC \(24 h limit/)
   assert.equal(d.canWake, false)
   assert.equal(d.canShutdown, true)
 })
@@ -53,7 +54,7 @@ test('lease text and end-lease availability', () => {
   const withLease = { ...lease, lease_until: '2026-12-06T22:00:00Z', lease_reason: 'training' }
   const d = describeComputePc({ lease: withLease, heartbeat: null }, NOW)   // no current report: the lease line shows
   assert.equal(d.hasLease, true)
-  assert.equal(d.leaseText, 'Kept on until 2026-12-06 22:00 UTC (36 h left): training')
+  assert.equal(d.leaseText, `Kept on until ${dayLabel("2026-12-06")} 22:00 UTC (36 h left): training`)
   assert.equal(describeComputePc({ lease: { ...lease, lease_until: '2026-12-05T09:00:00Z' } }, NOW).hasLease, false)
 })
 

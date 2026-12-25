@@ -1,6 +1,7 @@
 // Pure helpers for the review card (kept free of React so node:test can run them).
 
 import { destination } from './components/map/geo.js'
+import { dayLabel } from './time.js'
 
 export const DISMISS_REASONS = [
   ['fee_folded', 'Fee folded into another row'],
@@ -239,9 +240,9 @@ export function capLabel(cap) {
 }
 
 /** "3 hits, last 2026-12-21" */
-export function hitsLabel(rule) {
+export function hitsLabel(rule, thisYear) {
   const n = rule.hits || 0
-  return `${n} hit${n === 1 ? '' : 's'}${rule.last_hit_at ? `, last ${String(rule.last_hit_at).slice(0, 10)}` : ''}`
+  return `${n} hit${n === 1 ? '' : 's'}${rule.last_hit_at ? `, last ${dayLabel(rule.last_hit_at, thisYear)}` : ''}`
 }
 
 /** One line for a row of the Auto-handled log. */

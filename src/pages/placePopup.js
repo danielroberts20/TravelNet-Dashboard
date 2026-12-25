@@ -11,7 +11,7 @@ export function formatTs(ts, timeZone) {
   const d = typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts)
   const tzOpt = timeZone ? { timeZone } : {}
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false, ...tzOpt })
-       + ' ' + d.toLocaleDateString([], { day: '2-digit', month: 'short', ...tzOpt })
+       + ' ' + d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...tzOpt })
 }
 
 export function fmtDuration(mins) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiJson } from '../api'
 import { Card } from './Card'
 import { agoLabel } from '../hubStatus'
+import { withWeekdays } from '../time'
 
 const firstSentence = (t) => {
   const m = t.match(/^.*?[.!?](\s|$)/)
@@ -32,12 +33,12 @@ export default function TriageCard() {
           {items.map((i) => (
             <div key={i.id} style={{ padding: '6px 0', fontSize: 13 }}>
               <button className="tv-insight-toggle" style={{ marginTop: 0, textAlign: 'left' }} onClick={() => setOpenId(openId === i.id ? null : i.id)} aria-expanded={openId === i.id}>
-                {openId === i.id ? '▾' : '▸'} {firstSentence(i.explanation.summary)} <span className="dim" style={{ fontSize: 11 }}>· {agoLabel(i.created_at)}</span>
+                {openId === i.id ? '▾' : '▸'} {withWeekdays(firstSentence(i.explanation.summary))} <span className="dim" style={{ fontSize: 11 }}>· {agoLabel(i.created_at)}</span>
               </button>
               {openId === i.id && (
                 <div className="tv-insight-note" style={{ marginTop: 4 }}>
-                  <div style={{ color: 'var(--text-hi)' }}>{i.explanation.summary}</div>
-                  {i.explanation.reasons.map((r, n) => <div key={n} className="dim" style={{ fontSize: 12 }}>· {r.text}</div>)}
+                  <div style={{ color: 'var(--text-hi)' }}>{withWeekdays(i.explanation.summary)}</div>
+                  {i.explanation.reasons.map((r, n) => <div key={n} className="dim" style={{ fontSize: 12 }}>· {withWeekdays(r.text)}</div>)}
                 </div>
               )}
             </div>
