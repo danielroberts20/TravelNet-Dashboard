@@ -30,6 +30,8 @@ ROW_CAPS = {
     "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
     "ml_model_status": 1, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 240,
+    # Trip phases: three invented runs over the same 60 days
+    "ml_segments": 3,
 }
 
 
@@ -339,7 +341,21 @@ def _ml_predictions(days):
     return rows
 
 
+def _ml_segments(days):
+    dates = _novelty_dates(days)
+    rows = []
+    for label, first, last, extra in (("moving", 0, 11, {}),
+                                      ("settled", 12, 47, {"open": False, "away_nights": 2, "name": "Demo stay"}),
+                                      ("moving", 48, NOVELTY_DAYS - 1, {})):
+        detail = {"first": dates[first], "last": dates[last], "days": last - first + 1, **extra}
+        rows.append({"start_ts": f"{dates[first]}T00:00:00Z", "end_ts": f"{dates[last]}T23:59:59Z", "label": label,
+                     "source": "rule", "country_code": CC, "base_place_id": 1 if extra else None,
+                     "confirmed_at": _ts(days[-1], 9) if extra else None, "detail_json": json.dumps(detail)})
+    return rows
+
+
 TRIP_BUILDERS = {
+    "ml_segments": _ml_segments,
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
     "transactions": _transactions, "spend_notes": _spend_notes, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
@@ -387,7 +403,7 @@ OVERRIDES = {
     "health_gap_events": {"status": "open"},
     "location_noise": {"reason": "accuracy_threshold", "tier": 1},
     "ml_location_segments": {"source": "model"},
-    "ml_baselines": {"scope": "country"},    # CHECK (kind, country)
+    "ml_baselines": {"scope": "phase", "scope_key": f"{CC}|settled"},    # CHECK (kind, country, phase)
     "visit_sub_places": {"source": "auto"},
     "category_feedback": {"verdict": "confirmed"},
     "review_queue": {"domain": "finance", "status": "open", "kind": "unique_amount", "title": "Unusual amount"},

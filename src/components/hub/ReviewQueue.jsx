@@ -36,6 +36,14 @@ function Summary({ item }) {
       </>
     )
   }
+  if (item.kind === 'ml_phase_change') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>A settled stretch to confirm or name.</div>
+      </>
+    )
+  }
   if (item.kind === 'unnamed_place') {
     return (
       <>
