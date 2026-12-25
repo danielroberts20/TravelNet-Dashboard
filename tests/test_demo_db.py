@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "demo"))
 import build_demo_db as demo  # noqa: E402
 import fixtures  # noqa: E402
+import location_ml  # noqa: E402
 
 ANCHOR = date(2030, 1, 3)
 
@@ -104,6 +105,14 @@ def test_ml_page_has_one_invented_correlation_run_ending_at_the_anchor(db):
     assert conn.execute("SELECT COUNT(DISTINCT country_code) FROM ml_daily_features").fetchone()[0] == 2
     robust = conn.execute("SELECT COUNT(*) FROM ml_feature_correlations WHERE robust = 1").fetchone()[0]
     assert robust >= 3
+
+
+def test_the_patterns_page_has_invented_novelty_ending_at_the_anchor(db):
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    card = location_ml.build_novelty(conn, lambda c, t: True)
+    assert card["latest"]["date"] == ANCHOR.isoformat()
+    assert len(card["days"]) == location_ml.STRIP_DAYS and card["stretches"] and card["total_cells"] > 0
 
 
 def test_the_demo_photo_has_one_invented_description_visible_through_the_view(db):

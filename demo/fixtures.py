@@ -28,6 +28,8 @@ ROW_CAPS = {
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
     "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
+    # Movement novelty: 60 invented days
+    "ml_model_status": 1, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 240,
 }
 
 
@@ -301,13 +303,50 @@ def _timezones(days):
              "to_offset": "+02:00"}]
 
 
+# ------------------------------------------- movement novelty (ML and Patterns pages)
+NOVELTY_DAYS = 60
+
+
+def _novelty_dates(days):
+    return [(days[-1] - timedelta(days=NOVELTY_DAYS - 1 - i)).isoformat() for i in range(NOVELTY_DAYS)]
+
+
+def _ml_model_status(days):
+    return [{"model": "loc_novelty", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
+             "reason": "A count of new ground, so there is nothing to train.", "last_run_at": _ts(days[-1], 9, 50)}]
+
+
+def _ml_day_facts(days):
+    return [{"date": d, "country_code": CC, "feature_version": 1} for d in _novelty_dates(days)]
+
+
+def _ml_cell_days(days):
+    rng = random.Random(11)
+    return [{"lat_i": 15555 + lat_i, "lon_i": -161000, "date": d, "n_points": rng.randint(1, 40)}
+            for d in _novelty_dates(days) for lat_i in sorted(rng.sample(range(90), 3))]
+
+
+def _ml_predictions(days):
+    """Novelty falls away through the warm-up, then jumps now and again on a day out."""
+    rng, rows = random.Random(12), []
+    for i, d in enumerate(_novelty_dates(days)):
+        new = max(0.05, 0.9 - i * 0.03) if i < 28 else rng.choice((0.05, 0.1, 0.15, 0.2, 0.6))
+        occasional = round((1 - new) * rng.uniform(0.2, 0.5), 3)
+        split = (("model", "new", new), ("model", "occasional", occasional), ("model", "routine", 1 - new - occasional),
+                 ("simple", "new", min(1.0, new + 0.08)))
+        rows += [{"model": "loc_novelty", "ts_key": d, "key": key, "value": round(value, 3), "source": source}
+                 for source, key, value in split]
+    return rows
+
+
 TRIP_BUILDERS = {
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
     "transactions": _transactions, "spend_notes": _spend_notes, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
     "health_sleep": _sleep, "state_of_mind": _mood, "mood_labels": _mood_labels, "cron_results": _crons,
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
-    "upload_log": _upload_log, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
+    "upload_log": _upload_log, "ml_model_status": _ml_model_status, "ml_day_facts": _ml_day_facts,
+    "ml_cell_days": _ml_cell_days, "ml_predictions": _ml_predictions, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
     "ml_daily_features": _ml_daily_features, "compute_power": _compute_power,
     "transition_timezone": _timezones, "photo_metadata": _photo_metadata,
 }
