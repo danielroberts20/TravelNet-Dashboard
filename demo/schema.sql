@@ -587,6 +587,32 @@ CREATE TABLE ml_day_embeddings (
                     created_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE ml_day_facts (
+                    date              TEXT PRIMARY KEY,
+                    base_place_id     INTEGER,
+                    base_lat          REAL,
+                    base_lon          REAL,
+                    base_carried      INTEGER,
+                    nights_at_base    INTEGER,
+                    hours_base        INTEGER,
+                    hours_known       INTEGER,
+                    hours_other       INTEGER,
+                    places_visited    INTEGER,
+                    first_time_places INTEGER,
+                    max_km_from_base  REAL,
+                    distance_km       REAL,
+                    left_base_at      TEXT,
+                    returned_at       TEXT,
+                    minutes_walking   REAL,
+                    minutes_driving   REAL,
+                    country_code      TEXT,
+                    period_id         INTEGER,
+                    was_in_transit    INTEGER,
+                    phase             TEXT,
+                    coverage_pct      REAL,
+                    feature_version   INTEGER NOT NULL
+                );
+
 CREATE TABLE ml_destination_profiles (
                     id             INTEGER PRIMARY KEY AUTOINCREMENT,
                     country_code   TEXT NOT NULL,
@@ -617,6 +643,18 @@ CREATE TABLE ml_feature_correlations (
                     structural    INTEGER NOT NULL DEFAULT 0,
                     robust        INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (run_id, view, lag, feature_x, feature_y)
+                );
+
+CREATE TABLE ml_hour_facts (
+                    hour_utc        TEXT PRIMARY KEY,
+                    local_date      TEXT NOT NULL,
+                    local_hour      INTEGER NOT NULL,
+                    tz              TEXT NOT NULL,
+                    state           TEXT NOT NULL CHECK (state IN ('base', 'known', 'other', 'unknown')),
+                    known_place_id  INTEGER,
+                    distance_m      REAL,
+                    coverage        REAL NOT NULL,
+                    feature_version INTEGER NOT NULL
                 );
 
 CREATE TABLE ml_labels (
@@ -715,6 +753,22 @@ CREATE TABLE ml_segments (
                     confidence    REAL,
                     model_version TEXT,
                     created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+
+CREATE TABLE ml_stay_points (
+                    id              INTEGER PRIMARY KEY,
+                    start_ts        TEXT NOT NULL UNIQUE,
+                    end_ts          TEXT NOT NULL,
+                    local_date      TEXT NOT NULL,
+                    tz              TEXT NOT NULL,
+                    lat             REAL NOT NULL,
+                    lon             REAL NOT NULL,
+                    spread_m        REAL,
+                    n_points        INTEGER,
+                    duration_mins   REAL,
+                    visit_id        INTEGER,
+                    known_place_id  INTEGER,
+                    feature_version INTEGER NOT NULL
                 );
 
 CREATE TABLE mood_associations (
@@ -1375,6 +1429,8 @@ CREATE INDEX idx_lshortcuts_place
 CREATE INDEX idx_lshortcuts_timestamp
                 ON location_shortcuts(timestamp);
 
+CREATE INDEX idx_ml_hour_facts_date ON ml_hour_facts(local_date);
+
 CREATE INDEX idx_ml_labels_ref ON ml_labels(kind, ref_key);
 
 CREATE INDEX idx_ml_loc_seg_range
@@ -1388,6 +1444,8 @@ CREATE INDEX idx_ml_seg_start
 
 CREATE INDEX idx_ml_segments_range
                     ON ml_segments(start_ts, end_ts);
+
+CREATE INDEX idx_ml_stay_points_date ON ml_stay_points(local_date);
 
 CREATE UNIQUE INDEX idx_noise_overland_id ON location_noise(overland_id);
 
