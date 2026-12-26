@@ -8,6 +8,7 @@ before the build time, so "last location" is never in the future. To move it, ch
 coordinate outside BOX.
 """
 import json
+import math
 import random
 import re
 import sqlite3
@@ -29,7 +30,7 @@ ROW_CAPS = {
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
     "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 1, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 240,
+    "ml_model_status": 2, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
 }
@@ -315,7 +316,10 @@ def _novelty_dates(days):
 
 def _ml_model_status(days):
     return [{"model": "loc_novelty", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
-             "reason": "A count of new ground, so there is nothing to train.", "last_run_at": _ts(days[-1], 9, 50)}]
+             "reason": "A count of new ground, so there is nothing to train.", "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_routine", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "log_loss",
+             "reason": "Predicts each waking hour from earlier days only.", "model_score": 0.41, "simple_score": 0.46,
+             "serving_run_id": 1, "last_run_at": _ts(days[-1], 9, 50)}]
 
 
 def _ml_day_facts(days):
@@ -338,6 +342,28 @@ def _ml_predictions(days):
                  ("simple", "new", min(1.0, new + 0.08)))
         rows += [{"model": "loc_novelty", "ts_key": d, "key": key, "value": round(value, 3), "source": source}
                  for source, key, value in split]
+    return rows + _routine_predictions(days)
+
+
+def _routine_predictions(days):
+    """A month of invented hour chances (out in the daytime on weekdays) and each finished day's surprise."""
+    rng, rows = random.Random(13), []
+    dates = _novelty_dates(days)[-30:]
+    for i, d in enumerate(dates):
+        finished, weekday = i < len(dates) - 1, date.fromisoformat(d).weekday() < 5
+        surprises = []
+        for hour in range(7, 23):
+            chance = round((0.8 if weekday and 9 <= hour < 17 else 0.15) + rng.uniform(-0.07, 0.07), 3)
+            away = int(rng.random() < chance) if finished else None
+            for source, value in (("model", chance), ("simple", round(min(0.96, chance + 0.06), 3))):
+                surprise = None if away is None else round(-math.log(value if away else 1 - value), 3)
+                rows.append({"model": "loc_routine", "ts_key": f"{d}T{hour:02d}", "key": "", "value": value,
+                             "actual": away, "surprise": surprise, "source": source})
+                if source == "model" and surprise is not None:
+                    surprises.append(surprise)
+        if finished:
+            rows.append({"model": "loc_routine", "ts_key": d, "key": "day", "value": None, "source": "simple",
+                         "actual": round(sum(surprises) / len(surprises), 3), "surprise": round(rng.random(), 2)})
     return rows
 
 

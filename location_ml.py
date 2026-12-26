@@ -5,15 +5,18 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
     GET /api/ml/models                ml_model_status, one row per model that has run
     GET /api/location/ml/novelty      the movement novelty card
     GET /api/location/ml/phases       the trip phase timeline and the phase baselines
+    GET /api/location/ml/routine      the routine model's latest day and how surprising recent days were
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
 import json
+import math
 from datetime import date, timedelta
 
 from flask import jsonify  # type: ignore
 
 STRIP_DAYS = 30
+STRENGTH_DAYS = 14
 TOP_DAYS = 3
 WARMUP_DAYS = 28        # as TravelNet's ml/location/novelty/model.py
 SPLIT = ("new", "occasional", "routine")
@@ -119,6 +122,59 @@ def build_phases(conn, table_exists) -> dict:
     return out
 
 
+def build_routine(conn, table_exists) -> dict:
+    """The latest day's chance of being away hour by hour, recent days' surprise, and the routine strength: the mean
+    chance given to what happened over the last STRENGTH_DAYS scored days."""
+    out = {"status": None, "date": None, "hours": [], "basis": None, "strength": None, "days": []}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_predictions")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_routine'").fetchone()
+    out["status"] = dict(status) if status else None
+    last = conn.execute("SELECT MAX(ts_key) FROM ml_predictions WHERE model = 'loc_routine' AND key = ''").fetchone()[0]
+    if last is None:
+        return out
+    out["date"] = last = last[:10]
+    start = _shift(last, 1 - STRIP_DAYS)
+    hours: dict[str, dict] = {}
+    for ts_key, source, value, actual, surprise in conn.execute(
+            "SELECT ts_key, source, value, actual, surprise FROM ml_predictions "
+            "WHERE model = 'loc_routine' AND key = '' AND ts_key >= ?", (start,)):
+        hours.setdefault(ts_key, {})[source] = (value, actual, surprise)
+
+    # The model serves unless there is none yet or it has fallen back, which leaves no serving run on the status row.
+    serving = conn.execute("SELECT serving_run_id FROM ml_model_status WHERE model = 'loc_routine'").fetchone()
+    trusted = serving is not None and serving[0] is not None
+    today = sorted((k, v) for k, v in hours.items() if k.startswith(last))
+    uses_model = False
+    for ts_key, sources in today:
+        model = sources.get("model") if trusted else None
+        simple = sources.get("simple")
+        served = model or simple
+        uses_model |= bool(model and simple and abs(model[0] - simple[0]) > 1e-9)
+        out["hours"].append({"hour": int(ts_key[11:13]), "chance": served[0],
+                             "simple": simple[0] if simple else None, "away": served[1]})
+    out["basis"] = "model" if uses_model else "simple"
+
+    scored: dict[str, list[float]] = {}
+    for ts_key, sources in hours.items():
+        served = sources.get("model") or sources.get("simple")
+        if served[2] is not None:
+            scored.setdefault(ts_key[:10], []).append(math.exp(-served[2]))
+    recent = [v for day in sorted(scored)[-STRENGTH_DAYS:] for v in scored[day]]
+    out["strength"] = sum(recent) / len(recent) if recent else None
+
+    answers = {}
+    if table_exists(conn, "ml_labels"):
+        answers = dict(conn.execute("SELECT ref_key, value FROM ml_labels "
+                                    "WHERE kind = 'ml_surprise_day' AND superseded_by IS NULL").fetchall())
+    out["days"] = [{"date": day, "surprise": mean, "rank": rank,
+                    "answer": (answers.get(day) or "").replace("_", " ") or None}
+                   for day, mean, rank in conn.execute(
+                       "SELECT ts_key, actual, surprise FROM ml_predictions "
+                       "WHERE model = 'loc_routine' AND key = 'day' AND ts_key >= ? ORDER BY ts_key", (start,))]
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required):
     """Add the model routes to ``app``."""
 
@@ -147,3 +203,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_phases():
         return _db_json(build_phases)
+
+    @app.route("/api/location/ml/routine")
+    @login_required
+    def location_ml_routine():
+        return _db_json(build_routine)

@@ -167,7 +167,7 @@ def _current_session():
 ALLOWED_GET = {
     "system_health_api", "overview_api", "db_meta_proxy", "db_tables_counts", "db_table_api", "db_table_download",
     "prune_tables_proxy", "ml_meta_proxy", "ml_tables", "ml_daily_summary_features", "ml_completeness_heatmap",
-    "ml_correlations", "ml_correlation_pair", "ml_correlation_history", "ml_models", "location_ml_novelty", "location_ml_phases",
+    "ml_correlations", "ml_correlation_pair", "ml_correlation_history", "ml_models", "location_ml_novelty", "location_ml_phases", "location_ml_routine",
     "crons_api", "prefect_deployments", "prefect_flow_run_status", "logs_config", "watchdog_logs", "watchdog_status",
     "logs_stream", "places_list", "sub_place_types", "place_sub_places", "places_visits", "place_visit_sub_places", "fastapi_health",
     "location_points", "location_known_places", "map_key", "config_get", "travel_yml_get", "status_proxy", "system_status_proxy", "trevor_brief_latest", "trevor_audit", "trevor_triage", "trevor_spend_story",
