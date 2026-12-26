@@ -30,9 +30,11 @@ ROW_CAPS = {
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
     "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 2, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
+    "ml_model_status": 3, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
+    # Place types: the two demo places, and a stop at one of them on each of the 60 days
+    "ml_place_types": 2, "ml_place_groupings": 1, "ml_stay_points": 60,
 }
 
 
@@ -319,7 +321,9 @@ def _ml_model_status(days):
              "reason": "A count of new ground, so there is nothing to train.", "last_run_at": _ts(days[-1], 9, 50)},
             {"model": "loc_routine", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "log_loss",
              "reason": "Predicts each waking hour from earlier days only.", "model_score": 0.41, "simple_score": 0.46,
-             "serving_run_id": 1, "last_run_at": _ts(days[-1], 9, 50)}]
+             "serving_run_id": 1, "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_place_types", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "family_match",
+             "reason": "Guessing by a rule until enough places are answered.", "last_run_at": _ts(days[-1], 9, 50)}]
 
 
 def _ml_day_facts(days):
@@ -367,6 +371,27 @@ def _routine_predictions(days):
     return rows
 
 
+def _ml_stay_points(days):
+    rows = []
+    for i, d in enumerate(_novelty_dates(days)):
+        place = 1 if i % 5 else 2
+        rows.append({"start_ts": f"{d}T10:00:00Z", "end_ts": f"{d}T14:00:00Z", "local_date": d, "tz": "UTC",
+                     "lat": START[0], "lon": START[1], "duration_mins": 240 + 30 * (i % 4), "known_place_id": place,
+                     "feature_version": 1})
+    return rows
+
+
+def _ml_place_types(days):
+    first = f"{_novelty_dates(days)[0]}T00:00:00Z"
+    return [{"id": 1, "known_place_id": 1, "family": "sleep", "confidence": 1.0, "source": "label", "valid_from": first},
+            {"id": 2, "known_place_id": 2, "family": "outdoors", "confidence": 0.7, "source": "rule", "valid_from": first}]
+
+
+def _ml_place_groupings(days):
+    return [{"week": "2030-W01", "method": "kmeans-4", "n_groups": 4, "n_places": 24, "steadiness": 0.72,
+             "agreement": 0.8, "groups_json": "{}"}]
+
+
 def _ml_segments(days):
     dates = _novelty_dates(days)
     rows = []
@@ -382,6 +407,7 @@ def _ml_segments(days):
 
 TRIP_BUILDERS = {
     "ml_segments": _ml_segments,
+    "ml_stay_points": _ml_stay_points, "ml_place_types": _ml_place_types, "ml_place_groupings": _ml_place_groupings,
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
     "transactions": _transactions, "spend_notes": _spend_notes, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
