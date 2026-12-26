@@ -118,6 +118,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState(null)   // an action that changes stored data and asks first
   const [showMap, setShowMap] = useState(false)
+  const [ticked, setTicked] = useState([])       // the choices of an action that asks for several
   const [spot, setSpot] = useState({ name: '', type: '', radius_m: '' })
   const [cats, setCats] = useState({})
   const [pick, setPick] = useState({ category: '', sub_category: '' })
@@ -126,6 +127,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
 
   const acts = orderedActions(ex)
   const { chips, rest } = splitActions(ex)
+  const multi = chips.find((a) => a.id === panel && a.options)
   const sug = ex.suggestion || {}
   const [variant, conf] = confidenceBadge(sug.confidence)
   const money = severityLabel(item.severity)
@@ -242,6 +244,23 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
         </div>
       )}
 
+      {multi && (
+        <div className="rv-panel" role="group" aria-label={multi.label}>
+          <div className="dim" style={{ flexBasis: '100%', fontSize: 12 }}>Tick each way you travelled, two or more.</div>
+          {multi.options.map(([v, l]) => (
+            <label key={v} className="rv-tick">
+              <input type="checkbox" checked={ticked.includes(v)}
+                     onChange={() => setTicked(ticked.includes(v) ? ticked.filter((x) => x !== v) : [...ticked, v])} />
+              {l}
+            </label>
+          ))}
+          <div style={{ flexBasis: '100%', display: 'flex', gap: 8 }}>
+            <button className="btn btn-primary btn-sm" disabled={busy || ticked.length < 2}
+                    onClick={() => { setPanel(null); onAct(multi.id, { modes: ticked }) }}>Save</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
       <div className="rv-actions">
         {rest.map((a) => (
           <div key={a.id} className={`rv-action${a.suggested ? ' suggested' : ''}`}>
