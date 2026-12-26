@@ -19,15 +19,18 @@ from pathlib import Path
 
 OUT = Path(__file__).with_name("schema.sql")
 ORDER = {"table": 0, "index": 1, "view": 2}
+# Triggers left out on purpose: they only queue work for a background job the demo does not run.
+SKIPPED_TRIGGERS = ("trg_place_change_",)
 
 
 def read_objects(db_path: str) -> list[tuple[str, str, str]]:
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        return conn.execute(
+        rows = conn.execute(
             "SELECT type, name, sql FROM sqlite_master "
             "WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
+        return [r for r in rows if not (r[0] == "trigger" and r[1].startswith(SKIPPED_TRIGGERS))]
     finally:
         conn.close()
 
