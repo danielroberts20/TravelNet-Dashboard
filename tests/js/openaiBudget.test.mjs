@@ -45,3 +45,10 @@ test('a stale answer keeps the figures and says the refresh failed', () => {
   assert.match(d.note, /HTTP 429/)
   assert.match(d.note, /2026-12-03T10:00:00Z/)
 })
+
+test('parseAmount takes dollars and cents only', async () => {
+  const { parseAmount } = await import('../../src/openaiBudget.js')
+  assert.equal(parseAmount(' $12.50 '), 12.5)
+  assert.equal(parseAmount('0'), 0)
+  for (const bad of ['', '-1', '1e3', '12.345', 'ten', '10001']) assert.equal(parseAmount(bad), null, bad)
+})

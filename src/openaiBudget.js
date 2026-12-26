@@ -19,3 +19,16 @@ export function describeBudget(b) {
     asOf: b.as_of || null,
   }
 }
+
+/** The typed amount as a number of dollars ("$12.50" is fine), or null if it is not one. */
+export function parseAmount(text) {
+  const t = String(text ?? '').trim().replace(/^\$/, '')
+  if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t)) return null
+  const n = Number(t)
+  return n <= 10000 ? n : null
+}
+
+/** One past entry, without its date. */
+export function describeEntry(e) {
+  return e.kind === 'topup' ? `Added ${usd(e.amount)} (balance ${usd(e.balance)})` : `Balance set to ${usd(e.amount)}`
+}

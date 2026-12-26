@@ -1586,6 +1586,13 @@ def watchdog_status():
         return jsonify({"error": "Watchdog unavailable", "checks": {}})
 
 
+@app.route("/api/openai/budget", methods=["POST"])
+@login_required
+def openai_budget_update():
+    """Relay a balance entered on the Overview card; TravelNet validates and stores it."""
+    return _compute_relay("POST", "/metadata/openai-budget", json=request.get_json(silent=True) or {})
+
+
 @app.route("/api/openai/budget")
 @login_required
 def openai_budget():
