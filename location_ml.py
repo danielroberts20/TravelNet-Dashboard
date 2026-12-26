@@ -6,6 +6,7 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
     GET /api/location/ml/novelty      the movement novelty card
     GET /api/location/ml/phases       the trip phase timeline and the phase baselines
     GET /api/location/ml/routine      the routine model's latest day and how surprising recent days were
+    GET /api/location/ml/place_types  what each place is, and hours at stops by that for each week and leg
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
@@ -16,6 +17,7 @@ from datetime import date, timedelta
 from flask import jsonify  # type: ignore
 
 STRIP_DAYS = 30
+BUDGET_WEEKS = 8
 STRENGTH_DAYS = 14
 TOP_DAYS = 3
 WARMUP_DAYS = 28        # as TravelNet's ml/location/novelty/model.py
@@ -175,6 +177,60 @@ def build_routine(conn, table_exists) -> dict:
     return out
 
 
+def _hours(totals: dict) -> dict:
+    return {family: round(minutes / 60, 1) for family, minutes in totals.items()}
+
+
+def build_place_types(conn, table_exists) -> dict:
+    """Each place's type, and the time at stops by type for the latest weeks and for each leg."""
+    out = {"status": None, "places": [], "weeks": [], "legs": [], "grouping": None}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_place_types", "ml_stay_points", "known_places")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_place_types'").fetchone()
+    out["status"] = dict(status) if status else None
+
+    merged = dict(conn.execute("SELECT id, merged_into FROM known_places").fetchall())
+
+    def survivor(place):
+        seen = set()
+        while merged.get(place) is not None and place not in seen:
+            seen.add(place)
+            place = merged[place]
+        return place
+
+    out["places"] = [dict(r) for r in conn.execute(
+        "SELECT t.known_place_id AS id, k.label AS name, t.family, t.confidence, t.source FROM ml_place_types t "
+        "JOIN known_places k ON k.id = t.known_place_id "
+        "WHERE t.valid_to IS NULL AND k.merged_into IS NULL AND k.deleted_at IS NULL "
+        "ORDER BY t.family, k.label COLLATE NOCASE")]
+    family = {p["id"]: p["family"] for p in out["places"]}
+
+    periods = conn.execute("SELECT name, start_date, end_date FROM periods ORDER BY start_date").fetchall() \
+        if table_exists(conn, "periods") else []
+    weeks: dict[str, dict] = {}
+    legs: dict[tuple, dict] = {}
+    for day, minutes, place in conn.execute(
+            "SELECT local_date, duration_mins, known_place_id FROM ml_stay_points ORDER BY local_date"):
+        kind = family.get(survivor(place), "unknown")
+        week = _shift(day, -date.fromisoformat(day).weekday())
+        weeks.setdefault(week, {}).setdefault(kind, 0)
+        weeks[week][kind] += minutes or 0
+        leg = next(((start, name) for name, start, end in reversed(periods)
+                    if start <= day and (end is None or day <= end)), None)
+        if leg:
+            legs.setdefault(leg, {}).setdefault(kind, 0)
+            legs[leg][kind] += minutes or 0
+    out["weeks"] = [{"start": week, "hours": _hours(totals)} for week, totals in sorted(weeks.items())[-BUDGET_WEEKS:]]
+    out["legs"] = [{"name": name, "start": start, "hours": _hours(totals)}
+                   for (start, name), totals in sorted(legs.items(), reverse=True)]
+
+    if table_exists(conn, "ml_place_groupings"):
+        row = conn.execute("SELECT week, n_groups, n_places, steadiness, agreement FROM ml_place_groupings "
+                           "ORDER BY week DESC LIMIT 1").fetchone()
+        out["grouping"] = dict(row) if row else None
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required):
     """Add the model routes to ``app``."""
 
@@ -208,3 +264,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_routine():
         return _db_json(build_routine)
+
+    @app.route("/api/location/ml/place_types")
+    @login_required
+    def location_ml_place_types():
+        return _db_json(build_place_types)

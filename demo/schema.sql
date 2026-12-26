@@ -1879,3 +1879,24 @@ CREATE TABLE category_answers (
         created_at  TEXT NOT NULL,
         undone_at   TEXT
     );
+CREATE TABLE ml_place_types (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    known_place_id INTEGER NOT NULL,
+                    family         TEXT NOT NULL,
+                    confidence     REAL NOT NULL,
+                    source         TEXT NOT NULL CHECK (source IN ('rule', 'model', 'label')),
+                    run_id         INTEGER,
+                    valid_from     TEXT NOT NULL,
+                    valid_to       TEXT
+                );
+CREATE UNIQUE INDEX idx_ml_place_types_open ON ml_place_types(known_place_id) WHERE valid_to IS NULL;
+CREATE TABLE ml_place_groupings (
+                    week        TEXT PRIMARY KEY,
+                    method      TEXT NOT NULL,
+                    n_groups    INTEGER NOT NULL,
+                    n_places    INTEGER NOT NULL,
+                    steadiness  REAL NOT NULL,
+                    agreement   REAL,
+                    groups_json TEXT NOT NULL,
+                    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );

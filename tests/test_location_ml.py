@@ -129,3 +129,24 @@ def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
         ("settled", "Invented farm", True), ("moving", None, False)]
     assert out["baselines"] == [{"country_code": "AA", "country": None, "phase": "settled", "days": 9}]
     assert dashboard.app.test_client().get("/api/location/ml/phases").status_code != 200
+
+
+def test_place_types_budget_follows_merges_and_weeks(db, client):
+    empty = client.get("/api/location/ml/place_types").get_json()
+    assert empty["places"] == [] and empty["weeks"] == []
+    for place, name, merged in ((1, "Base", None), (2, "Old pin", 3), (3, "Cafe", None)):
+        db.execute("INSERT INTO known_places (id, label, latitude, longitude, first_seen, merged_into) "
+                   "VALUES (?, ?, 1, 1, ?, ?)", (place, name, day(0), merged))
+    for place, family, closed in ((1, "sleep", None), (3, "work", day(1)), (3, "food", None)):
+        db.execute("INSERT INTO ml_place_types (known_place_id, family, confidence, source, valid_from, valid_to) "
+                   "VALUES (?, ?, 0.7, 'rule', ?, ?)", (place, family, day(0), closed))
+    for n, place, mins in ((0, 1, 480), (0, 2, 60), (7, 3, 30), (7, None, 90)):
+        db.execute("INSERT INTO ml_stay_points (start_ts, end_ts, local_date, tz, lat, lon, duration_mins, "
+                   "known_place_id, feature_version) VALUES (?, ?, ?, 'UTC', 1, 1, ?, ?, 1)",
+                   (f"{day(n)}T{mins % 24:02d}:00:00Z", f"{day(n)}T23:00:00Z", day(n), mins, place))
+    db.execute("INSERT INTO periods (name, kind, start_date) VALUES ('Leg one', 'travel', ?)", (day(3),))
+    db.commit()
+    out = client.get("/api/location/ml/place_types").get_json()
+    assert [(p["name"], p["family"]) for p in out["places"]] == [("Cafe", "food"), ("Base", "sleep")]
+    assert [w["hours"] for w in out["weeks"]] == [{"sleep": 8.0, "food": 1.0}, {"food": 0.5, "unknown": 1.5}]
+    assert [(leg["name"], leg["hours"]) for leg in out["legs"]] == [("Leg one", {"food": 0.5, "unknown": 1.5})]
