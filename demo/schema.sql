@@ -792,6 +792,16 @@ CREATE TABLE mood_labels (
                     UNIQUE(som_id, label)
                 );
 
+CREATE TABLE openai_credit_entries (
+                    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                    set_at         TEXT NOT NULL,
+                    kind           TEXT NOT NULL CHECK (kind IN ('set','topup')),
+                    amount         REAL NOT NULL,
+                    balance        REAL NOT NULL,
+                    since_day      TEXT NOT NULL,
+                    spent_baseline REAL NOT NULL DEFAULT 0
+                );
+
 CREATE TABLE periods (
                     id             INTEGER PRIMARY KEY AUTOINCREMENT,
                     name           TEXT NOT NULL,
@@ -1009,7 +1019,7 @@ CREATE TABLE spend_notes (
     matched_tx_id    TEXT,
     matched_tx_source   TEXT,
     matched_tx_currency TEXT
-, match_method TEXT, matched_at TEXT, matched_table TEXT);
+, match_method TEXT, matched_at TEXT, matched_table TEXT, edited_at TEXT, deleted_at TEXT, original_description TEXT);
 
 CREATE TABLE state_of_mind (
                     id              TEXT PRIMARY KEY,
@@ -1828,4 +1838,8 @@ CREATE VIEW place_weather AS
                     ON  ROUND(p.lat_snap, 1) = d.latitude
                     AND ROUND(p.lon_snap, 1) = d.longitude
                     AND DATE(h.timestamp) = d.date;
+
+CREATE VIEW sleep_night_labels AS
+                SELECT ref_key AS night, value AS issue, created_at FROM ml_labels
+                WHERE kind = 'low_sleep' AND superseded_by IS NULL;
 
