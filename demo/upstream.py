@@ -577,6 +577,12 @@ class FakeRequests:
                 return {"sub_places": []}
             if re.fullmatch(r"/upload/places/\d+/sub-places", path):
                 return {"sub_places": [], "parent_radius_m": 150}
+            if m := re.fullmatch(r"/upload/places/(\d+)/stops", path):
+                rows = db.execute("SELECT kp.latitude, kp.longitude, v.arrived_at, v.duration_mins FROM place_visits_cleaned v "
+                                  "JOIN known_places kp ON kp.id = v.known_place_id WHERE v.known_place_id = ? "
+                                  "AND v.departed_at IS NOT NULL ORDER BY v.arrived_at", (int(m[1]),)).fetchall()
+                return {"stops": [{"latitude": r["latitude"] + (i % 5 - 2) * 0.00008, "longitude": r["longitude"] + (i % 3 - 1) * 0.0001,
+                                   "from": r["arrived_at"], "minutes": r["duration_mins"] or 10} for i, r in enumerate(rows)]}
             if m := re.fullmatch(r"/upload/places/(\d+)/visits", path):
                 rows = db.execute("SELECT id, arrived_at, departed_at, duration_mins, notes FROM place_visits_cleaned "
                                   "WHERE known_place_id = ? ORDER BY arrived_at DESC", (int(m[1]),)).fetchall()

@@ -2,20 +2,22 @@
 //
 // What it shows depends on what you picked in the list:
 //   - ticked places (two or more): their circles, and which of them overlap (and by how much)
-//   - one selected place: its circle and its sub-places
+//   - one selected place: its circle and its sub-places, and (ticked in Layers) a dot for every stop there
 //   - nothing: every place, so you can find one
 // "Adjust on map" (a place) or "Move on map" (a sub-place) turns one circle into handles: drag the
 // centre, drag the edge for the radius, then Save. Right-click or long-press adds a place or sub-place there.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import TravelMap from '../../components/map/TravelMap'
 import { destination, overlaps, placesContaining } from '../../components/map/geo'
+import { stopPoints } from './stops'
 import { apiFetch } from '../../api'
 
 const MAP_HEIGHT = 'clamp(260px, 42vh, 460px)'
-const MAP_TOGGLES = ['places', 'subs']
+const MAP_TOGGLES = ['places', 'subs', 'stops']
 const SUB_MAX_M = 500
 const PLACE_MIN_M = 25
 const PLACE_MAX_M = 3000
+const NO_POINTS = []
 
 const radiusOf = (p) => p.effective_radius_m ?? p.radius_m ?? 500
 const nameOf = (p) => p.label || `Place ${p.id}`
@@ -88,6 +90,29 @@ export function PlacesMap({
 
   const checked = useMemo(() => places.filter(p => checkedIds.includes(p.id)), [places, checkedIds])
   const multi = checked.length >= 2
+
+  // Stops at the selected place: only fetched while ticked in Layers, and kept with the id they belong to.
+  const [stopsOn, setStopsOn] = useState(false)
+  const [stops, setStops] = useState(null)   // {id, list} or {id, error}
+  const stopsId = stopsOn && !multi ? selected?.id ?? null : null
+  useEffect(() => {
+    if (stopsId == null) return undefined
+    let stale = false
+    setStops(null)
+    apiFetch(`/api/places/${stopsId}/stops`)
+      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(errText(d)); return d })
+      .then(d => { if (!stale) setStops({ id: stopsId, list: d.stops }) })
+      .catch(e => { if (!stale) setStops({ id: stopsId, error: e.message }) })
+    return () => { stale = true }
+  }, [stopsId])
+  const loaded = stopsId != null && stops?.id === stopsId ? stops : null
+  const points = useMemo(() => (loaded?.list ? stopPoints(loaded.list, selected?.timezone) : NO_POINTS),
+    [loaded, selected?.timezone])
+  const stopsNote = !stopsOn || multi ? null
+    : stopsId == null ? 'select a place to see stops'
+    : !loaded ? 'loading stops…'
+    : loaded.error ? `stops failed: ${loaded.error}`
+    : `${points.length} stop${points.length === 1 ? '' : 's'}`
 
   // What is being edited, resolved to a name, a starting circle and the default radius.
   const target = useMemo(() => {
@@ -170,7 +195,7 @@ export function PlacesMap({
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 8, padding: 10, marginBottom: 16 }}>
       <TravelMap
-        places={shownPlaces} subPlaces={shownSubs} edit={edit}
+        places={shownPlaces} subPlaces={shownSubs} edit={edit} points={points} onStops={setStopsOn}
         fitTo={fitTo} fitKey={fitKey} contextMenu={contextMenu}
         onPlaceClick={id => { if (!editTarget) onSelect(id) }}
         height={MAP_HEIGHT} toggles={MAP_TOGGLES}
@@ -180,6 +205,7 @@ export function PlacesMap({
           <span><span style={{ color: '#3d8ef0' }}>◯</span> {multi ? 'ticked' : 'selected'}</span>
           {!multi && <span><span style={{ color: '#34c47c' }}>◯</span> place</span>}
           {!multi && <span><span style={{ color: '#b78cf2' }}>◌</span> sub-place</span>}
+          {stopsNote && <span><span style={{ color: '#f0b83d' }}>●</span> {stopsNote}</span>}
           <span style={{ color: '#5a6480' }}>right-click / long-press to add</span>
         </div>
       </TravelMap>

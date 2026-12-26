@@ -144,7 +144,8 @@ function trackFeatures(segments, smooth) {
  * @param {Array<{latitude, longitude, radius_m, label?}>} [props.stays]
  * @param {Array<{id, latitude, longitude, effective_radius_m, label?, selected?}>} [props.places]
  * @param {Array<{id, latitude, longitude, radius_m, name?}>} [props.subPlaces] named from zoom 15
- * @param {Array<'places'|'subs'|'stays'>} [props.toggles] circle kinds to offer in a Layers menu (no menu if empty)
+ * @param {Array<'places'|'subs'|'stays'|'stops'>} [props.toggles] layers to offer in a Layers menu (no menu if empty)
+ * @param {(on: boolean) => void} [props.onStops] told whether Stops is ticked; the caller loads and passes the points
  * @param {Array<{latitude, longitude, label?, name?, color?}>} [props.points] label = popup on click, name = always shown
  * @param {Array<[lon, lat]>} [props.rawPoints] every GPS point, as small dots
  * @param {(on: boolean) => void} [props.onAllGps] offers "All GPS points" in Layers and reports its state
@@ -162,7 +163,7 @@ export default function TravelMap({
   segments = [], stays = [], places = [], subPlaces = [], points = [], latest = null, edit = null, preview = null,
   contextMenu = null, onPlaceClick = null, placePopup = null, fitTo = null, fitKey = null, timeZone = null,
   smooth = true, scrubber = false, height = 300, theme = 'dark', style = {}, maxFitZoom = 16, children = null, onReady = null,
-  toggles = NO_TOGGLES, rawPoints = NO_TOGGLES, onAllGps = null,
+  toggles = NO_TOGGLES, rawPoints = NO_TOGGLES, onAllGps = null, onStops = null,
 }) {
   const { fmt } = useTime()
   const wrapRef = useRef(null)
@@ -176,6 +177,8 @@ export default function TravelMap({
   const [layersOpen, setLayersOpen] = useState(false)
   const setPref = (key, value) => setPrefs(p => { const next = { ...p, [key]: value }; savePrefs(next); return next })
   const toggleKey = toggles.join(',')
+  const stopsOn = toggles.includes('stops') && prefs.stops
+  useEffect(() => { onStops?.(stopsOn) }, [stopsOn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Latest props for handlers registered once with the map.
   const live = useRef({})
