@@ -167,7 +167,9 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   const finance = domain === 'finance'
   const snoozedView = finance && view === 'snoozed'
   const query = `domain=${domain}&status=open&limit=100${finance ? '&order=severity' : ''}${snoozedView ? '&snoozed=only' : ''}`
-  const { data, error, loading, reload } = usePolling(`/api/review-queue?${query}`, 30000)
+  const [updating, setUpdating] = useState(false)   // places changed and their cards are being worked out again
+  const { data, error, loading, reload } = usePolling(`/api/review-queue?${query}`, updating ? 4000 : 30000)
+  useEffect(() => setUpdating(!!data?.updating), [data])
   const [busy, setBusy] = useState(null)
   const [undo, setUndo] = useState(null)        // { kind: 'item'|'batch', id, label } for 10 seconds after an action
   const undoTimer = useRef(null)
@@ -219,13 +221,15 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   const run = async (item, action, params, note) => {
     setBusy(item.id)
     try {
-      const r = await post(`/api/review-queue/${item.id}/action`, actionBody(action, params, note))
+      const expected = item.domain === 'location' ? item.explanation?.hash : null
+      const r = await post(`/api/review-queue/${item.id}/action`, actionBody(action, params, note, expected))
       if (r.error || r.detail) throw new Error(r.error || r.detail)
       offerUndo('item', r.action_id, doneLabel(action))
       setOffer(r.rule_offer || null)
       await changed()
     } catch (e) {
       showToast(`Not saved: ${e.message}`, 'var(--red)')
+      await reload()      // show the card as it is now
     } finally {
       setBusy(null)
     }
@@ -392,7 +396,8 @@ export default function ReviewQueue({ domain, actions, onChange }) {
 
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the review queue: {error}</span></Card>
   if (loading) return <div className="dim">Loading…</div>
-  if (shown.length === 0) return <div className="rv-list">{switcher}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
+  const updatingNote = updating && <div className="dim" role="status" style={{ marginBottom: 8 }}>Updating cards…</div>
+  if (shown.length === 0) return <div className="rv-list">{switcher}{updatingNote}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
 
   const selectable = finance && !snoozedView
   const mismatchIds = mismatches.map((i) => i.id)
@@ -414,6 +419,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   return (
     <div className="rv-list">
       {switcher}
+      {updatingNote}
       {keysHint}
       {offerBar}
       {selectBar}
