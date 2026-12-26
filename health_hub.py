@@ -66,6 +66,15 @@ def _offset_seconds(now: datetime, tz: ZoneInfo) -> int:
     return int(now.astimezone(tz).utcoffset().total_seconds())
 
 
+def _sleep_issues(conn) -> dict:
+    """Nights the owner said the watch only partly recorded, {local date the night ended: issue}. Their totals are
+    unknown, not low. TravelNet's ``sleep_night_labels`` view holds the answers; empty before it exists."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'sleep_night_labels'").fetchone():
+        return {}
+    return {r["night"]: r["issue"] for r in conn.execute(
+        "SELECT night, issue FROM sleep_night_labels WHERE issue IN ('watch_died', 'watch_off')")}
+
+
 def _sleep_night(conn, has, end_before: str | None = None):
     """The most recent sleep session: asleep hours by stage, from the latest end back through a 16-hour window."""
     if not has("health_sleep"):
@@ -140,6 +149,9 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
                          "FROM health_heart_rate WHERE timestamp >= ?", (today,)).fetchone()
         t["heart_rate"] = dict(r) if r and r["n"] else None
     t["sleep"] = _sleep_night(conn, has)
+    if t["sleep"]:
+        night = _parse(t["sleep"]["ended"]).astimezone(tz).date().isoformat()
+        t["sleep"]["issue"] = _sleep_issues(conn).get(night)
     out["today"] = t
 
     # workouts and mood
@@ -208,6 +220,11 @@ def build_trends(conn, table_exists, days: int = TREND_DAYS, now: datetime | Non
                 key = {"Deep": "deep_h", "REM": "rem_h", "Core": "core_h"}.get(r["stage"])
                 if key:
                     row[key] = round(row.get(key, 0) + (r["h"] or 0), 2)
+        for night, issue in _sleep_issues(conn).items():    # a partly recorded night is left out, not drawn as short
+            if night in series:
+                for key in ("sleep_h", "deep_h", "rem_h", "core_h"):
+                    series[night].pop(key, None)
+                series[night]["sleep_issue"] = issue
     return {"days": [series[k] for k in sorted(series)], "timezone": str(tz)}
 
 

@@ -31,7 +31,7 @@ export default function Health() {
     try {
       const r = await apiJson('/api/health/scan', { method: 'POST' })
       if (r.error || r.detail) throw new Error(r.error || r.detail)
-      const n = (r.hr_spikes?.raised || 0) + (r.sleep_overlaps?.raised || 0)
+      const n = (r.hr_spikes?.raised || 0) + (r.sleep_overlaps?.raised || 0) + (r.low_sleep?.raised || 0)
       showToast(n ? `Scan done: ${n} new item${n === 1 ? '' : 's'} to review` : 'Scan done: nothing new', 'var(--green)')
       reloadSummary()
     } catch (e) {

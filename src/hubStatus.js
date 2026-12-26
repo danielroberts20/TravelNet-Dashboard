@@ -283,9 +283,12 @@ export function healthSyncCard(latest, now = Date.now()) {
   return { status: freshness(ts, 6, 24, now), value: agoLabel(ts, now), sub: key === 'heart_rate' ? 'heart rate' : 'measurements' }
 }
 
-/** Last night's sleep: under six hours is worth a note, under four is poor. */
+export const SLEEP_ISSUES = { watch_died: 'Watch died mid-sleep', watch_off: 'Watch was taken off' }
+
+/** Last night's sleep: under six hours is worth a note, under four is poor. A partly recorded night is neither. */
 export function sleepCard(sleep) {
   if (!sleep) return { status: STATUS.UNKNOWN, value: 'No sleep recorded', sub: '' }
+  if (sleep.issue) return { status: STATUS.UNKNOWN, value: 'Partly recorded', sub: SLEEP_ISSUES[sleep.issue] || '' }
   const st = sleep.stages || {}
   const bits = ['Deep', 'REM', 'Core'].filter((k) => st[k]).map((k) => `${k.toLowerCase()} ${hoursLabel(st[k])}`)
   return {
