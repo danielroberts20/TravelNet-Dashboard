@@ -460,6 +460,24 @@ CREATE TABLE known_places (
                     current_visit_id INTEGER REFERENCES place_visits(id)
                 , deleted_at TEXT, radius_m INTEGER, merged_into INTEGER REFERENCES known_places(id));
 
+CREATE TABLE location_clean_days (
+                    date             TEXT PRIMARY KEY,   -- UTC day
+                    fixes            INTEGER NOT NULL,
+                    spikes           INTEGER NOT NULL,
+                    classifier_hits  INTEGER,            -- fixes the classifier would remove
+                    still_hours      INTEGER,            -- hours slept through; NULL until the day has step data
+                    still_raw_m      REAL,               -- movement recorded in them: all of it false
+                    still_clean_m    REAL,
+                    foot_raw_m       REAL,               -- distance on foot
+                    foot_clean_m     REAL,
+                    pedometer_m      REAL,
+                    trips            INTEGER,            -- real short trips out of a place and back
+                    trips_kept       INTEGER,
+                    trips_classifier INTEGER,            -- kept if the classifier were allowed to remove fixes
+                    params_id        TEXT NOT NULL,
+                    computed_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+
 CREATE TABLE location_noise (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 overland_id INTEGER NOT NULL REFERENCES location_overland(id) ON DELETE CASCADE,
@@ -509,6 +527,15 @@ CREATE TABLE location_shortcuts (
                 created_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
                 UNIQUE(timestamp, device)
             );
+
+CREATE TABLE location_track_clean (
+                    overland_id INTEGER PRIMARY KEY REFERENCES location_overland(id) ON DELETE CASCADE,
+                    latitude    REAL NOT NULL,      -- a still stretch is collapsed to its median point
+                    longitude   REAL NOT NULL,
+                    moving      INTEGER NOT NULL,   -- 1 = moving, 0 = still
+                    spike       INTEGER NOT NULL,   -- 1 = out-and-back the reported speed cannot explain; leave it out
+                    misplaced   REAL                -- the classifier's chance that the fix is misplaced (logged only)
+                );
 
 CREATE TABLE location_track_smoothed (
                 overland_id INTEGER PRIMARY KEY REFERENCES location_overland(id) ON DELETE CASCADE,
