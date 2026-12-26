@@ -68,7 +68,8 @@ const SORTS = {
   } },
 }
 
-function PlaceItem({ place, selected, onClick, checked, onCheck }) {
+function PlaceItem({ place, selected, onClick, checked, onCheck, query }) {
+  const matched = query ? (place.sub_place_names ?? []).filter(n => n.toLowerCase().includes(query)) : []
   const dur = formatDuration(place.total_time_mins)
   return (
     <div
@@ -99,6 +100,14 @@ function PlaceItem({ place, selected, onClick, checked, onCheck }) {
         }}>
           {place.display_name ?? <em>Not geocoded</em>}
         </div>
+        {matched.length > 0 && (
+          <div style={{
+            fontSize: '11px', color: '#b78cf2', marginTop: '2px',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}>
+            Sub-place: {matched.join(', ')}
+          </div>
+        )}
         <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginTop: '2px' }}>
           {place.visit_count} visit{place.visit_count !== 1 ? 's' : ''}
           {dur ? ` · ${dur}` : ''}
@@ -344,7 +353,7 @@ function subToForm(sp) {
   }
 }
 
-function SubPlaces({ place, showToast, reloadKey, onSubsChange, onEditOnMap }) {
+function SubPlaces({ place, showToast, reloadKey, onSubsChange, onEditOnMap, onNames, query }) {
   const [subs, setSubs]       = useState(null)
   const [types, setTypes]     = useState([])
   const [parentRadius, setParentRadius] = useState(null)
@@ -357,7 +366,10 @@ function SubPlaces({ place, showToast, reloadKey, onSubsChange, onEditOnMap }) {
     load()
   }, [place.id, reloadKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { onSubsChange?.(subs ?? []) }, [subs]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    onSubsChange?.(subs ?? [])
+    if (subs) onNames?.(subs.map(s => s.name))   // keeps the list search current after an add, rename or archive
+  }, [subs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function load() {
     try {
@@ -442,6 +454,8 @@ function SubPlaces({ place, showToast, reloadKey, onSubsChange, onEditOnMap }) {
                 <div key={sp.id} style={{
                   display: 'flex', justifyContent: 'space-between', gap: '12px',
                   padding: '8px 0', borderBottom: '1px solid var(--border2)',
+                  ...(query && sp.name.toLowerCase().includes(query)
+                    ? { background: 'var(--accent-lo)', boxShadow: '0 0 0 4px var(--accent-lo)' } : {}),
                 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '13px', color: 'var(--text-hi)' }}>
@@ -566,7 +580,7 @@ function DeletePlaceModal({ place, open, onClose, onDeleted }) {
   )
 }
 
-function DetailPanel({ place, onPlaceUpdate, onDeleted, subs, onSubsChange, subsReloadKey, onEditOnMap }) {
+function DetailPanel({ place, onPlaceUpdate, onDeleted, subs, onSubsChange, subsReloadKey, onEditOnMap, query }) {
   const { fmt } = useTime()
   const { Toast, showToast }    = useToast()
   const [labelInput, setLabel]  = useState(place.label ?? '')
@@ -751,7 +765,8 @@ function DetailPanel({ place, onPlaceUpdate, onDeleted, subs, onSubsChange, subs
       </div>
 
       <SubPlaces place={place} showToast={showToast} reloadKey={subsReloadKey} onSubsChange={onSubsChange}
-        onEditOnMap={sp => onEditOnMap({ kind: 'sub', id: sp.id })} />
+        onEditOnMap={sp => onEditOnMap({ kind: 'sub', id: sp.id })} query={query}
+        onNames={names => onPlaceUpdate({ id: place.id, sub_place_names: names, sub_place_count: names.length })} />
 
       {/* Visit history */}
       <div style={{ borderTop: '1px solid var(--border2)', paddingTop: '16px' }}>
@@ -901,7 +916,7 @@ export default function Places({ embedded = false }) {
     .filter(p => !noNotesOnly || !p.notes)
     .filter(p => !hasSubsOnly || (p.sub_place_count ?? 0) > 0)
     .filter(p => !subsNoCoordsOnly || (p.sub_places_missing_coords ?? 0) > 0)
-    .filter(p => q === '' || [String(p.id), p.label, p.notes, p.display_name]
+    .filter(p => q === '' || [String(p.id), p.label, p.notes, p.display_name, ...(p.sub_place_names ?? [])]
       .some(v => v && String(v).toLowerCase().includes(q)))
     .sort(SORTS[sortKey].cmp)
 
@@ -957,7 +972,7 @@ export default function Places({ embedded = false }) {
                 type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Search label, notes, address, ID"
+                placeholder="Search label, sub-place, notes, address, ID"
                 onFocus={e => e.target.style.borderColor = 'var(--accent)'}
                 onBlur={e => e.target.style.borderColor = 'var(--border2)'}
               />
@@ -1020,6 +1035,7 @@ export default function Places({ embedded = false }) {
                     <PlaceItem
                       key={p.id}
                       place={p}
+                      query={q}
                       selected={selectedId === p.id}
                       onClick={() => selectPlace(p.id)}
                       checked={checkedIds.includes(p.id)}
@@ -1034,7 +1050,7 @@ export default function Places({ embedded = false }) {
         <div>
           {selectedPlace
             ? <DetailPanel key={selectedId} place={selectedPlace} onPlaceUpdate={updatePlace} onDeleted={handleDeleted}
-                subs={selectedSubs} onSubsChange={setSelectedSubs} subsReloadKey={subsReloadKey}
+                subs={selectedSubs} onSubsChange={setSelectedSubs} subsReloadKey={subsReloadKey} query={q}
                 onEditOnMap={t => { setEditTarget(t); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
             : (
               <div style={{
