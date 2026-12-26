@@ -135,12 +135,14 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const manual = (item.payload && item.payload.manual) || {}
   const [form, setForm] = useState(null)
   const [trip, setTrip] = useState({})             // the flight details form
+  const [typed, setTyped] = useState('')           // a figure read off another app
 
   const acts = orderedActions(ex)
   const { chips, rest } = splitActions(ex)
   const multi = chips.find((a) => a.id === panel && a.options)
   const sug = ex.suggestion || {}
   const flying = acts.find((a) => a.id === panel && a.needs && a.needs.includes('flight'))
+  const typing = acts.find((a) => a.id === panel && a.needs && a.needs.includes('value'))
   const [variant, conf] = confidenceBadge(sug.confidence)
   const money = severityLabel(item.severity)
 
@@ -167,6 +169,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
     } else if (needsInput(a, a.suggested ? sug : null)) {
       setPanel(a.id)
       if (a.needs.includes('flight')) setTrip({ ...a.defaults })
+      if (a.needs.includes('value')) setTyped('')
       if (a.needs.includes('name')) setSpot((s) => ({ ...s, radius_m: (a.defaults && a.defaults.radius_m) || '' }))
       if (a.id === 'snooze') setUntil((a.defaults && a.defaults.until) || 'next_upload')
     } else {
@@ -320,6 +323,14 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
           </div>
+        </form>
+      )}
+      {typing && (
+        <form className="rv-panel" onSubmit={(e) => { e.preventDefault(); if (!typed.trim()) return; setPanel(null); onAct(typing.id, { value: typed.trim() }) }}>
+          <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={20} aria-label={typing.label}
+                 placeholder={(typing.defaults && typing.defaults.placeholder) || 'Value'} />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !typed.trim()}>Save</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
         </form>
       )}
       {['rename', 'rename_first', 'rename_second'].includes(panel) && (

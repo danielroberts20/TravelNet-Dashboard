@@ -278,6 +278,7 @@ def test_review_card_routes_pass_errors_through(client):
 
 
 @pytest.mark.parametrize("action,params", [
+    ("different", {"value": "7h 32m"}),                                       # a figure read from Apple Health
     ("mode_mixed", {"modes": ["walk", "train"]}),                              # a journey done in more than one way
     ("name_spot", {"name": "Library", "type": "study", "radius_m": 40}),        # a new spot from a location card
 ])
