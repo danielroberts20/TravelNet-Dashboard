@@ -320,7 +320,7 @@ export default function Overview() {
       )}
 
 
-      <OpenAiBudgetCard budget={openaiBudget} />
+      <OpenAiBudgetCard budget={openaiBudget} onSaved={setOpenaiBudget} />
       <ComputePcCard />
 
       {/* Backup summary */}

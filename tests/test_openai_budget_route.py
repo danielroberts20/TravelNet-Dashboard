@@ -49,3 +49,14 @@ def test_upstream_errors_become_a_short_error_object(client):
     with patch.object(dashboard.requests, "get", side_effect=ConnectionError("secret-host:1234 refused")):
         out = client.get("/api/openai/budget").get_json()
     assert out == {"configured": True, "error": "TravelNet unavailable"} and "secret-host" not in str(out)
+
+
+def test_saving_a_balance_is_relayed_and_guarded(client):
+    body = {"mode": "set", "amount": 12.5}
+    with patch.object(dashboard.requests, "request", return_value=reply(200, GOOD)) as req:
+        assert client.post("/api/openai/budget", json=body).status_code == 403     # no X-Requested-With header
+        assert not req.called
+        r = client.post("/api/openai/budget", json=body, headers={"X-Requested-With": "XMLHttpRequest"})
+    assert r.status_code == 200 and r.get_json() == GOOD
+    assert req.call_args[0][0] == "POST" and req.call_args[0][1].endswith("/metadata/openai-budget")
+    assert req.call_args.kwargs["json"] == body
