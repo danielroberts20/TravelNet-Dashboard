@@ -38,9 +38,13 @@ const CONFIDENCE = {
   low: ['dim', 'Low confidence'],
 }
 
-const ORDER = ['accept_api', 'accept_statement', 'confirm_category', 'set_category', 'confirm_unusual', 'edit', 'dismiss', 'snooze', 'ask_later']
+const ORDER = ['accept_api', 'accept_statement', 'confirm_category', 'set_category', 'confirm_unusual', 'edit', 'replace_entry', 'add_flight', 'edit_flight', 'not_a_flight', 'dismiss', 'snooze', 'ask_later']
 
 const DONE = {
+  add_flight: 'Added the flight',
+  edit_flight: 'Added the flight',
+  replace_entry: 'Replaced your entry',
+  not_a_flight: 'Marked as not a flight',
   accept_api: 'Accepted the API version',
   accept_statement: 'Accepted the statement version',
   edit: 'Edited the ledger row',

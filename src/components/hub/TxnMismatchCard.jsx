@@ -106,6 +106,16 @@ function loadCategories() {
   return categoryList
 }
 
+const IATA = { required: true, maxLength: 3, pattern: '[A-Za-z]{3}', autoCapitalize: 'characters' }
+const FLIGHT_FIELDS = [
+  ['origin_iata', 'From (airport code)', IATA],
+  ['destination_iata', 'To (airport code)', IATA],
+  ['departed_at', 'Left (local time there)', { type: 'datetime-local', required: true }],
+  ['arrived_at', 'Landed (local time there)', { type: 'datetime-local', required: true }],
+  ['airline', 'Airline (optional)', { maxLength: 80 }],
+  ['flight_number', 'Flight number (optional)', { maxLength: 80 }],
+]
+
 export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null, keyMode = null }) {
   const ex = item.explanation
   const [fold, setFold] = useState(false)
@@ -124,11 +134,13 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
   const [pick, setPick] = useState({ category: '', sub_category: '' })
   const manual = (item.payload && item.payload.manual) || {}
   const [form, setForm] = useState(null)
+  const [trip, setTrip] = useState({})             // the flight details form
 
   const acts = orderedActions(ex)
   const { chips, rest } = splitActions(ex)
   const multi = chips.find((a) => a.id === panel && a.options)
   const sug = ex.suggestion || {}
+  const flying = acts.find((a) => a.id === panel && a.needs && a.needs.includes('flight'))
   const [variant, conf] = confidenceBadge(sug.confidence)
   const money = severityLabel(item.severity)
 
@@ -154,6 +166,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
       setEditing(true)
     } else if (needsInput(a, a.suggested ? sug : null)) {
       setPanel(a.id)
+      if (a.needs.includes('flight')) setTrip({ ...a.defaults })
       if (a.needs.includes('name')) setSpot((s) => ({ ...s, radius_m: (a.defaults && a.defaults.radius_m) || '' }))
       if (a.id === 'snooze') setUntil((a.defaults && a.defaults.until) || 'next_upload')
     } else {
@@ -168,7 +181,7 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
     const a = acts.find((x) => x.id === cmd.type)
     if (!a) return
     if (cmd.type === 'set_category') openCategory()
-    else if (cmd.type === 'edit' || a.confirm || (a.needs && a.needs.includes('name'))) start(a)
+    else if (cmd.type === 'edit' || a.confirm || (a.needs && (a.needs.includes('name') || a.needs.includes('flight')))) start(a)
     else if (cmd.type === 'dismiss') { setPanel('dismiss'); if (sug.action === 'dismiss' && sug.params && sug.params.reason) setReason(sug.params.reason) }
     else if (cmd.type === 'snooze') { setPanel('snooze'); setUntil((a.defaults && a.defaults.until) || 'next_upload') }
     // On a phone the form is far below the card's top: bring it into view.
@@ -293,6 +306,20 @@ export default function TxnMismatchCard({ item, busy, onAct, onUndo, cmd = null,
                     placeholder="Why was it unusual? (optional)" maxLength={300} aria-label="Note" />
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+        </form>
+      )}
+      {flying && (
+        <form className="rv-panel rv-flight" aria-label={flying.label}
+              onSubmit={(e) => { e.preventDefault(); setPanel(null); onAct(flying.id, trip) }}>
+          {FLIGHT_FIELDS.map(([key, label, props]) => (
+            <label key={key}>{label}
+              <input value={trip[key] || ''} onChange={(e) => setTrip({ ...trip, [key]: e.target.value })} {...props} />
+            </label>
+          ))}
+          <div className="rv-flight-actions">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>Save</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel(null)}>Cancel</button>
+          </div>
         </form>
       )}
       {panel === 'rename' && (
