@@ -1187,6 +1187,8 @@ td:hover { white-space: normal; word-break: break-all; }
 .rv-actions { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .rv-chips { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .rv-chips .btn { min-height: 44px; }
+.rv-panel .rv-tick { flex: 0 0 auto; width: auto; justify-content: flex-start; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; cursor: pointer; }
+.rv-panel .rv-tick input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; }
 .rv-chips .rv-chip-hint { border-color: var(--yellow); background: var(--yellow-lo); }
 .rv-action { display: grid; grid-template-columns: minmax(190px, 260px) 1fr; gap: 4px 12px; align-items: start; }
 .rv-action.suggested { padding: 8px; border: 1px solid var(--border2); border-radius: 6px; background: var(--yellow-lo); }
