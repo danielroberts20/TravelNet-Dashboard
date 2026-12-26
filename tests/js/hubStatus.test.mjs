@@ -258,5 +258,5 @@ test('attentionItems: transactions use the monthly-export limit, not 48 h', () =
 test("a partly recorded night is neither poor nor short", () => {
   const card = sleepCard({ hours: 1.5, stages: { Core: 1.5 }, issue: "watch_died" })
   assert.equal(card.status, STATUS.UNKNOWN)
-  assert.equal(card.sub, "Watch died mid-sleep")
+  assert.equal(card.value, "Watch died")
 })

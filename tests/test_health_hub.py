@@ -235,3 +235,15 @@ def test_a_partly_recorded_night_is_marked_and_left_out_of_trends(db):
     assert summary(db)["today"]["sleep"]["issue"] == "watch_died"
     row = next(r for r in run(db, health_hub.build_trends, 14, NOW)["days"] if r["day"] == night)
     assert row["sleep_issue"] == "watch_died" and "sleep_h" not in row
+
+
+def test_a_flagged_night_accounts_for_a_recent_watch_gap(db):
+    db.execute("CREATE TABLE fake_labels (night TEXT, issue TEXT)")
+    db.execute("CREATE VIEW sleep_night_labels AS SELECT night, issue FROM fake_labels")
+    for start_h, group in ((30, "watch_vitals"), (24 * 9, "watch_vitals"), (30, "other")):
+        db.execute("INSERT INTO health_gap_events (group_key, metrics, window_start, status, critical, first_seen, last_seen) "
+                   "VALUES (?, '{}', ?, 'open', 1, ?, ?)", (group, ts(start_h), ts(start_h), ts(start_h)))
+    assert summary(db)["gaps"]["critical_open"] == 3
+    db.execute("INSERT INTO fake_labels VALUES (?, 'watch_died')", (ts(8)[:10],))
+    gaps = summary(db)["gaps"]
+    assert (gaps["critical_open"], gaps["explained"], gaps["open"]) == (2, 1, 3)

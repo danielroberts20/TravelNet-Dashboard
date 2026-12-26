@@ -18,7 +18,7 @@ Days are in the current trip time zone (the latest ``transition_timezone`` row, 
 "last night" follow where you are rather than UTC.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import jsonify, request  # type: ignore
@@ -73,6 +73,19 @@ def _sleep_issues(conn) -> dict:
         return {}
     return {r["night"]: r["issue"] for r in conn.execute(
         "SELECT night, issue FROM sleep_night_labels WHERE issue IN ('watch_died', 'watch_off')")}
+
+
+def _explained_gaps(conn, tz: ZoneInfo, now: datetime) -> int:
+    """Open critical watch gaps that a flagged night accounts for: they began on the night's date or in the two days
+    before it, and that night was in the last three days. Older than that, an open gap is its own problem again."""
+    today = now.astimezone(tz).date()
+    nights = [d for d in (date.fromisoformat(n) for n in _sleep_issues(conn)) if 0 <= (today - d).days <= 3]
+    if not nights:
+        return 0
+    starts = [_parse(r["window_start"]).astimezone(tz).date() for r in conn.execute(
+        "SELECT window_start FROM health_gap_events WHERE critical = 1 AND status IN ('open', 'confirmed') "
+        "AND group_key = 'watch_vitals'")]
+    return sum(any(0 <= (night - start).days <= 2 for night in nights) for start in starts)
 
 
 def _sleep_night(conn, has, end_before: str | None = None):
@@ -130,6 +143,8 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
             "SELECT COUNT(*) FROM health_gap_events WHERE critical = 1 AND status IN ('open', 'confirmed')").fetchone()[0]
         gaps["oldest_open"] = conn.execute(
             "SELECT MIN(window_start) FROM health_gap_events WHERE status IN ('open', 'confirmed')").fetchone()[0]
+        gaps["explained"] = _explained_gaps(conn, tz, now)
+        gaps["critical_open"] -= gaps["explained"]        # still open and listed, but not a reason to turn the card red
     out["gaps"] = gaps
 
     # today
