@@ -1281,3 +1281,10 @@ td:hover { white-space: normal; word-break: break-all; }
   .rv-evidence-table th, .rv-evidence-table td { font-size: 11px; }
   .rv-evidence-table th { letter-spacing: 0; }
 }
+
+/* Review cards being worked out again after a place edit */
+.rv-updating { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--text-dim); }
+.rv-spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--accent-lo);
+              border-top-color: var(--accent); animation: rv-spin .8s linear infinite; }
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rv-spinner { animation-duration: 2.4s; } }

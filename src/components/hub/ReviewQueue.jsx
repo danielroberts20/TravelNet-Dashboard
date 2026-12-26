@@ -396,7 +396,9 @@ export default function ReviewQueue({ domain, actions, onChange }) {
 
   if (error && !data) return <Card><span style={{ color: 'var(--red)' }}>Could not load the review queue: {error}</span></Card>
   if (loading) return <div className="dim">Loading…</div>
-  const updatingNote = updating && <div className="dim" role="status" style={{ marginBottom: 8 }}>Updating cards…</div>
+  const updatingNote = updating && (
+    <div className="rv-updating" role="status"><span className="rv-spinner" aria-hidden="true" />Updating cards…</div>
+  )
   if (shown.length === 0) return <div className="rv-list">{switcher}{updatingNote}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
 
   const selectable = finance && !snoozedView
