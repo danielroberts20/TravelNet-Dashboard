@@ -270,6 +270,17 @@ def test_review_card_routes_pass_errors_through(client):
     assert req.call_args.kwargs["params"] == {"domain": "finance", "order": "severity", "snoozed": "only"}
 
 
+@pytest.mark.parametrize("action,params", [
+    ("mode_mixed", {"modes": ["walk", "train"]}),                              # a journey done in more than one way
+    ("name_spot", {"name": "Library", "type": "study", "radius_m": 40}),        # a new spot from a location card
+])
+def test_review_action_keeps_what_the_card_asked_for(client, action, params):
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"action_id": 5}')) as req:
+        assert client.post("/api/review-queue/1/action", json={"action": action, "params": params},
+                           headers=XHR).status_code == 200
+    assert req.call_args.kwargs["json"]["params"] == params
+
+
 def test_bulk_routes_relay_only_known_fields_and_cap_the_ids(client):
     body = {"item_ids": [1, 2, "3", True, 4.5] + list(range(10, 200)), "action": "dismiss",
             "params": {"reason": "zero_amount", "evil": 1}, "note": "n" * 400, "x": 1}
