@@ -67,7 +67,7 @@ function labelFont(map) {
 function addLayers(map) {
   const font = labelFont(map)
   const src = (id, extra = {}) => map.addSource(id, { type: 'geojson', data: EMPTY, ...extra })
-  ;['tm-places', 'tm-place-labels', 'tm-subs', 'tm-sub-labels', 'tm-stays', 'tm-track', 'tm-points', 'tm-hover', 'tm-edit', 'tm-preview']
+  ;['tm-places', 'tm-place-labels', 'tm-subs', 'tm-sub-labels', 'tm-stays', 'tm-track', 'tm-raw', 'tm-points', 'tm-hover', 'tm-edit', 'tm-preview']
     .forEach(id => src(id, id === 'tm-track' ? { lineMetrics: true } : {}))
 
   // Added first: above the basemap, below everything of ours, so our labels win any overlap with these names.
@@ -101,6 +101,9 @@ function addLayers(map) {
     paint: { 'line-width': 7, 'line-color': '#0d0f14', 'line-opacity': 0.55, 'line-blur': 2 } })
   map.addLayer({ id: 'tm-track-line', type: 'line', source: 'tm-track', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-width': 3.5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, COLORS.trackOld, 1, COLORS.track] } })
+  map.addLayer({ id: 'tm-raw', type: 'circle', source: 'tm-raw',
+    paint: { 'circle-radius': 2.5, 'circle-color': '#e8edf8', 'circle-stroke-width': 1, 'circle-stroke-color': '#0d0f14',
+             'circle-stroke-opacity': 0.6 } })
   map.addLayer({ id: 'tm-points', type: 'circle', source: 'tm-points',
     paint: { 'circle-radius': 4.5, 'circle-color': ['coalesce', ['get', 'color'], COLORS.point],
              'circle-stroke-width': 1, 'circle-stroke-color': '#fff' } })
@@ -143,6 +146,8 @@ function trackFeatures(segments, smooth) {
  * @param {Array<{id, latitude, longitude, radius_m, name?}>} [props.subPlaces] named from zoom 15
  * @param {Array<'places'|'subs'|'stays'>} [props.toggles] circle kinds to offer in a Layers menu (no menu if empty)
  * @param {Array<{latitude, longitude, label?, name?, color?}>} [props.points] label = popup on click, name = always shown
+ * @param {Array<[lon, lat]>} [props.rawPoints] every GPS point, as small dots
+ * @param {(on: boolean) => void} [props.onAllGps] offers "All GPS points" in Layers and reports its state
  * @param {{latitude, longitude}} [props.latest] pulsing current position
  * @param {{latitude, longitude, radius_m, onChange: Function}} [props.edit] draggable circle
  * @param {{latitude, longitude, radius_m}} [props.preview] dashed outline (e.g. a merge suggestion)
@@ -157,7 +162,7 @@ export default function TravelMap({
   segments = [], stays = [], places = [], subPlaces = [], points = [], latest = null, edit = null, preview = null,
   contextMenu = null, onPlaceClick = null, placePopup = null, fitTo = null, fitKey = null, timeZone = null,
   smooth = true, scrubber = false, height = 300, theme = 'dark', style = {}, maxFitZoom = 16, children = null, onReady = null,
-  toggles = NO_TOGGLES,
+  toggles = NO_TOGGLES, rawPoints = NO_TOGGLES, onAllGps = null,
 }) {
   const { fmt } = useTime()
   const wrapRef = useRef(null)
@@ -224,8 +229,7 @@ export default function TravelMap({
       map.on('click', (e) => {
         setMenu(null)
         const i = pick(e, 22)              // a finger is less precise than a cursor
-        if (i >= 0) { showAt(i); return }
-        clearTip()
+        if (i >= 0) showAt(i); else clearTip()
         const stay = map.queryRenderedFeatures(e.point, { layers: ['tm-stays-fill'] })[0]
         if (stay?.properties?.arrived_at) {
           const { label, arrived_at: a, departed_at: d } = stay.properties
@@ -233,6 +237,7 @@ export default function TravelMap({
             .setText(`${label || 'Stay'} · ${when(a)} → ${d ? when(d) : 'now'}`).addTo(map)
           return
         }
+        if (i >= 0) return
         const hit = map.queryRenderedFeatures(e.point, { layers: ['tm-places-fill', 'tm-place-labels', 'tm-place-dots'] })[0]
         if (hit) {
           const id = hit.properties.id
@@ -269,8 +274,16 @@ export default function TravelMap({
     if (ready && mapRef.current) applyPrefs(mapRef.current, prefs, toggles)
   }, [ready, prefs, toggleKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const allGps = !!onAllGps && prefs.allGps
+  useEffect(() => { onAllGps?.(allGps) }, [allGps]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── data → sources ───────────────────────────────────────────────────────
   useEffect(() => { if (ready) mapRef.current?.getSource('tm-track')?.setData(fc(trackFeatures(segments, smooth))) }, [ready, segments, smooth])
+  useEffect(() => {
+    if (!ready || !mapRef.current) return
+    mapRef.current.getSource('tm-raw')?.setData(fc(rawPoints.length
+      ? [{ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: rawPoints } }] : []))
+  }, [ready, rawPoints])
   useEffect(() => {
     if (!ready || !mapRef.current) return
     mapRef.current.getSource('tm-stays')?.setData(fc(stays.map(s => circleFeature(s.latitude, s.longitude, s.radius_m, { label: s.label || '', arrived_at: s.arrived_at || '', departed_at: s.departed_at || '' }, 48))))
@@ -400,7 +413,7 @@ export default function TravelMap({
           <button type="button" aria-expanded={layersOpen} onClick={() => setLayersOpen(o => !o)}>Layers {layersOpen ? '▴' : '▾'}</button>
           {layersOpen && (
             <div className="tm-layers-panel">
-              {[...toggles.map(k => [k, CIRCLE_NAMES[k]]), ['names', 'Pub and shop names'], ['detail', 'Detailed map (buildings)']]
+              {[...toggles.map(k => [k, CIRCLE_NAMES[k]]), ...(onAllGps ? [['allGps', 'All GPS points']] : []), ['names', 'Pub and shop names'], ['detail', 'Detailed map (buildings)']]
                 .map(([key, label]) => (
                   <label key={key}>
                     <input type="checkbox" checked={key === 'names' && prefs.detail ? true : prefs[key]}

@@ -2095,6 +2095,7 @@ def location_points():
     Query params:
       end_date: YYYY-MM-DD (defaults to today UTC)
       hours:    window size — one of 6, 24, 48, 168 (default: 24)
+      raw:      1 returns only every point as [lon, lat] pairs (the "All GPS points" layer)
     """
     hours_str = request.args.get("hours", "24")
     try:
@@ -2136,6 +2137,10 @@ def location_points():
         ts_end   = window_end.strftime("%Y-%m-%dT%H:%M:%SZ")
         rows = conn.execute(LOCATION_POINTS_SQL, (ts_start, ts_end, ts_start, ts_end)).fetchall()
 
+        if request.args.get("raw") == "1":
+            conn.close()
+            return jsonify({"raw": [[round(r["longitude"], 5), round(r["latitude"], 5)] for r in rows]})
+
         visits_raw = []
         if table_exists(conn, "place_visits") and table_exists(conn, "known_places"):
             vrows = conn.execute("""
@@ -2157,9 +2162,10 @@ def location_points():
     all_points     = [dict(r) for r in rows]
     original_count = len(all_points)
 
-    segments, stays = _split_track(all_points, visits_raw, window_start, window_end)
-    segments = [_simplify_points(seg) for seg in segments]
-    simplified = [p for seg in segments for p in seg]
+    stays = _stays(all_points, visits_raw, window_start, window_end)
+    # Only what the map reads: the line now covers stays too, so it is much longer than it was.
+    simplified = [{k: p[k] for k in ("timestamp", "latitude", "longitude")} for p in _simplify_points(all_points)]
+    segments = [simplified] if simplified else []
 
     visits_out = []
     for v in visits_raw:
@@ -2178,7 +2184,6 @@ def location_points():
         })
 
     return jsonify({
-        "points":           simplified,
         "segments":         segments,
         "stays":            stays,
         "visits":           visits_out,
@@ -2234,13 +2239,10 @@ def _stay_shape(points: list, visit: dict) -> dict:
     return {"latitude": lat, "longitude": lon, "radius_m": int(round(min(max(r, STAY_MIN_RADIUS_M), place_r)))}
 
 
-def _split_track(points: list, visits: list, window_start: datetime, window_end: datetime):
-    """Split the window's points into moving segments and stays.
+def _stays(points: list, visits: list, window_start: datetime, window_end: datetime) -> list:
+    """One stay per visit in the window: a soft circle of where you actually were.
 
-    Points inside a visit's time range become a stay (drawn as a soft circle of where they actually
-    were); the rest are moving segments. Each segment is extended to the real first point of the next
-    stay and from the real last point of the previous one, so the line meets each stay where you
-    arrived and left, instead of jumping to the place's centre (the old "spike").
+    The track is drawn through every stay, so these circles sit on top of it and hide nothing.
     """
     ranges = []
     for v in visits:
@@ -2250,55 +2252,22 @@ def _split_track(points: list, visits: list, window_start: datetime, window_end:
             ranges.append((a, d, v))
     ranges.sort(key=lambda r: r[0])
 
-    segments, stays, current = [], [], []
-    stay_pts: list = []
-    stay_visit = None
-
-    def close_stay():
-        nonlocal stay_pts, stay_visit
-        if stay_visit is not None:
-            v = stay_visit
-            stays.append({
-                "known_place_id": v["known_place_id"], "label": v["label"],
-                "arrived_at": v["arrived_at"], "departed_at": v["departed_at"],
-                "place_latitude": v["latitude"], "place_longitude": v["longitude"],
-                "point_count": len(stay_pts), **_stay_shape(stay_pts, v),
-            })
-        stay_pts, stay_visit = [], None
-
+    inside: list = [[] for _ in ranges]
     ri = 0
     for p in points:
         t = _pt_epoch(p["timestamp"])
         while ri < len(ranges) and ranges[ri][1] < t:
             ri += 1
-        in_visit = ri < len(ranges) and ranges[ri][0] <= t <= ranges[ri][1]
-        if in_visit:
-            v = ranges[ri][2]
-            if stay_visit is not v:
-                close_stay()
-                if current:
-                    current.append(p)          # run the line into the stay's first real point
-                    segments.append(current)
-                current = []
-                stay_visit = v
-            stay_pts.append(p)
-        else:
-            if stay_visit is not None:
-                last = stay_pts[-1] if stay_pts else None
-                close_stay()
-                current = [last] if last else []   # leave from the stay's last real point
-            current.append(p)
-    close_stay()
-    if len(current) > 1 or (current and not segments):
-        segments.append(current)
-    # Stays the window has no points for still show (at the place's centre).
-    seen = {(s["known_place_id"], s["arrived_at"]) for s in stays}
-    for _, _, v in ranges:
-        if (v["known_place_id"], v["arrived_at"]) not in seen:
-            stay_visit, stay_pts = v, []
-            close_stay()
-    stays.sort(key=lambda s: s["arrived_at"])
-    return [seg for seg in segments if seg], stays
+        if ri < len(ranges) and ranges[ri][0] <= t:
+            inside[ri].append(p)
+
+    # A visit the window has no points for still shows, at the place's centre.
+    return [{
+        "known_place_id": v["known_place_id"], "label": v["label"],
+        "arrived_at": v["arrived_at"], "departed_at": v["departed_at"],
+        "place_latitude": v["latitude"], "place_longitude": v["longitude"],
+        "point_count": len(pts), **_stay_shape(pts, v),
+    } for (_, _, v), pts in zip(ranges, inside)]
 
 
 def _simplify_points(points: list) -> list:
@@ -2356,19 +2325,20 @@ def _simplify_points(points: list) -> list:
             return math.sqrt((x0 - x1) ** 2 + (y0 - y1) ** 2)
         return abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / math.sqrt(dx ** 2 + dy ** 2)
 
-    def dp(pts):
-        if len(pts) <= 2:
-            return pts
+    keep = [False] * len(kept)
+    keep[0] = keep[-1] = True
+    todo = [(0, len(kept) - 1)]
+    while todo:
+        first, last = todo.pop()
         max_d, max_i = 0.0, 0
-        for i in range(1, len(pts) - 1):
-            d = perp_dist(pts[i], pts[0], pts[-1])
+        for i in range(first + 1, last):
+            d = perp_dist(kept[i], kept[first], kept[last])
             if d > max_d:
                 max_d, max_i = d, i
         if max_d > TOLERANCE:
-            return dp(pts[:max_i + 1])[:-1] + dp(pts[max_i:])
-        return [pts[0], pts[-1]]
-
-    return dp(kept)
+            keep[max_i] = True
+            todo += [(first, max_i), (max_i, last)]
+    return [p for p, k in zip(kept, keep) if k]
 
 
 @app.route("/api/location/known-places")

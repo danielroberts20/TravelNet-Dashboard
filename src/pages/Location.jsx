@@ -40,6 +40,8 @@ export default function Location({ embedded = false }) {
   const [fetching,     setFetching]     = useState(false)
   const [error,        setError]        = useState(null)
   const [addTarget,    setAddTarget]    = useState(null)
+  const [allGps,       setAllGps]       = useState(false)
+  const [rawPoints,    setRawPoints]    = useState([])
 
   const loadPoints = useCallback(async () => {
     setFetching(true)
@@ -54,6 +56,17 @@ export default function Location({ embedded = false }) {
       setFetching(false)
     }
   }, [selectedDate, windowHours])
+
+  // Every raw point is a big download, so it is only fetched while "All GPS points" is ticked. It reloads with
+  // the track (pointsData), and a late answer for a day or window already left is dropped.
+  useEffect(() => {
+    if (!allGps) { setRawPoints([]); return undefined }
+    let stale = false
+    apiJson(`/api/location-points?end_date=${selectedDate}&hours=${windowHours}&raw=1`)
+      .then(d => { if (!stale) setRawPoints(d.raw || []) })
+      .catch(() => { if (!stale) setRawPoints([]) })
+    return () => { stale = true }
+  }, [allGps, pointsData]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadPlaces = useCallback(() => {
     apiJson('/api/location/known-places').then(d => { if (!d.error) setPlaces(d.places || []) }).catch(() => {})
@@ -70,7 +83,7 @@ export default function Location({ embedded = false }) {
 
   const segments = pointsData?.segments || []
   const stays = pointsData?.stays || []
-  const pts = pointsData?.points || []
+  const pts = segments[0] || []
   const latest = pts.length > 0 ? pts[pts.length - 1] : null
 
   const visitsByPlace = useMemo(() => {
@@ -163,6 +176,7 @@ export default function Location({ embedded = false }) {
       </div>
 
       <TravelMap
+        rawPoints={rawPoints} onAllGps={setAllGps}
         segments={segments} stays={stays} places={mapPlaces} latest={latest} scrubber
         placePopup={placePopup} contextMenu={contextMenu}
         fitTo={fitTo} fitKey={pointsData} maxFitZoom={16}
