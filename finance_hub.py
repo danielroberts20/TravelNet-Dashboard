@@ -323,6 +323,8 @@ def register(app, *, get_db, table_exists, login_required, relay):
         payload = {"action": str(body.get("action") or "")[:40],
                    "params": {k: params[k] for k in REVIEW_PARAM_KEYS if k in params},
                    "note": str(body["note"])[:300] if body.get("note") else None}
+        if isinstance(body.get("expected"), str):
+            payload["expected"] = body["expected"][:80]     # hash of the card on screen
         return relay("POST", f"/upload/review-queue/{item_id}/action", json_body=payload)
 
     @app.route("/api/review-queue/actions/<int:action_id>/undo", methods=["POST"])

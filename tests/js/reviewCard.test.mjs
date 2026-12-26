@@ -37,6 +37,7 @@ test('the difference line reads in words', () => {
 test('request bodies leave out empty fields', () => {
   assert.deepEqual(actionBody('dismiss', { reason: 'other', note: '' }, '  fine  '), { action: 'dismiss', params: { reason: 'other' }, note: 'fine' })
   assert.deepEqual(actionBody('ask_later'), { action: 'ask_later', params: {} })
+  assert.deepEqual(actionBody('ask_later', {}, '', 'abc'), { action: 'ask_later', params: {}, expected: 'abc' })
 })
 
 test('edit sends only what changed', () => {

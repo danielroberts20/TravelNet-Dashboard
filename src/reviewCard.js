@@ -119,11 +119,14 @@ export function diffLine(diff) {
   return parts.join(', ')
 }
 
-/** The body for POST /api/review-queue/<id>/action. Empty params and notes are left out. */
-export function actionBody(action, params = {}, note = '') {
+/**
+ * The body for POST /api/review-queue/<id>/action. Empty params and notes are left out. `expected` is the hash of the
+ * explanation on screen: the server does nothing if the card has changed since.
+ */
+export function actionBody(action, params = {}, note = '', expected = null) {
   const clean = {}
   for (const [k, v] of Object.entries(params || {})) if (v !== '' && v != null) clean[k] = v
-  return { action, params: clean, ...(note && note.trim() ? { note: note.trim() } : {}) }
+  return { action, params: clean, ...(note && note.trim() ? { note: note.trim() } : {}), ...(expected ? { expected } : {}) }
 }
 
 /** Edit form values to the `params` the server accepts: only the fields that differ from the ledger row. */

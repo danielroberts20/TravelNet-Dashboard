@@ -251,6 +251,12 @@ def test_review_card_routes_relay_only_known_params(client):
                           "note": "n" * 300}
 
 
+def test_the_card_on_screen_is_named_to_the_server(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"action_id": 5, "item": {}}')) as req:
+        client.post("/api/review-queue/7/action", json={"action": "ask_later", "expected": "abc"}, headers=XHR)
+    assert req.call_args.kwargs["json"]["expected"] == "abc"
+
+
 def test_set_category_reaches_the_server(client):
     pair = {"category": "Entertainment", "sub_category": "Subscriptions & Apps"}
     with patch.object(dashboard.requests, "request", return_value=upstream(body=b'{"action_id": 5, "item": {}}')) as req:
