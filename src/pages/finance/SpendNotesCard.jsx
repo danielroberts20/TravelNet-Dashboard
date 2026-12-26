@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { apiJson } from '../../api'
 import { Badge } from '../../components/Badge'
 import { Card } from '../../components/Card'
+import { Modal } from '../../components/Modal'
+import NoteEditor from './NoteEditor'
 import { money } from '../../hubStatus'
 import { Time } from '../../components/Time'
 
@@ -18,8 +20,9 @@ export function noteStatus(n) {
 }
 
 /** The latest spend notes (the Shortcut's "what did you buy" answers), including the ones with no transaction yet. */
-export default function SpendNotesCard() {
+export default function SpendNotesCard({ refreshKey, showToast, onChange }) {
   const [notes, setNotes] = useState(null)
+  const [editing, setEditing] = useState(null)
 
   useEffect(() => {
     let live = true
@@ -27,23 +30,23 @@ export default function SpendNotesCard() {
       .then((d) => { if (live) setNotes(d.error ? [] : d.items || []) })
       .catch(() => { if (live) setNotes([]) })
     return () => { live = false }
-  }, [])
+  }, [refreshKey])
 
   if (!notes || !notes.length) return null
   return (
     <Card title="Spend notes">
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Noted</th><th>What</th><th>Bank</th><th>Amount</th><th>Status</th></tr></thead>
+          <thead><tr><th>What</th><th>Bank</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>
             {notes.map((n) => {
               const [label, variant, why] = noteStatus(n)
               return (
                 <tr key={n.id}>
-                  <td className="mono dim" style={{ whiteSpace: 'nowrap' }}><Time value={n.noted_at} /></td>
-                  <td style={{ maxWidth: 320, wordBreak: 'break-word' }}>
+                  <td style={{ maxWidth: 320, minWidth: 150, wordBreak: 'break-word' }}>
                     <div style={{ color: 'var(--text-hi)' }}>{n.description}</div>
-                    {n.merchant && <div className="dim" style={{ fontSize: 11 }}>{n.merchant}</div>}
+                    <div className="dim" style={{ fontSize: 11 }}>{n.merchant && <>{n.merchant} · </>}<Time value={n.noted_at} /></div>
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 4 }} onClick={() => setEditing(n)}>Edit</button>
                   </td>
                   <td>{n.bank}</td>
                   <td className="mono" style={{ whiteSpace: 'nowrap' }}>{n.amount != null ? money(-n.amount, n.currency) : <span className="dim">?</span>}</td>
@@ -54,6 +57,17 @@ export default function SpendNotesCard() {
           </tbody>
         </table>
       </div>
+      {editing && (
+        <Modal open onClose={() => setEditing(null)} title="Edit note">
+          <NoteEditor noteId={editing.id} text={editing.description} showToast={showToast}
+                      onSaved={() => { setEditing(null); onChange() }} />
+          {editing.status !== 'matched' && (
+            <div className="dim" style={{ fontSize: 12 }}>
+              To pair it yourself, open the transaction below and pick this note in its Note box.
+            </div>
+          )}
+        </Modal>
+      )}
     </Card>
   )
 }

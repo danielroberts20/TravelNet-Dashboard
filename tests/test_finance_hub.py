@@ -176,7 +176,8 @@ ROUTES = [
     ("post", "/api/review-queue/rules/1"), ("get", "/api/review-queue/auto-handled"),
     ("post", "/api/review-queue/1/resolve"), ("post", "/api/finance/aliases/preview"), ("post", "/api/finance/aliases"),
     ("delete", "/api/finance/aliases/1"), ("post", "/api/finance/aliases/apply"), ("put", "/api/finance/annotation"),
-    ("post", "/api/finance/annotation/clear"), ("post", "/api/finance/category-sample"),
+    ("post", "/api/finance/annotation/clear"), ("put", "/api/finance/spend-note"),
+    ("delete", "/api/finance/spend-note/n1"), ("post", "/api/finance/category-sample"),
 ]
 
 
@@ -355,3 +356,35 @@ def test_spend_notes_list_shows_every_status_but_not_transfers(client, db):
     assert [i["id"] for i in items] == ["n1", "n2"]                                   # newest first, transfer left out
     assert items[0]["status"] == "pending" and items[1]["matched_tx_id"] == "END-1"
     assert len(client.get("/api/finance/spend-notes?limit=1").get_json()["items"]) == 1
+
+
+def test_deleted_notes_are_hidden_and_the_rows_carry_the_note_id(client, db):
+    tx(db, "a", "Coles", -19.1)
+    db.execute("DROP TABLE IF EXISTS spend_notes")
+    db.execute(SPEND_NOTES[:-1] + ", deleted_at TEXT)")
+    db.execute("INSERT INTO spend_notes (id, bank, noted_at, description, status, matched_tx_id, parse_status, deleted_at) VALUES "
+               "('old','revolut','2026-12-17T01:00:00Z','gone','matched','a','parsed','x'),"
+               "('new','revolut','2026-12-17T02:00:00Z','kept','matched','a','parsed',NULL)")
+    db.commit()
+    [item] = client.get("/api/finance/transactions").get_json()["items"]
+    assert (item["note_id"], item["note"]) == ("new", "kept")
+    assert [n["id"] for n in client.get("/api/finance/spend-notes").get_json()["items"]] == ["new"]
+
+
+def test_note_edits_are_relayed_with_every_field(client, monkeypatch):
+    sent = []
+
+    class Reply:
+        status_code = 200
+        headers = {"content-type": "application/json"}
+
+        def json(self):
+            return {"ok": True}
+
+    monkeypatch.setattr(dashboard.requests, "request", lambda method, url, **kw: sent.append((method, url, kw.get("json"))) or Reply())
+    body = {"id": "a", "source": "revolut", "currency": "AUD", "note_id": "n1", "description": "tea"}
+    ajax = {"X-Requested-With": "XMLHttpRequest"}
+    client.put("/api/finance/spend-note", json=body, headers=ajax)
+    client.delete("/api/finance/spend-note/n1", headers=ajax)
+    assert sent[0][0] == "PUT" and sent[0][2] == body
+    assert sent[1][0] == "DELETE" and sent[1][1].endswith("/upload/transaction/spend-notes/n1")

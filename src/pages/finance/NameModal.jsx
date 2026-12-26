@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiJson } from '../../api'
 import { Modal } from '../../components/Modal'
+import NoteEditor from './NoteEditor'
 import { money, previewLabel } from '../../hubStatus'
 import { dayLabel } from '../../time'
 
@@ -75,13 +76,19 @@ export default function NameModal({ tx, places, onClose, onSaved, showToast }) {
   )
 
   return (
-    <Modal open onClose={onClose} title="Name this transaction" width="520px">
+    <Modal open onClose={onClose} title="Edit transaction" width="520px">
       <div style={{ marginBottom: 12 }}>
         <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{tx.merchant || tx.description || '(no description)'}</div>
         <div className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>
           {dayLabel(tx.timestamp)} · {money(tx.amount, tx.currency)}
         </div>
       </div>
+
+      {/* Only rows from the transaction list carry their note; elsewhere saving could overwrite one not shown. */}
+      {'note' in tx && (
+        <NoteEditor key={`${tx.source}|${tx.currency}|${tx.id}`} tx={tx} noteId={tx.note_id} text={tx.note}
+                    onSaved={onSaved} showToast={showToast} />
+      )}
 
       <label className="field-label">Friendly name</label>
       <input type="text" value={name} maxLength={120} placeholder="e.g. Jekyll and Hyde"

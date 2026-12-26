@@ -301,7 +301,7 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .btn-ghost:hover { color: var(--text-hi); border-color: var(--text-dim); }
 
 /* ── Form inputs ────────────────────────────────────── */
-input[type="text"], input[type="password"], input[type="file"], select {
+input[type="text"], input[type="password"], input[type="file"], select, textarea.note-box {
   background: var(--bg);
   border: 1px solid var(--border2);
   color: var(--text-hi);

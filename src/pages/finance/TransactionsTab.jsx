@@ -10,7 +10,7 @@ import { useTime } from '../../contexts/TimeContext'
 const PAGE = 50
 
 /** The transaction list: search, filter, and name a transaction (opens the naming dialog via `onName`). */
-export default function TransactionsTab({ summary, onName, refreshKey }) {
+export default function TransactionsTab({ summary, onName, refreshKey, showToast, onChange }) {
   const { fmt: fmtTime } = useTime()
   const [q, setQ] = useState('')
   const [source, setSource] = useState('')
@@ -52,7 +52,7 @@ export default function TransactionsTab({ summary, onName, refreshKey }) {
 
   return (
     <div>
-      <SpendNotesCard />
+      <SpendNotesCard refreshKey={refreshKey} showToast={showToast} onChange={onChange} />
       <div className="browse-toolbar">
         <input type="text" placeholder="Search merchant, description, name…" value={q} onChange={reset(setQ)}
                style={{ flex: '1 1 240px', width: 'auto', minWidth: 200 }} aria-label="Search transactions" />
@@ -92,11 +92,13 @@ export default function TransactionsTab({ summary, onName, refreshKey }) {
                     {t.display_name && (t.merchant || t.description) && (
                       <div className="dim" style={{ fontSize: 11 }}>{t.merchant || t.description}</div>
                     )}
-                    {t.note && (
-                      <div style={{ fontSize: 12, marginTop: 3, color: 'var(--text-hi)' }} title={t.note_at ? `Noted ${fmtTime(t.note_at)}` : undefined}>
-                        <span aria-hidden="true">📝 </span>{t.note}
-                      </div>
-                    )}
+                    {/* In the first columns so it can be reached on a phone without scrolling sideways. */}
+                    <button type="button" className="link-btn" onClick={() => onName(t)}
+                            title={t.note_at ? `Noted ${fmtTime(t.note_at)}` : undefined}
+                            style={{ background: 'none', border: 'none', padding: '4px 0 0', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit',
+                                     fontSize: 12, color: t.note ? 'var(--text-hi)' : 'var(--text-dim)' }}>
+                      {t.note ? <><span aria-hidden="true">📝 </span>{t.note}</> : '+ note'}
+                    </button>
                   </td>
                   <td className="mono" style={{ whiteSpace: 'nowrap' }}>
                     {money(t.amount, t.currency)}
@@ -109,7 +111,7 @@ export default function TransactionsTab({ summary, onName, refreshKey }) {
                     {t.place ? <>{t.place}{t.sub_place && <div className="dim" style={{ fontSize: 11 }}>{t.sub_place}</div>}</> : <span className="dim">—</span>}
                     {t.origin === 'rule' && <div className="dim" style={{ fontSize: 10 }}>auto</div>}
                   </td>
-                  <td><button className="btn btn-ghost btn-sm" onClick={() => onName(t)}>{t.display_name || t.place ? 'Edit' : 'Name…'}</button></td>
+                  <td><button className="btn btn-ghost btn-sm" onClick={() => onName(t)}>{t.display_name || t.place || t.note ? 'Edit' : 'Name…'}</button></td>
                 </tr>
               ))}
             </tbody>
