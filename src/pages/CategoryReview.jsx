@@ -4,6 +4,7 @@ import { Badge } from '../components/Badge'
 import { Card } from '../components/Card'
 import { StatTile } from '../components/StatTile'
 import { useToast } from '../components/Toast'
+import RecentActions from '../components/hub/RecentActions'
 import {
   subOptions, isValidChoice, isChange, agreementLabel, formatAmount, confidenceTone, answerLabel,
 } from '../categoryReview'
@@ -146,6 +147,12 @@ export default function CategoryReview({ embedded = false }) {
     }
   }
 
+  // An undone answer goes back to unanswered in the sample on screen.
+  const undone = (entry) => {
+    if (entry.tx) setSaved((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== entry.tx)))
+    loadStats()
+  }
+
   const answered = Object.keys(saved).length
   const done = items.length > 0 && answered === items.length
 
@@ -187,6 +194,7 @@ export default function CategoryReview({ embedded = false }) {
           <span className="dim" style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>{answered} of {items.length} answered</span>
         </div>
       )}
+      <RecentActions domain="finance" version={answered} onUndone={undone} />
       <Toast />
     </div>
   )

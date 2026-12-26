@@ -619,6 +619,12 @@ class FakeRequests:
                                    "params": {"reason": "zero_amount"}},
                     "item_ids": [i["id"] for i in zeros],
                     "examples": [{"id": i["id"], "headline": i["explanation"]["headline"], "severity": 0.0} for i in zeros]}]}
+            if path == "/upload/review-queue/recent":
+                domain = (qs.get("domain") or ["finance"])[0]
+                return {"more": False, "items": [{
+                    "kind": "action", "id": 950 + i, "at": (NOW() - timedelta(days=i + 1)).strftime("%Y-%m-%dT09:00:00Z"),
+                    "title": f"Demo {domain} card {i + 1}", "what": what, "count": 1, "rule": None, "can_undo": True,
+                    "note": None} for i, what in enumerate(("Dismissed: known quirk", "Snoozed"))]}
             if path == "/upload/review-queue/counts":
                 return {"finance": {"total": 5, "kinds": {"unique_amount": 2, "txn_mismatch": 3}, "snoozed": 0},
                         "location": {"total": 2, "kinds": {"unnamed_place": 1, "suspicious_jump": 1}},

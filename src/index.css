@@ -1194,6 +1194,10 @@ td:hover { white-space: normal; word-break: break-all; }
 .rv-action.suggested { padding: 8px; border: 1px solid var(--border2); border-radius: 6px; background: var(--yellow-lo); }
 .rv-action-btn { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .rv-consequence { font-size: 12px; }
+.rv-recent { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); }
+.rv-recent:first-child { border-top: 0; }
+.rv-recent .btn { flex: 0 0 auto; white-space: nowrap; }
+.rv-recent-text { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .rv-panel { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rv-panel select, .rv-panel input, .rv-panel textarea, .rv-edit input { background: var(--surface); color: var(--text-hi); border: 1px solid var(--border2); border-radius: 4px; padding: 6px 8px; font: inherit; }
 .rv-panel input { flex: 1 1 180px; min-width: 0; }
