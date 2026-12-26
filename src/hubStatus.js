@@ -283,9 +283,13 @@ export function healthSyncCard(latest, now = Date.now()) {
   return { status: freshness(ts, 6, 24, now), value: agoLabel(ts, now), sub: key === 'heart_rate' ? 'heart rate' : 'measurements' }
 }
 
-/** Last night's sleep: under six hours is worth a note, under four is poor. */
+export const SLEEP_ISSUES = { watch_died: 'Watch died mid-sleep', watch_off: 'Watch was taken off' }
+const SLEEP_ISSUE_SHORT = { watch_died: 'Watch died', watch_off: 'Watch taken off' }
+
+/** Last night's sleep: under six hours is worth a note, under four is poor. A partly recorded night is neither. */
 export function sleepCard(sleep) {
   if (!sleep) return { status: STATUS.UNKNOWN, value: 'No sleep recorded', sub: '' }
+  if (sleep.issue) return { status: STATUS.UNKNOWN, value: SLEEP_ISSUE_SHORT[sleep.issue] || 'Partly recorded', sub: 'night partly recorded' }
   const st = sleep.stages || {}
   const bits = ['Deep', 'REM', 'Core'].filter((k) => st[k]).map((k) => `${k.toLowerCase()} ${hoursLabel(st[k])}`)
   return {
@@ -302,7 +306,9 @@ export function gapsCard(gaps) {
   return {
     status: crit > 0 ? STATUS.BAD : open > 0 ? STATUS.WARN : STATUS.OK,
     value: open > 0 ? `${open} open` : 'No open gaps',
-    sub: crit > 0 ? `${crit} critical` : `${gaps?.resolved || 0} resolved · ${gaps?.unrecoverable || 0} lost`,
+    sub: crit > 0 ? `${crit} critical`
+      : gaps?.explained ? `${gaps.explained} from a watch night you flagged`
+        : `${gaps?.resolved || 0} resolved · ${gaps?.unrecoverable || 0} lost`,
   }
 }
 

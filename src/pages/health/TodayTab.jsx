@@ -1,6 +1,6 @@
 import { Card } from '../../components/Card'
 import { StatTile } from '../../components/StatTile'
-import { hoursLabel } from '../../hubStatus'
+import { hoursLabel, SLEEP_ISSUES } from '../../hubStatus'
 import { useTime } from '../../contexts/TimeContext'
 
 const STAGES = [['Deep', 'var(--accent)'], ['REM', 'var(--blue, #3d8ef0)'], ['Core', 'var(--text-dim)']]
@@ -32,6 +32,11 @@ export default function TodayTab({ summary }) {
             <div className="dim" style={{ fontSize: 12, marginBottom: 12 }}>
               {range(sleep.started, sleep.ended)}, not counting time awake
             </div>
+            {sleep.issue && (
+              <div className="dim" style={{ fontSize: 12, marginBottom: 12 }}>
+                {SLEEP_ISSUES[sleep.issue]}: this is only the part that was recorded, and it is left out of averages.
+              </div>
+            )}
             <div style={{ display: 'flex', height: 14, borderRadius: 4, overflow: 'hidden', background: 'var(--surface)' }}>
               {STAGES.map(([name, colour]) => sleep.stages[name] ? (
                 <div key={name} title={`${name}: ${hoursLabel(sleep.stages[name])}`}

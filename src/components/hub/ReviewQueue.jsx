@@ -44,6 +44,14 @@ function Summary({ item }) {
       </>
     )
   }
+  if (item.kind === 'low_sleep') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Say whether the watch recorded the whole night.</div>
+      </>
+    )
+  }
   if (item.kind === 'ml_surprise_day') {
     return (
       <>

@@ -254,3 +254,9 @@ test('attentionItems: transactions use the monthly-export limit, not 48 h', () =
   assert.deepEqual(mk(10), [])
   assert.deepEqual(mk(40).map((i) => i.key), ['uploads'])
 })
+
+test("a partly recorded night is neither poor nor short", () => {
+  const card = sleepCard({ hours: 1.5, stages: { Core: 1.5 }, issue: "watch_died" })
+  assert.equal(card.status, STATUS.UNKNOWN)
+  assert.equal(card.value, "Watch died")
+})

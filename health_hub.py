@@ -18,7 +18,7 @@ Days are in the current trip time zone (the latest ``transition_timezone`` row, 
 "last night" follow where you are rather than UTC.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import jsonify, request  # type: ignore
@@ -64,6 +64,28 @@ def local_midnight_utc(now: datetime, tz: ZoneInfo, days_back: int = 0) -> str:
 
 def _offset_seconds(now: datetime, tz: ZoneInfo) -> int:
     return int(now.astimezone(tz).utcoffset().total_seconds())
+
+
+def _sleep_issues(conn) -> dict:
+    """Nights the owner said the watch only partly recorded, {local date the night ended: issue}. Their totals are
+    unknown, not low. TravelNet's ``sleep_night_labels`` view holds the answers; empty before it exists."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'sleep_night_labels'").fetchone():
+        return {}
+    return {r["night"]: r["issue"] for r in conn.execute(
+        "SELECT night, issue FROM sleep_night_labels WHERE issue IN ('watch_died', 'watch_off')")}
+
+
+def _explained_gaps(conn, tz: ZoneInfo, now: datetime) -> int:
+    """Open critical watch gaps that a flagged night accounts for: they began on the night's date or in the two days
+    before it, and that night was in the last three days. Older than that, an open gap is its own problem again."""
+    today = now.astimezone(tz).date()
+    nights = [d for d in (date.fromisoformat(n) for n in _sleep_issues(conn)) if 0 <= (today - d).days <= 3]
+    if not nights:
+        return 0
+    starts = [_parse(r["window_start"]).astimezone(tz).date() for r in conn.execute(
+        "SELECT window_start FROM health_gap_events WHERE critical = 1 AND status IN ('open', 'confirmed') "
+        "AND group_key = 'watch_vitals'")]
+    return sum(any(0 <= (night - start).days <= 2 for night in nights) for start in starts)
 
 
 def _sleep_night(conn, has, end_before: str | None = None):
@@ -121,6 +143,8 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
             "SELECT COUNT(*) FROM health_gap_events WHERE critical = 1 AND status IN ('open', 'confirmed')").fetchone()[0]
         gaps["oldest_open"] = conn.execute(
             "SELECT MIN(window_start) FROM health_gap_events WHERE status IN ('open', 'confirmed')").fetchone()[0]
+        gaps["explained"] = _explained_gaps(conn, tz, now)
+        gaps["critical_open"] -= gaps["explained"]        # still open and listed, but not a reason to turn the card red
     out["gaps"] = gaps
 
     # today
@@ -140,6 +164,9 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
                          "FROM health_heart_rate WHERE timestamp >= ?", (today,)).fetchone()
         t["heart_rate"] = dict(r) if r and r["n"] else None
     t["sleep"] = _sleep_night(conn, has)
+    if t["sleep"]:
+        night = _parse(t["sleep"]["ended"]).astimezone(tz).date().isoformat()
+        t["sleep"]["issue"] = _sleep_issues(conn).get(night)
     out["today"] = t
 
     # workouts and mood
@@ -208,6 +235,11 @@ def build_trends(conn, table_exists, days: int = TREND_DAYS, now: datetime | Non
                 key = {"Deep": "deep_h", "REM": "rem_h", "Core": "core_h"}.get(r["stage"])
                 if key:
                     row[key] = round(row.get(key, 0) + (r["h"] or 0), 2)
+        for night, issue in _sleep_issues(conn).items():    # a partly recorded night is left out, not drawn as short
+            if night in series:
+                for key in ("sleep_h", "deep_h", "rem_h", "core_h"):
+                    series[night].pop(key, None)
+                series[night]["sleep_issue"] = issue
     return {"days": [series[k] for k in sorted(series)], "timezone": str(tz)}
 
 
