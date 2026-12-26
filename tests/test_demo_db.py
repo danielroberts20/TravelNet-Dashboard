@@ -115,6 +115,14 @@ def test_the_patterns_page_has_invented_novelty_ending_at_the_anchor(db):
     assert len(card["days"]) == location_ml.STRIP_DAYS and card["stretches"] and card["total_cells"] > 0
 
 
+def test_the_patterns_page_has_an_invented_routine_ending_at_the_anchor(db):
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    card = location_ml.build_routine(conn, lambda c, t: True)
+    assert card["date"] == ANCHOR.isoformat() and card["basis"] == "model" and len(card["hours"]) == 16
+    assert len(card["days"]) == location_ml.STRIP_DAYS - 1 and 0 < card["strength"] < 1
+
+
 def test_the_demo_photo_has_one_invented_description_visible_through_the_view(db):
     """Real descriptions come from a vision model on the owner's PC; the demo has one invented, readable one."""
     conn = sqlite3.connect(db)

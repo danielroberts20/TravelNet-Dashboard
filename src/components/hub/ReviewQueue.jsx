@@ -44,6 +44,14 @@ function Summary({ item }) {
       </>
     )
   }
+  if (item.kind === 'ml_surprise_day') {
+    return (
+      <>
+        <div style={{ fontWeight: 600 }}>{item.title}</div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Say what was different, or that nothing was.</div>
+      </>
+    )
+  }
   if (item.kind === 'unnamed_place') {
     return (
       <>

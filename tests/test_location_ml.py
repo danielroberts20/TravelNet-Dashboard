@@ -94,6 +94,27 @@ def test_best_days_are_per_country_stretch_without_the_warm_up(db, client):
     assert [d["date"] for d in stretches[2]["days"]] == [day(31), day(30), day(29)]
 
 
+def test_routine_serves_the_model_unless_it_has_fallen_back(db, client):
+    db.execute("INSERT INTO ml_model_status (model, mode, metric, serving_run_id) "
+               "VALUES ('loc_routine', 'shadow', 'log_loss', 3)")
+    rows = [(f"{day(0)}T12", "", 0.8, 1, 0.22, "model"), (f"{day(0)}T12", "", 0.5, 1, 0.69, "simple"),
+            (f"{day(1)}T12", "", 0.7, None, None, "model"), (f"{day(1)}T12", "", 0.4, None, None, "simple"),
+            (day(0), "day", None, 0.22, 0.9, "simple")]
+    db.executemany("INSERT INTO ml_predictions (model, ts_key, key, value, actual, surprise, source) "
+                   "VALUES ('loc_routine', ?, ?, ?, ?, ?, ?)", rows)
+    db.commit()
+    card = client.get("/api/location/ml/routine").get_json()
+    assert card["date"] == day(1) and card["basis"] == "model"
+    assert card["hours"] == [{"hour": 12, "chance": 0.7, "simple": 0.4, "away": None}]
+    assert card["strength"] == pytest.approx(0.8, abs=0.01)
+    assert card["days"] == [{"date": day(0), "surprise": 0.22, "rank": 0.9, "answer": None}]
+
+    db.execute("UPDATE ml_model_status SET serving_run_id = NULL")
+    db.commit()
+    card = client.get("/api/location/ml/routine").get_json()
+    assert card["basis"] == "simple" and card["hours"][0]["chance"] == 0.4
+
+
 def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
     assert client.get("/api/location/ml/phases").get_json() == {"runs": [], "baselines": []}
     for start, label, detail, confirmed in ((day(0), "moving", '{"first": "a", "days": 2}', None),
