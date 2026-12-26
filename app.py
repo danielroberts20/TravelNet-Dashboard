@@ -1872,6 +1872,20 @@ def sub_place_types():
         return jsonify({"error": str(e)}), 503
 
 
+@app.route("/api/places/<int:place_id>/stops")
+@login_required
+def place_stops(place_id):
+    try:
+        resp = requests.get(
+            f"{FASTAPI_URL}/upload/places/{place_id}/stops",
+            headers=fastapi_headers(),
+            timeout=60,   # a busy place takes several seconds the first time
+        )
+        return (resp.content, resp.status_code, {"Content-Type": "application/json"})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
+
+
 @app.route("/api/places/<int:place_id>/sub-places", methods=["GET", "POST"])
 @login_required
 def place_sub_places(place_id):
