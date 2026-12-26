@@ -95,7 +95,7 @@ export default function Finance() {
       {s && <ReadinessStrip cards={cards} />}
 
       {tab === 'overview' && <OverviewTab summary={s} />}
-      {tab === 'transactions' && <TransactionsTab summary={s} onName={setNaming} refreshKey={refreshKey} />}
+      {tab === 'transactions' && <TransactionsTab summary={s} onName={setNaming} refreshKey={refreshKey} showToast={showToast} onChange={changed} />}
       {tab === 'review' && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>

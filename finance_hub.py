@@ -23,6 +23,8 @@ helpers so this file needs nothing from app.py at import time.
     POST /api/finance/category-sample       top the category spot check up in the review queue (relay)
     PUT  /api/finance/annotation            name or place one transaction (relay)
     POST /api/finance/annotation/clear      clear one transaction's name and place (relay)
+    PUT  /api/finance/spend-note            add, reword or pair a spend note (relay)
+    DELETE /api/finance/spend-note/<id>     delete a spend note (relay)
 """
 
 import re
@@ -139,6 +141,12 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
     return out
 
 
+def _live_notes(conn, alias: str = "") -> str:
+    """SQL that leaves out deleted notes; a database from before notes could be deleted has no such column."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(spend_notes)")}
+    return f" AND {alias}deleted_at IS NULL" if "deleted_at" in cols else ""
+
+
 def list_transactions(conn, table_exists, args) -> dict:
     """The transaction list for the Transactions tab. ``args`` is the query string (a werkzeug MultiDict)."""
     annotated = table_exists(conn, "transaction_annotations")
@@ -180,10 +188,10 @@ def list_transactions(conn, table_exists, args) -> dict:
         if annotated else ""
     )
     if noted:     # one note per transaction: the matcher never pairs two notes with the same id
-        joins += " LEFT JOIN spend_notes sn ON sn.status = 'matched' AND sn.matched_tx_id = t.id"
-        named_cols += ", sn.description AS note, sn.noted_at AS note_at"
+        joins += " LEFT JOIN spend_notes sn ON sn.status = 'matched' AND sn.matched_tx_id = t.id" + _live_notes(conn, "sn.")
+        named_cols += ", sn.id AS note_id, sn.description AS note, sn.noted_at AS note_at"
     else:
-        named_cols += ", NULL AS note, NULL AS note_at"
+        named_cols += ", NULL AS note_id, NULL AS note, NULL AS note_at"
     sql_from = f"FROM transactions t {joins} WHERE {' AND '.join(where)}"
     total = conn.execute(f"SELECT COUNT(*) {sql_from}", params).fetchone()[0]
     items = _rows(
@@ -208,7 +216,7 @@ def list_spend_notes(conn, table_exists, args) -> dict:
     items = _rows(
         conn,
         f"SELECT id, bank, noted_at, description, amount, currency, merchant, status, parse_status, matched_tx_id, "
-        f"{table_col} FROM spend_notes WHERE parse_status != 'not_a_spend' ORDER BY noted_at DESC, id LIMIT ?", [limit])
+        f"{table_col} FROM spend_notes WHERE parse_status != 'not_a_spend'{_live_notes(conn)} ORDER BY noted_at DESC, id LIMIT ?", [limit])
     return {"items": items}
 
 
@@ -456,6 +464,20 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @login_required
     def finance_alias_apply():
         return relay("POST", "/upload/transaction/aliases/apply")
+
+    @app.route("/api/finance/spend-note", methods=["PUT"])
+    @login_required
+    def finance_spend_note_save():
+        body = request.get_json(silent=True) or {}
+        return relay("PUT", "/upload/transaction/spend-notes",
+                     json_body=_pick(body, (*TX_KEY, "note_id", "description")))
+
+    @app.route("/api/finance/spend-note/<note_id>", methods=["DELETE"])
+    @login_required
+    def finance_spend_note_delete(note_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", note_id):
+            return jsonify({"error": "No such note"}), 404
+        return relay("DELETE", f"/upload/transaction/spend-notes/{note_id}")
 
     @app.route("/api/finance/annotation", methods=["PUT"])
     @login_required
