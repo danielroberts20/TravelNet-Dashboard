@@ -680,10 +680,9 @@ CREATE TABLE ml_labels (
                 );
 
 CREATE TABLE ml_location_cluster_members (
-                    overland_id INTEGER NOT NULL REFERENCES location_overland(id) ON DELETE CASCADE,
-                    cluster_id  INTEGER NOT NULL REFERENCES ml_location_clusters(id),
-                    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
-                    PRIMARY KEY (overland_id, cluster_id)
+                    cluster_id    INTEGER NOT NULL REFERENCES ml_location_clusters(id),
+                    stay_start_ts TEXT NOT NULL PRIMARY KEY,
+                    created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
 CREATE TABLE ml_location_clusters (
@@ -694,7 +693,7 @@ CREATE TABLE ml_location_clusters (
                     place_id     INTEGER REFERENCES places(id),
                     description  TEXT,
                     created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , known_place_id INTEGER, n_stays INTEGER, n_days INTEGER, radius_m REAL, run_id INTEGER);
 
 CREATE TABLE ml_location_segments (
                     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -889,6 +888,15 @@ CREATE TABLE photo_redescribe_queue (
                     photo_id     INTEGER PRIMARY KEY REFERENCES photo_metadata(id) ON DELETE CASCADE,
                     requested_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
+
+CREATE TABLE place_changes (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        place_id   INTEGER NOT NULL,
+        latitude   REAL,
+        longitude  REAL,
+        radius_m   REAL,
+        changed_at TEXT NOT NULL
+    );
 
 CREATE TABLE place_visits (
                     id             INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,5 +1,7 @@
 """dump_schema --check: spots a schema that has moved on since demo/schema.sql was dumped."""
 import sqlite3
+
+import pytest
 import sys
 from pathlib import Path
 
@@ -34,3 +36,14 @@ def test_new_table_missing_table_and_changed_column_are_all_reported(tmp_path):
 def test_the_committed_snapshot_is_a_valid_schema():
     sql = (Path(ds.__file__).with_name("schema.sql")).read_text()
     assert ds.diff_against_snapshot([], sql)  # nothing live: every snapshot object is reported
+
+
+def test_queueing_triggers_are_left_out_but_any_other_trigger_still_stops_the_dump(tmp_path):
+    db = tmp_path / "t.db"
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE a (x); CREATE TRIGGER trg_place_change_a AFTER INSERT ON a BEGIN SELECT 1; END;")
+    assert "TRIGGER" not in ds.dump(str(db))
+    conn.executescript("CREATE TRIGGER other AFTER INSERT ON a BEGIN SELECT 1; END;")
+    conn.close()
+    with pytest.raises(SystemExit):
+        ds.dump(str(db))
