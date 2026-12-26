@@ -12,6 +12,7 @@ import {
 import { KeysHelp, KeysHint, Swipeable } from './ReviewKeys'
 import { BulkModal, GroupsView } from './BulkReview'
 import { AutoHandled, RuleOfferBar, RulesList } from './RulesView'
+import RecentActions from './RecentActions'
 import TxnMismatchCard from './TxnMismatchCard'
 import { dayLabel, withWeekdays } from '../../time'
 import { Time } from '../Time'
@@ -376,6 +377,8 @@ export default function ReviewQueue({ domain, actions, onChange }) {
                   onError={(m) => showToast(`Not saved: ${m}`, 'var(--red)')} />
   )
 
+  const recent = <RecentActions domain={domain} version={version} onUndone={changed} />
+
   if (finance && (view === 'rules' || view === 'auto')) {
     return (
       <div className="rv-list">
@@ -384,7 +387,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
         {view === 'rules'
           ? <RulesList version={version} onChanged={() => { setVersion((v) => v + 1) }} onError={(m) => showToast(`Not saved: ${m}`, 'var(--red)')} />
           : <AutoHandled version={version} onUndo={undoItem} />}
-        {undoBar}<Toast />
+        {recent}{undoBar}<Toast />
       </div>
     )
   }
@@ -397,7 +400,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
         {offerBar}
         <GroupsView version={version} onBulk={setSpec} blocked={!!spec || help} onHelp={() => setHelp(true)}
                     onShow={(g) => { setGroupFilter({ title: groupTitle(g), ids: g.item_ids }); setView('items') }} />
-        {modal}{helpModal}{undoBar}<Toast />
+        {recent}{modal}{helpModal}{undoBar}<Toast />
       </div>
     )
   }
@@ -407,7 +410,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
   const updatingNote = updating && (
     <div className="rv-updating" role="status"><span className="rv-spinner" aria-hidden="true" />Updating cards…</div>
   )
-  if (shown.length === 0) return <div className="rv-list">{switcher}{updatingNote}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{undoBar}<Toast /></div>
+  if (shown.length === 0) return <div className="rv-list">{switcher}{updatingNote}<Card>{snoozedView ? 'Nothing is snoozed.' : 'Nothing to review. 🎉'}</Card>{recent}{undoBar}<Toast /></div>
 
   const selectable = finance && !snoozedView
   const mismatchIds = mismatches.map((i) => i.id)
@@ -476,6 +479,7 @@ export default function ReviewQueue({ domain, actions, onChange }) {
           </div>
         </Card>
       ))}
+      {recent}
       {modal}
       {helpModal}
       {undoBar}

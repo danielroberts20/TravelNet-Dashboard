@@ -1843,3 +1843,12 @@ CREATE VIEW sleep_night_labels AS
                 SELECT ref_key AS night, value AS issue, created_at FROM ml_labels
                 WHERE kind = 'low_sleep' AND superseded_by IS NULL;
 
+CREATE TABLE category_answers (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        tx_id       TEXT NOT NULL,
+        source      TEXT NOT NULL,
+        currency    TEXT NOT NULL,
+        ledger      TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        undone_at   TEXT
+    );

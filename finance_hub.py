@@ -16,6 +16,8 @@ helpers so this file needs nothing from app.py at import time.
     GET  /api/review-queue/<id>             one item with its explanation and history (relay)
     POST /api/review-queue/<id>/action      accept, edit, dismiss with a reason, snooze, ask later (relay)
     POST /api/review-queue/actions/<n>/undo undo the newest action on an item (relay)
+    GET  /api/review-queue/recent           the newest answers on one hub, with Undo (relay)
+    POST /api/review-queue/category-answers/<n>/undo  undo one category spot check answer (relay)
     POST /api/finance/aliases/preview       what a rule would match (relay)
     POST /api/finance/aliases               make a rule and apply it (relay)
     DELETE /api/finance/aliases/<id>        remove a rule and what it applied (relay)
@@ -310,6 +312,17 @@ def register(app, *, get_db, table_exists, login_required, relay):
     def review_queue_list():
         keys = ("domain", "kind", "status", "limit", "offset", "order", "snoozed")
         return relay("GET", "/upload/review-queue", params={k: request.args[k] for k in keys if k in request.args})
+
+    @app.route("/api/review-queue/recent")
+    @login_required
+    def review_queue_recent():
+        """The newest answers on one hub's review screens, each with whether it can be undone."""
+        return relay("GET", "/upload/review-queue/recent", params={k: request.args[k] for k in ("domain", "limit") if k in request.args})
+
+    @app.route("/api/review-queue/category-answers/<int:answer_id>/undo", methods=["POST"])
+    @login_required
+    def review_queue_category_undo(answer_id):
+        return relay("POST", f"/upload/review-queue/category-answers/{answer_id}/undo")
 
     @app.route("/api/review-queue/counts")
     @login_required
