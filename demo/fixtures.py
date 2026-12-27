@@ -28,11 +28,13 @@ ROW_CAPS = {
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
-    "ml_runs": 1, "ml_feature_correlations": 300, "ml_daily_features": 1000,
+    "ml_runs": 2, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 3, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
+    "ml_model_status": 4, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
+    # Transport mode: invented journey answers
+    "ml_labels": 20,
     # Place types: the two demo places, and a stop at one of them on each of the 60 days
     "ml_place_types": 2, "ml_place_groupings": 1, "ml_stay_points": 60,
 }
@@ -273,7 +275,23 @@ def _ml_runs(days):
     return [{"id": 1, "model": "feature_correlations", "version": fx["version"], "status": "success",
              "compute_host": "demo", "started_at": _ts(days[-1], 9, 40), "finished_at": _ts(days[-1], 9, 41),
              "days_used": fx["days_used"], "features_used": len(fx["notes"]["features"]),
-             "params_json": json.dumps(fx["params"]), "notes": json.dumps(fx["notes"])}]
+             "params_json": json.dumps(fx["params"]), "notes": json.dumps(fx["notes"])},
+            {"id": 2, "model": "loc_transport", "version": "1", "status": "success", "compute_host": "demo",
+             "started_at": _ts(days[-1], 9, 45), "finished_at": _ts(days[-1], 9, 46), "serving": 1,
+             "params_json": json.dumps({"classes": ["car", "train", "walk"]}),
+             "scores_json": json.dumps({
+                 "model": {"mode_f1": 0.81, "f1_car": 0.78, "n_car": 14, "f1_train": 0.72, "n_train": 11,
+                           "f1_walk": 0.93, "n_walk": 21},
+                 "simple": {"mode_f1": 0.52, "f1_car": 0.61, "n_car": 14, "f1_train": 0.0, "n_train": 11,
+                            "f1_walk": 0.95, "n_walk": 21}})}]
+
+
+def _ml_labels(days):
+    """Twenty invented journey answers, one a day."""
+    dates = _novelty_dates(days)[-20:]
+    return [{"id": i + 1, "kind": "ml_journey_mode", "ref_key": f"{d}T09:00:00Z", "start_ts": f"{d}T09:00:00Z",
+             "end_ts": f"{d}T09:20:00Z", "value": ("walk", "car", "walk", "train", "bus")[i % 5], "source": "review"}
+            for i, d in enumerate(dates)]
 
 
 def _ml_correlations(days):
@@ -323,7 +341,10 @@ def _ml_model_status(days):
              "reason": "Predicts each waking hour from earlier days only.", "model_score": 0.41, "simple_score": 0.46,
              "serving_run_id": 1, "last_run_at": _ts(days[-1], 9, 50)},
             {"model": "loc_place_types", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "family_match",
-             "reason": "Guessing by a rule until enough places are answered.", "last_run_at": _ts(days[-1], 9, 50)}]
+             "reason": "Guessing by a rule until enough places are answered.", "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_transport", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "mode_f1",
+             "reason": "Learns how you travelled from your answers and workouts.", "model_score": 0.81,
+             "simple_score": 0.52, "last_run_at": _ts(days[-1], 9, 50)}]
 
 
 def _ml_day_facts(days):
@@ -406,7 +427,7 @@ def _ml_segments(days):
 
 
 TRIP_BUILDERS = {
-    "ml_segments": _ml_segments,
+    "ml_segments": _ml_segments, "ml_labels": _ml_labels,
     "ml_stay_points": _ml_stay_points, "ml_place_types": _ml_place_types, "ml_place_groupings": _ml_place_groupings,
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,

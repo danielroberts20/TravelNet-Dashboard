@@ -7,6 +7,7 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
     GET /api/location/ml/phases       the trip phase timeline and the phase baselines
     GET /api/location/ml/routine      the routine model's latest day and how surprising recent days were
     GET /api/location/ml/place_types  what each place is, and hours at stops by that for each week and leg
+    GET /api/location/ml/transport    answered journeys by type, and the transport model's score for each
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
@@ -231,6 +232,29 @@ def build_place_types(conn, table_exists) -> dict:
     return out
 
 
+def build_transport(conn, table_exists) -> dict:
+    """The owner's journey answers by type, and the latest training's score per type beside the speed rules'."""
+    out = {"status": None, "answers": [], "scores": None}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_labels", "ml_runs")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_transport'").fetchone()
+    out["status"] = dict(status) if status else None
+    out["answers"] = [{"mode": mode, "n": n} for mode, n in conn.execute(
+        "SELECT value, COUNT(*) AS n FROM ml_labels WHERE kind = 'ml_journey_mode' AND superseded_by IS NULL "
+        "AND value NOT IN ('mixed', 'not_a_journey') GROUP BY value ORDER BY n DESC, value")]
+    run = conn.execute("SELECT started_at, scores_json, serving FROM ml_runs WHERE model = 'loc_transport' "
+                       "AND status = 'success' AND scores_json IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+    if run:
+        started, stored, serving = run
+        scores = json.loads(stored)
+        model, simple = scores["model"], scores["simple"]
+        types = [{"mode": key[2:], "n": value, "model": model.get(f"f1_{key[2:]}"), "simple": simple.get(f"f1_{key[2:]}")}
+                 for key, value in model.items() if key.startswith("n_")]
+        out["scores"] = {"trained_on": started[:10], "serving": bool(serving), "model": model.get("mode_f1"),
+                         "simple": simple.get("mode_f1"), "types": sorted(types, key=lambda t: (-t["n"], t["mode"]))}
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required):
     """Add the model routes to ``app``."""
 
@@ -269,3 +293,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_place_types():
         return _db_json(build_place_types)
+
+    @app.route("/api/location/ml/transport")
+    @login_required
+    def location_ml_transport():
+        return _db_json(build_transport)

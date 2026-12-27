@@ -1,5 +1,6 @@
 """The location model routes: model status and the movement novelty card. Reads run against demo/schema.sql."""
 import os
+import json
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
@@ -150,3 +151,22 @@ def test_place_types_budget_follows_merges_and_weeks(db, client):
     assert [(p["name"], p["family"]) for p in out["places"]] == [("Cafe", "food"), ("Base", "sleep")]
     assert [w["hours"] for w in out["weeks"]] == [{"sleep": 8.0, "food": 1.0}, {"food": 0.5, "unknown": 1.5}]
     assert [(leg["name"], leg["hours"]) for leg in out["legs"]] == [("Leg one", {"food": 0.5, "unknown": 1.5})]
+
+
+def test_transport_counts_answers_and_shows_the_latest_scores(db, client):
+    empty = client.get("/api/location/ml/transport").get_json()
+    assert empty == {"status": None, "answers": [], "scores": None}
+    for i, value in enumerate(["car", "car", "walk", "mixed"]):
+        db.execute("INSERT INTO ml_labels (kind, ref_key, value, source) VALUES ('ml_journey_mode', ?, ?, 'review')",
+                   (str(i), value))
+    scores = {"model": {"mode_f1": 0.8, "f1_car": 0.7, "n_car": 5, "f1_walk": 0.9, "n_walk": 9},
+              "simple": {"mode_f1": 0.5, "f1_car": 0.0, "n_car": 5, "f1_walk": 1.0, "n_walk": 9}}
+    db.execute("INSERT INTO ml_runs (model, version, status, started_at, scores_json, serving) "
+               "VALUES ('loc_transport', '1', 'success', '2030-01-02T03:00:00Z', ?, 0)", (json.dumps(scores),))
+    db.commit()
+    out = client.get("/api/location/ml/transport").get_json()
+    assert out["answers"] == [{"mode": "car", "n": 2}, {"mode": "walk", "n": 1}]
+    assert out["scores"]["trained_on"] == "2030-01-02" and out["scores"]["serving"] is False
+    assert out["scores"]["types"] == [{"mode": "walk", "n": 9, "model": 0.9, "simple": 1.0},
+                                      {"mode": "car", "n": 5, "model": 0.7, "simple": 0.0}]
+    assert dashboard.app.test_client().get("/api/location/ml/transport").status_code != 200
