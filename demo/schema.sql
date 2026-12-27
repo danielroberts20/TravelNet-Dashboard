@@ -1890,6 +1890,24 @@ CREATE TABLE ml_place_types (
                     valid_to       TEXT
                 );
 CREATE UNIQUE INDEX idx_ml_place_types_open ON ml_place_types(known_place_id) WHERE valid_to IS NULL;
+CREATE TABLE ml_trip_states (
+                    state_id      INTEGER PRIMARY KEY,
+                    proposed      TEXT NOT NULL,
+                    name          TEXT,
+                    default_phase TEXT NOT NULL CHECK (default_phase IN ('settled', 'moving')),
+                    said_phase    TEXT CHECK (said_phase IN ('settled', 'moving')),
+                    averages_json TEXT NOT NULL,
+                    n_days        INTEGER NOT NULL,
+                    active        INTEGER NOT NULL,
+                    run_id        INTEGER,
+                    updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                );
+CREATE TABLE ml_trip_days (
+                    date       TEXT PRIMARY KEY,
+                    past_state INTEGER NOT NULL,
+                    full_state INTEGER NOT NULL,
+                    run_id     INTEGER
+                );
 CREATE TABLE ml_place_groupings (
                     week        TEXT PRIMARY KEY,
                     method      TEXT NOT NULL,

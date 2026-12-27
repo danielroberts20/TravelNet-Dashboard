@@ -125,6 +125,40 @@ def build_phases(conn, table_exists) -> dict:
     return out
 
 
+def _state_runs(rows) -> list[dict]:
+    """Consecutive (date, state) rows of one state as {state, first, last, days}."""
+    runs: list[dict] = []
+    for day, state in rows:
+        if runs and runs[-1]["state"] == state:
+            runs[-1]["last"], runs[-1]["days"] = day, runs[-1]["days"] + 1
+        else:
+            runs.append({"state": state, "first": day, "last": day, "days": 1})
+    return runs
+
+
+def build_learned_phases(conn, table_exists) -> dict:
+    """The learned trip phase model: its types of day, both readings, and the latest training beside the rule."""
+    out = {"status": None, "states": [], "full": [], "past": [], "scores": None}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_runs", "ml_trip_states", "ml_trip_days")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_phases'").fetchone()
+    out["status"] = dict(status) if status else None
+    for state, proposed, name, default, said, stored, n_days in conn.execute(
+            "SELECT state_id, proposed, name, default_phase, said_phase, averages_json, n_days FROM ml_trip_states "
+            "WHERE active = 1 ORDER BY n_days DESC, state_id"):
+        out["states"].append({"state": state, "name": name or proposed, "named": bool(name), "phase": said or default,
+                              "days": n_days, "averages": json.loads(stored)})
+    out["full"] = _state_runs(conn.execute("SELECT date, full_state FROM ml_trip_days ORDER BY date"))
+    out["past"] = _state_runs(conn.execute("SELECT date, past_state FROM ml_trip_days ORDER BY date"))
+    run = conn.execute("SELECT started_at, scores_json FROM ml_runs WHERE model = 'loc_phases' AND status = 'success' "
+                       "AND scores_json IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+    if run:
+        scores = json.loads(run[1])
+        clean = lambda s: {k: None if v != v else v for k, v in s.items()}        # NaN is not JSON
+        out["scores"] = {"trained_on": run[0][:10], "model": clean(scores["model"]), "rule": clean(scores["simple"])}
+    return out
+
+
 def build_routine(conn, table_exists) -> dict:
     """The latest day's chance of being away hour by hour, recent days' surprise, and the routine strength: the mean
     chance given to what happened over the last STRENGTH_DAYS scored days."""
@@ -283,6 +317,11 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_phases():
         return _db_json(build_phases)
+
+    @app.route("/api/location/ml/learned_phases")
+    @login_required
+    def location_ml_learned_phases():
+        return _db_json(build_learned_phases)
 
     @app.route("/api/location/ml/routine")
     @login_required

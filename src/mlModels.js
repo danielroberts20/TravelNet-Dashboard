@@ -6,6 +6,7 @@ export const LOCATION_MODELS = [
   { model: 'loc_place_clusters', name: 'Place clustering' },
   { model: 'loc_place_types', name: 'Place types' },
   { model: 'loc_transport', name: 'Transport mode' },
+  { model: 'loc_phases', name: 'Learned trip phases' },
   { model: 'loc_phases', name: 'Trip phases' },
   { model: 'loc_settling', name: 'Settling in and jet lag' },
   { model: 'loc_destinations', name: 'Destination profiles' },

@@ -170,3 +170,19 @@ def test_transport_counts_answers_and_shows_the_latest_scores(db, client):
     assert out["scores"]["types"] == [{"mode": "walk", "n": 9, "model": 0.9, "simple": 1.0},
                                       {"mode": "car", "n": 5, "model": 0.7, "simple": 0.0}]
     assert dashboard.app.test_client().get("/api/location/ml/transport").status_code != 200
+
+
+def test_learned_phases_shows_the_states_both_readings_and_the_scores(db, client):
+    assert client.get("/api/location/ml/learned_phases").get_json()["states"] == []
+    db.execute("INSERT INTO ml_trip_states (state_id, proposed, default_phase, said_phase, averages_json, n_days, active) "
+               "VALUES (1, 'On the road', 'moving', 'settled', '{}', 2, 1)")
+    db.executemany("INSERT INTO ml_trip_days (date, past_state, full_state) VALUES (?, 1, 1)",
+                   [("2030-01-01",), ("2030-01-02",)])
+    db.execute("INSERT INTO ml_runs (model, version, status, started_at, scores_json) VALUES ('loc_phases', '1', "
+               "'success', '2030-01-03T00:00:00Z', '{\"model\": {\"delay_days\": NaN}, \"simple\": {}}')")
+    db.commit()
+    out = client.get("/api/location/ml/learned_phases").get_json()
+    assert out["states"][0]["phase"] == "settled" and out["states"][0]["name"] == "On the road"
+    assert out["full"] == [{"state": 1, "first": "2030-01-01", "last": "2030-01-02", "days": 2}]
+    assert out["scores"]["model"]["delay_days"] is None
+    assert dashboard.app.test_client().get("/api/location/ml/learned_phases").status_code != 200
