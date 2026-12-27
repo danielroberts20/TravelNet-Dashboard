@@ -41,7 +41,7 @@ function Summary({ item }) {
     return (
       <>
         <div style={{ fontWeight: 600 }}>{item.title}</div>
-        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>A stretch of the trip to confirm or name.</div>
+        <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>A stretch or type of day to confirm or name.</div>
       </>
     )
   }

@@ -37,6 +37,8 @@ ROW_CAPS = {
     "ml_labels": 20,
     # Place types: the two demo places, and a stop at one of them on each of the 60 days
     "ml_place_types": 2, "ml_place_groupings": 1, "ml_stay_points": 60,
+    # Learned trip phases: two invented types of day over the same 60 days
+    "ml_trip_states": 2, "ml_trip_days": 60,
 }
 
 
@@ -426,7 +428,21 @@ def _ml_segments(days):
     return rows
 
 
+def _ml_trip_states(days):
+    averages = lambda away, changed: json.dumps({"hours_away": away, "base_changed": changed})
+    return [{"state_id": 1, "proposed": "Based in one place", "name": "Demo days", "default_phase": "settled",
+             "averages_json": averages(4.0, 0.0), "n_days": 36, "active": 1},
+            {"state_id": 2, "proposed": "On the road", "default_phase": "moving",
+             "averages_json": averages(11.0, 0.6), "n_days": 24, "active": 1}]
+
+
+def _ml_trip_days(days):
+    return [{"date": d, "past_state": 1 if 14 <= i < 50 else 2, "full_state": 1 if 12 <= i < 48 else 2}
+            for i, d in enumerate(_novelty_dates(days))]
+
+
 TRIP_BUILDERS = {
+    "ml_trip_states": _ml_trip_states, "ml_trip_days": _ml_trip_days,
     "ml_segments": _ml_segments, "ml_labels": _ml_labels,
     "ml_stay_points": _ml_stay_points, "ml_place_types": _ml_place_types, "ml_place_groupings": _ml_place_groupings,
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
