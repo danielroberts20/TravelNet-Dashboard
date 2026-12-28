@@ -12,7 +12,7 @@ import ExplainRow from '../components/overview/ExplainRow'
 import { useTime } from '../contexts/TimeContext'
 import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
 import { usePolling } from '../hooks/usePolling'
-import { attentionItems, domainCards } from '../hubStatus'
+import { PENDING_DOMAINS } from '../v1Cards'
 import NeedsAttention from '../components/overview/NeedsAttention'
 import DomainCards from '../components/overview/DomainCards'
 import WatchdogCard from '../components/overview/WatchdogCard'
@@ -173,10 +173,7 @@ export default function Overview() {
   const [sysHealth,  setSysHealth]  = useState(null)
   const [fetchError, setFetchError] = useState(null)
   const [openaiBudget, setOpenaiBudget] = useState(null)
-  const counts   = usePolling('/api/review-queue/counts', 30000)
-  const finance  = usePolling('/api/hub/finance', 30000)
-  const location = usePolling('/api/hub/location', 30000)
-  const health   = usePolling('/api/hub/health', 30000)
+  const statusCards = usePolling('/api/v1/overview/cards', 30000)
 
   useEffect(() => {
     apiJson('/api/overview').then(setOverview).catch(() => setFetchError('Failed to load overview data'))
@@ -199,11 +196,11 @@ export default function Overview() {
   const now = overview?.now ? new Date(overview.now) : new Date()
   const nowStr = fmt(now)
 
-  const attention = attentionItems({
-    counts: counts.data, watchdog, status, backups, logs: overview?.recent_logs,
-  })
-  const attentionReady = Boolean(overview && status && backups && counts.data)
-  const cards = domainCards({ finance: finance.data, location: location.data, health: health.data, backups })
+  const attention = statusCards.data?.attention || []
+  // Never "All clear" without the review counts or the logs: both can hide something that needs a look.
+  const attentionReady = Boolean(statusCards.data)
+    && !statusCards.data.unavailable.some((s) => s === 'reviews' || s === 'logs')
+  const cards = statusCards.data?.domains || PENDING_DOMAINS
   const errorLogs = (overview?.recent_logs || []).length
 
   return (

@@ -1,0 +1,439 @@
+"""What each status card says: its status, headline, detail and link, and what "needs attention" on the Overview.
+
+These decisions used to be made in the browser. They are made here so that every client (the web app now, a phone app
+later) shows the same words. Pure functions over the hub summaries and TravelNet's answers: no database, no network.
+
+A card is ``{key, label, status, headline, detail, link}``. ``detail`` and ``link`` are None when there is none.
+"""
+
+import math
+from datetime import datetime, timezone
+
+OK, WARN, BAD, UNKNOWN = "ok", "warn", "bad", "unknown"
+_RANK = {BAD: 3, WARN: 2, OK: 1, UNKNOWN: 0}
+
+_HOUR = 3600
+_DAY = 24 * _HOUR
+
+
+# ── Times and numbers ────────────────────────────────────────────────────────
+
+def _epoch(ts):
+    """Seconds since 1970 for a timestamp (ISO text, a plain date, or a number of seconds), or None."""
+    if not ts:
+        return None
+    if isinstance(ts, (int, float)):
+        return float(ts)
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def _age(ts, now):
+    """Seconds since a timestamp (never negative), or None when it is missing or unreadable."""
+    t = _epoch(ts)
+    return None if t is None else max(0.0, now.timestamp() - t)
+
+
+def _ago(ts, now):
+    """"5m ago", "3h ago", "2d ago"; "never" when there is no timestamp."""
+    age = _age(ts, now)
+    if age is None:
+        return "never"
+    if age < _HOUR:
+        return f"{int(age // 60)}m ago"
+    if age < _DAY:
+        return f"{int(age // _HOUR)}h ago"
+    return f"{int(age // _DAY)}d ago"
+
+
+def _days_until(ts, now):
+    t = _epoch(ts)
+    return None if t is None else math.ceil((t - now.timestamp()) / _DAY)
+
+
+def _freshness(ts, warn_hours, bad_hours, now):
+    age = _age(ts, now)
+    if age is None:
+        return UNKNOWN
+    if age > bad_hours * _HOUR:
+        return BAD
+    return WARN if age > warn_hours * _HOUR else OK
+
+
+def _round(x):
+    """Halves go up, as the pages always rounded them (Python's round() goes to the even number)."""
+    return math.floor(x + 0.5)
+
+
+def _number(x):
+    """A number as the pages always printed it: no ".0" on a whole one."""
+    return str(int(x)) if isinstance(x, float) and x.is_integer() else str(x)
+
+
+def _hours(h):
+    """"6h 10m" for a number of hours; "—" when missing."""
+    if h is None:
+        return "—"
+    hh, mm = divmod(_round(float(h) * 60), 60)
+    if hh:
+        return f"{hh}h {mm}m" if mm else f"{hh}h"
+    return f"{mm}m"
+
+
+def _words(s):
+    """"slightly_pleasant" becomes "Slightly pleasant"."""
+    t = str(s or "").replace("_", " ")
+    return t[:1].upper() + t[1:]
+
+
+def _plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _latest(values):
+    return max((v for v in values if v), default=None)
+
+
+def _card(status, headline, detail=None):
+    return {"status": status, "headline": headline, "detail": detail or None}
+
+
+def _place(key, label, card, link=None):
+    return {"key": key, "label": label, **card, "link": link}
+
+
+# ── Finance ──────────────────────────────────────────────────────────────────
+
+def bank_api(accounts, now):
+    """Any error is bad; a stale sync or a consent renewal inside two weeks is a warning. The provider's own test
+    accounts are left out."""
+    real = [a for a in accounts or [] if not a.get("sandbox")]
+    active = [a for a in real if a.get("mode") != "off"]
+    if not active:
+        return _card(UNKNOWN, "Not syncing", f"{_plural(len(real), 'account')} found, all off")
+    errored = [a for a in active if a.get("last_error")]
+    last_sync = _latest(a.get("last_sync_at") for a in active)
+    renewals = [d for d in (_days_until(a.get("consent_renewal_due"), now) for a in active) if d is not None]
+    soonest = min(renewals) if renewals else None
+    status = _freshness(last_sync, 6, 24, now)          # the sync runs every 3 hours
+    if status == UNKNOWN:
+        status = WARN
+    if soonest is not None and soonest <= 14 and status == OK:
+        status = WARN
+    if (soonest is not None and soonest <= 0) or errored:
+        status = BAD
+    counts = {mode: sum(1 for a in real if a.get("mode") == mode) for mode in ("live", "shadow", "off")}
+    headline = " · ".join(f"{n} {mode}" for mode, n in counts.items() if n)
+    if errored:
+        detail = f"{_plural(len(errored), 'account')} failing"
+    else:
+        detail = f"synced {_ago(last_sync, now)}"
+        if soonest is not None and soonest <= 30:
+            detail += f" · consent renews in {soonest}d"
+    return _card(status, headline, detail)
+
+
+def _backup_info(backups, key):
+    return ((backups or {}).get("local") or {}).get(key)
+
+
+def _is_stale(info):
+    return bool(info.get("stale") or info.get("error"))
+
+
+def manual_uploads(sources, backups, now):
+    """TravelNet decides what "stale" means per source; this only reads its verdict."""
+    manual = [s for s in sources or [] if s.get("uploads") or s.get("last_upload")]
+    if not manual:
+        return _card(UNKNOWN, "No uploads yet")
+    stale, known = [], False
+    for s in manual:
+        info = _backup_info(backups, "wise" if s["source"].startswith("wise") else s["source"])
+        if info is not None:
+            known = True
+            if _is_stale(info):
+                stale.append(s["source"])
+    if stale:
+        return _card(WARN, f"{len(stale)} stale", ", ".join(stale))
+    newest = _latest(s.get("last_upload") for s in manual)
+    return _card(OK if known else UNKNOWN, "Up to date", f"last upload {_ago(newest, now)}")
+
+
+def backups_card(backups):
+    """Every database and upload backup the Backups answer lists. None means it could not be read."""
+    if backups is None:
+        return _card(UNKNOWN, "Loading")
+    local = backups.get("local") or {}
+    infos = [i for i in (local.get("db"), backups.get("remote"), local.get("revolut"), local.get("wise"), local.get("fx"))
+             if i is not None]
+    if not infos:
+        return _card(UNKNOWN, "No backups listed")
+    bad = [i for i in infos if _is_stale(i)]
+    modified = (local.get("db") or {}).get("modified")
+    return _card(BAD if bad else OK, f"{len(bad)} of {len(infos)} stale" if bad else f"{len(infos)} fresh",
+                 f"database: {modified}" if modified else None)
+
+
+def fx(fx_latest, backups):
+    info = _backup_info(backups, "fx")
+    status = UNKNOWN if not fx_latest or info is None else WARN if _is_stale(info) else OK
+    return _card(status, fx_latest or "No rates", "newest rate date")
+
+
+def categoriser(c):
+    c = c or {}
+    open_, low = c.get("uncategorised") or 0, c.get("low_confidence") or 0
+    return _card(WARN if open_ > 0 or low > 0 else OK, f"{open_} uncategorised" if open_ > 0 else "All categorised",
+                 f"{low} low confidence · {c.get('reviewed') or 0} reviewed")
+
+
+def review_queue(queue):
+    queue = queue or {}
+    n = queue.get("total") or 0
+    kinds = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in sorted((queue.get("kinds") or {}).items()))
+    return _card(WARN if n > 0 else OK, f"{n} to review" if n > 0 else "Nothing to review", kinds)
+
+
+# ── Location ─────────────────────────────────────────────────────────────────
+
+def last_fix(latest, now):
+    """The phone reports every few minutes, so a few hours of silence is worth a look."""
+    if not latest:
+        return _card(UNKNOWN, "No fixes yet")
+    battery = latest.get("battery")
+    detail = str(latest.get("source")) + (f" · battery {_round(battery)}%" if battery is not None else "")
+    return _card(_freshness(latest.get("timestamp"), 3, 12, now), _ago(latest.get("timestamp"), now), detail)
+
+
+def fixes_today(today, mix, now):
+    """Fixes since midnight UTC. Zero is only worrying once the day is well under way."""
+    total = (today or {}).get("total") or 0
+    text = " · ".join(f"{n} {source}" for source, n in sorted((mix or {}).items()) if n > 0)
+    status = OK if total > 0 else WARN if now.astimezone(timezone.utc).hour >= 6 else UNKNOWN
+    return _card(status, f"{total:,} today", f"7 days: {text}" if text else None)
+
+
+def geocode(backlog):
+    """Places still waiting for an address. A handful is normal between runs; a pile is not."""
+    n = backlog or 0
+    return _card(OK if n == 0 else BAD if n > 200 else WARN, "None waiting" if n == 0 else f"{n} waiting",
+                 "places without an address lookup")
+
+
+def unnamed_places(places):
+    places = places or {}
+    n = places.get("unnamed") or 0
+    return _card(OK if n == 0 else WARN, "All named" if n == 0 else f"{n} unnamed",
+                 f"{places.get('known') or 0} known places")
+
+
+def where(country, tz, places):
+    if not country:
+        return _card(UNKNOWN, "Unknown")
+    bits = [f"day {country['days'] + 1}"]
+    if (tz or {}).get("to_tz"):
+        bits.append(tz["to_tz"])
+    here = ((places or {}).get("current") or {}).get("label")
+    return _card(OK, country["country"], (f"at {here} · " if here else "") + " · ".join(bits))
+
+
+# ── Health ───────────────────────────────────────────────────────────────────
+
+def health_sync(latest, now):
+    """The watch syncs through the day, so hours of silence are worth a look."""
+    stamps = [(k, latest[k]) for k in ("heart_rate", "quantity") if (latest or {}).get(k)]
+    if not stamps:
+        return _card(UNKNOWN, "No data yet")
+    key, ts = max(stamps, key=lambda kv: _epoch(kv[1]) or 0)
+    return _card(_freshness(ts, 6, 24, now), _ago(ts, now), "heart rate" if key == "heart_rate" else "measurements")
+
+
+_SLEEP_ISSUES = {"watch_died": "Watch died", "watch_off": "Watch taken off"}
+
+
+def sleep(night):
+    """Under six hours is worth a note, under four is poor. A partly recorded night is neither."""
+    if not night:
+        return _card(UNKNOWN, "No sleep recorded")
+    if night.get("issue"):
+        return _card(UNKNOWN, _SLEEP_ISSUES.get(night["issue"], "Partly recorded"), "night partly recorded")
+    stages = night.get("stages") or {}
+    bits = " · ".join(f"{k.lower()} {_hours(stages[k])}" for k in ("Deep", "REM", "Core") if stages.get(k))
+    hours = night.get("hours") or 0
+    return _card(BAD if hours < 4 else WARN if hours < 6 else OK, _hours(night.get("hours")), bits)
+
+
+def data_gaps(gaps):
+    """A critical open one is bad, any open one is a warning."""
+    gaps = gaps or {}
+    open_ = (gaps.get("open") or 0) + (gaps.get("confirmed") or 0)
+    critical = gaps.get("critical_open") or 0
+    if critical > 0:
+        detail = f"{critical} critical"
+    elif gaps.get("explained"):
+        detail = f"{gaps['explained']} from a watch night you flagged"
+    else:
+        detail = f"{gaps.get('resolved') or 0} resolved · {gaps.get('unrecoverable') or 0} lost"
+    return _card(BAD if critical > 0 else WARN if open_ > 0 else OK, f"{open_} open" if open_ > 0 else "No open gaps",
+                 detail)
+
+
+def workouts(w, now):
+    last = (w or {}).get("last")
+    if not w or not w.get("week_count"):
+        return _card(UNKNOWN, "None this week", f"last {_ago(last['start_ts'], now)}" if last else None)
+    detail = f"{_number(w.get('week_minutes'))} min" + (f" · last {_ago(last['start_ts'], now)}" if last else "")
+    return _card(OK, f"{w['week_count']} this week", detail)
+
+
+def mood(m, now):
+    """How long since the last entry (a prompt to log one), with the 14-day average."""
+    last = (m or {}).get("last")
+    if not last:
+        return _card(UNKNOWN, "No entries")
+    avg = m.get("avg_14d")
+    tail = "" if avg is None else f" · 14-day average {'+' if avg > 0 else ''}{_number(avg)}"
+    return _card(_freshness(last.get("start_ts"), 48, 96, now), _words(last.get("classification")),
+                 f"{_ago(last.get('start_ts'), now)}{tail}")
+
+
+# ── Card rows ────────────────────────────────────────────────────────────────
+
+def finance_cards(s, backups, now):
+    return [
+        _place("bank", "Bank API", bank_api(s.get("accounts"), now), "/finance/sources"),
+        _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/finance/sources"),
+        _place("backups", "Backups", backups_card(backups), "/backups"),
+        _place("fx", "FX rates", fx(s.get("fx_latest"), backups)),
+        _place("cat", "Categoriser", categoriser(s.get("categoriser")), "/finance/categories"),
+        _place("queue", "Review queue", review_queue(s.get("queue")), "/finance/review"),
+    ]
+
+
+def location_cards(s, now):
+    return [
+        _place("fix", "Last fix", last_fix(s.get("latest"), now), "/location/live"),
+        _place("points", "Fixes today", fixes_today(s.get("points_today"), s.get("source_mix_7d"), now),
+               "/location/quality"),
+        _place("where", "Where", where(s.get("country"), s.get("timezone"), s.get("places")), "/location/trips"),
+        _place("geo", "Address lookups", geocode(s.get("geocode_backlog")), "/location/quality"),
+        _place("unnamed", "Places", unnamed_places(s.get("places")), "/location/quality"),
+        _place("queue", "Review queue", review_queue(s.get("queue")), "/location/review"),
+    ]
+
+
+def health_cards(s, now):
+    return [
+        _place("sync", "Last data", health_sync(s.get("latest"), now), "/health/sources"),
+        _place("sleep", "Sleep last night", sleep((s.get("today") or {}).get("sleep")), "/health/trends"),
+        _place("gaps", "Data gaps", data_gaps(s.get("gaps")), "/health/gaps"),
+        _place("workouts", "Workouts", workouts(s.get("workouts"), now), "/health/body"),
+        _place("mood", "Mood", mood(s.get("mood"), now), "/health/body"),
+        _place("queue", "Review queue", review_queue(s.get("queue")), "/health/review"),
+    ]
+
+
+# ── Overview ─────────────────────────────────────────────────────────────────
+
+# The domain cards reuse the hubs' own cards, so the two pages never disagree: (hub card key, label on the Overview).
+_DOMAINS = (
+    ("finance", "Finance", (("bank", "Bank API"), ("uploads", "Manual uploads"), ("cat", "Categoriser"), ("queue", "Review"))),
+    ("location", "Location", (("fix", "Last fix"), ("where", "Where"), ("geo", "Address lookups"), ("queue", "Review"))),
+    ("health", "Health", (("sync", "Last data"), ("sleep", "Sleep last night"), ("gaps", "Data gaps"), ("queue", "Review"))),
+)
+
+
+def domain_cards(finance, location, health, backups, now):
+    """One card per hub: the worst status of its lines. A summary that could not be read gives an unknown card."""
+    rows = {
+        "finance": None if finance is None else finance_cards(finance, backups, now),
+        "location": None if location is None else location_cards(location, now),
+        "health": None if health is None else health_cards(health, now),
+    }
+    cards = []
+    for key, title, wanted in _DOMAINS:
+        by_key = {c["key"]: c for c in rows[key] or []}
+        lines = [{**by_key[k], "label": label} for k, label in wanted if k in by_key]
+        status = max((line["status"] for line in lines), key=_RANK.get, default=UNKNOWN)
+        cards.append({"key": key, "title": title, "link": f"/{key}", "status": status, "lines": lines})
+    return cards
+
+
+_UPLOAD_LABELS = (
+    ("location_shortcuts", "Location (Shortcuts)"), ("location_overland", "Location (Overland)"), ("health", "Health"),
+    ("transactions", "Transactions"), ("fx_rates", "FX Rates"), ("workouts", "Workouts"),
+)
+
+
+def _upload_limit_days(key, backups):
+    """Transactions come from manual monthly exports, so they use the longest of those limits."""
+    by = (backups or {}).get("stale_days_by_source") or {}
+    if key == "fx_rates":
+        return by.get("fx")
+    if key == "transactions":
+        return max(by.get("revolut") or 0, by.get("wise") or 0, by.get("commbank") or 0) or 35
+    return None
+
+
+def _upload_overdue(ts, limit_days, now):
+    """Past the source's own limit, or past 48 hours without one. No upload at all counts."""
+    t = _epoch(ts)
+    if t is None:
+        return True
+    return now.timestamp() - t > (limit_days * _DAY if limit_days else 48 * _HOUR)
+
+
+def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=None, now):
+    """Everything that needs a look, worst first. Inputs that are None are skipped, so a source that could not be
+    read never looks like a problem with what it reports on. ``link`` is a page, or an anchor starting with "#"."""
+    items = []
+
+    def add(key, severity, text, link):
+        items.append({"key": key, "severity": severity, "text": text, "link": link})
+
+    checks = (watchdog or {}).get("checks") or {}
+    failing = sorted(k for k, v in checks.items() if v.get("ok") is False)
+    if failing:
+        add("watchdog", BAD, f"Watchdog: {_plural(len(failing), 'check')} failing ({', '.join(failing)})", "#watchdog")
+
+    if backups is not None:
+        local = backups.get("local") or {}
+        location = local.get("location") or {}
+        rows = (("database", local.get("db")), ("remote database", backups.get("remote")), ("health", local.get("health")),
+                ("workouts", local.get("workouts")), ("Shortcuts location", location.get("shortcut")),
+                ("Overland location", location.get("overland")), ("Revolut", local.get("revolut")),
+                ("Wise", local.get("wise")), ("FX", local.get("fx")))
+        stale = [name for name, info in rows if info is not None and _is_stale(info)]
+        if stale:
+            add("backups", BAD, f"Stale backups: {', '.join(stale)}", "/backups")
+
+    last = (status or {}).get("last_upload")
+    if last:
+        stale = [label for key, label in _UPLOAD_LABELS
+                 if key in last and _upload_overdue(last[key], _upload_limit_days(key, backups), now)]
+        if stale:
+            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/backups")
+
+    def recent_error(row):
+        if (row.get("levelname") or row.get("level") or "") not in ("ERROR", "CRITICAL"):
+            return False
+        t = _epoch(row.get("ts") or row.get("created") or row.get("timestamp"))
+        return t is None or now.timestamp() - t <= _DAY
+
+    errors = sum(1 for row in logs or [] if recent_error(row))
+    if errors:
+        add("errors", WARN, f"{_plural(errors, 'error')} in the logs in the last day", "/logs")
+
+    digest = (status or {}).get("pending_digest_records") or 0
+    if digest > 0:
+        add("digest", WARN, _plural(digest, "undigested warning"), "/logs")
+
+    for domain, label, _ in _DOMAINS:
+        n = ((counts or {}).get(domain) or {}).get("total") or 0
+        if n > 0:
+            add(f"review-{domain}", WARN, f"{label}: {_plural(n, 'item')} to review", f"/{domain}/review")
+
+    return sorted(items, key=lambda i: i["severity"] != BAD)

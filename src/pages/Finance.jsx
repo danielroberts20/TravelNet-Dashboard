@@ -6,9 +6,7 @@ import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
 import ReviewQueue from '../components/hub/ReviewQueue'
 import { useToast } from '../components/Toast'
 import { usePolling } from '../hooks/usePolling'
-import {
-  backupsCard, bankApiCard, categoriserCard, fxCard, queueCard, uploadsCard,
-} from '../hubStatus'
+import { stripCards } from '../v1Cards'
 import CategoryReview from './CategoryReview'
 import CategoriserReport from '../components/CategoriserReport'
 import NameModal from './finance/NameModal'
@@ -27,6 +25,7 @@ const TAB_KEYS = ['overview', 'transactions', 'review', 'categories', 'names', '
 export default function Finance() {
   const { tab } = useParams()
   const summary = usePolling('/api/hub/finance', 30000)
+  const status = usePolling('/api/v1/finance/cards', 30000)
   const [backups, setBackups] = useState(null)
   const [places, setPlaces] = useState([])
   const [naming, setNaming] = useState(null)          // the transaction being named, or null
@@ -43,7 +42,9 @@ export default function Finance() {
     apiJson('/api/finance/places').then((d) => setPlaces(d.places || [])).catch(() => {})
   }, [])
 
-  const reloadSummary = summary.reload
+  const reloadHub = summary.reload
+  const reloadCards = status.reload
+  const reloadSummary = useCallback(() => { reloadHub(); reloadCards() }, [reloadHub, reloadCards])
   const changed = useCallback(() => {
     setRefreshKey((k) => k + 1)
     reloadSummary()
@@ -69,14 +70,7 @@ export default function Finance() {
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/finance/overview" replace />
 
   const s = summary.data
-  const cards = s ? [
-    { key: 'bank', label: 'Bank API', ...bankApiCard(s.accounts), to: '/finance/sources' },
-    { key: 'uploads', label: 'Manual uploads', ...uploadsCard(s.sources, backups), to: '/finance/sources' },
-    { key: 'backups', label: 'Backups', ...backupsCard(backups), to: '/backups' },
-    { key: 'fx', label: 'FX rates', ...fxCard(s.fx_latest, backups) },
-    { key: 'cat', label: 'Categoriser', ...categoriserCard(s.categoriser), to: '/finance/categories' },
-    { key: 'queue', label: 'Review queue', ...queueCard(s.queue), to: '/finance/review' },
-  ] : []
+  const cards = stripCards(status.data)
 
   const tabs = [
     { key: 'overview', label: 'Overview' },

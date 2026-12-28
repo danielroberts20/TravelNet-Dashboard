@@ -1,0 +1,54 @@
+{
+  "cards": [
+    {
+      "detail": "heart rate",
+      "headline": "30m ago",
+      "key": "sync",
+      "label": "Last data",
+      "link": "/health/sources",
+      "status": "ok"
+    },
+    {
+      "detail": "deep 1h · rem 1h 30m · core 3h",
+      "headline": "5h 30m",
+      "key": "sleep",
+      "label": "Sleep last night",
+      "link": "/health/trends",
+      "status": "warn"
+    },
+    {
+      "detail": "4 resolved · 1 lost",
+      "headline": "1 open",
+      "key": "gaps",
+      "label": "Data gaps",
+      "link": "/health/gaps",
+      "status": "warn"
+    },
+    {
+      "detail": "90 min · last 1d ago",
+      "headline": "2 this week",
+      "key": "workouts",
+      "label": "Workouts",
+      "link": "/health/body",
+      "status": "ok"
+    },
+    {
+      "detail": "16h ago · 14-day average +0.25",
+      "headline": "Slightly pleasant",
+      "key": "mood",
+      "label": "Mood",
+      "link": "/health/body",
+      "status": "ok"
+    },
+    {
+      "detail": null,
+      "headline": "Nothing to review",
+      "key": "queue",
+      "label": "Review queue",
+      "link": "/health/review",
+      "status": "ok"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "unavailable": []
+}

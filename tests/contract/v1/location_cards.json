@@ -1,0 +1,54 @@
+{
+  "cards": [
+    {
+      "detail": "overland · battery 76%",
+      "headline": "5m ago",
+      "key": "fix",
+      "label": "Last fix",
+      "link": "/location/live",
+      "status": "ok"
+    },
+    {
+      "detail": "7 days: 9000 overland · 12 shortcuts",
+      "headline": "1,234 today",
+      "key": "points",
+      "label": "Fixes today",
+      "link": "/location/quality",
+      "status": "ok"
+    },
+    {
+      "detail": "at Harbour Hostel · day 4 · Atlantic/Reykjavik",
+      "headline": "Iceland",
+      "key": "where",
+      "label": "Where",
+      "link": "/location/trips",
+      "status": "ok"
+    },
+    {
+      "detail": "places without an address lookup",
+      "headline": "5 waiting",
+      "key": "geo",
+      "label": "Address lookups",
+      "link": "/location/quality",
+      "status": "warn"
+    },
+    {
+      "detail": "40 known places",
+      "headline": "2 unnamed",
+      "key": "unnamed",
+      "label": "Places",
+      "link": "/location/quality",
+      "status": "warn"
+    },
+    {
+      "detail": null,
+      "headline": "Nothing to review",
+      "key": "queue",
+      "label": "Review queue",
+      "link": "/location/review",
+      "status": "ok"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "unavailable": []
+}

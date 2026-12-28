@@ -7,7 +7,7 @@ import ReviewQueue from '../components/hub/ReviewQueue'
 import { StatTile } from '../components/StatTile'
 import { useToast } from '../components/Toast'
 import { usePolling } from '../hooks/usePolling'
-import { geocodeCard, lastFixCard, pointsCard, queueCard, unnamedPlacesCard, whereCard } from '../hubStatus'
+import { stripCards } from '../v1Cards'
 import Location from './Location'
 import Places from './Places'
 import PatternsTab from './location/PatternsTab'
@@ -39,9 +39,12 @@ function LiveStats({ s }) {
 export default function LocationHub() {
   const { tab } = useParams()
   const summary = usePolling('/api/hub/location', 30000)
+  const status = usePolling('/api/v1/location/cards', 30000)
   const [scanning, setScanning] = useState(false)
   const { showToast, Toast } = useToast()
-  const reloadSummary = summary.reload
+  const reloadHub = summary.reload
+  const reloadCards = status.reload
+  const reloadSummary = useCallback(() => { reloadHub(); reloadCards() }, [reloadHub, reloadCards])
 
   const scan = useCallback(async () => {
     setScanning(true)
@@ -61,14 +64,7 @@ export default function LocationHub() {
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/location/live" replace />
 
   const s = summary.data
-  const cards = s ? [
-    { key: 'fix', label: 'Last fix', ...lastFixCard(s.latest), to: '/location/live' },
-    { key: 'points', label: 'Fixes today', ...pointsCard(s.points_today, s.source_mix_7d), to: '/location/quality' },
-    { key: 'where', label: 'Where', ...whereCard(s.country, s.timezone, s.places), to: '/location/trips' },
-    { key: 'geo', label: 'Address lookups', ...geocodeCard(s.geocode_backlog), to: '/location/quality' },
-    { key: 'unnamed', label: 'Places', ...unnamedPlacesCard(s.places), to: '/location/quality' },
-    { key: 'queue', label: 'Review queue', ...queueCard(s.queue), to: '/location/review' },
-  ] : []
+  const cards = stripCards(status.data)
 
   const tabs = [
     { key: 'live', label: 'Live' },

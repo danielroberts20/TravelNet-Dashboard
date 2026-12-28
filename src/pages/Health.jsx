@@ -6,7 +6,7 @@ import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
 import ReviewQueue from '../components/hub/ReviewQueue'
 import { useToast } from '../components/Toast'
 import { usePolling } from '../hooks/usePolling'
-import { gapsCard, healthSyncCard, moodCard, queueCard, sleepCard, workoutsCard } from '../hubStatus'
+import { stripCards } from '../v1Cards'
 import BodyTab from './health/BodyTab'
 import GapsTab from './health/GapsTab'
 import SourcesTab from './health/SourcesTab'
@@ -22,9 +22,12 @@ const TAB_KEYS = ['today', 'gaps', 'trends', 'body', 'sources', 'review']
 export default function Health() {
   const { tab } = useParams()
   const summary = usePolling('/api/hub/health', 30000)
+  const status = usePolling('/api/v1/health/cards', 30000)
   const [scanning, setScanning] = useState(false)
   const { showToast, Toast } = useToast()
-  const reloadSummary = summary.reload
+  const reloadHub = summary.reload
+  const reloadCards = status.reload
+  const reloadSummary = useCallback(() => { reloadHub(); reloadCards() }, [reloadHub, reloadCards])
 
   const scan = useCallback(async () => {
     setScanning(true)
@@ -44,14 +47,7 @@ export default function Health() {
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/health/today" replace />
 
   const s = summary.data
-  const cards = s ? [
-    { key: 'sync', label: 'Last data', ...healthSyncCard(s.latest), to: '/health/sources' },
-    { key: 'sleep', label: 'Sleep last night', ...sleepCard(s.today.sleep), to: '/health/trends' },
-    { key: 'gaps', label: 'Data gaps', ...gapsCard(s.gaps), to: '/health/gaps' },
-    { key: 'workouts', label: 'Workouts', ...workoutsCard(s.workouts), to: '/health/body' },
-    { key: 'mood', label: 'Mood', ...moodCard(s.mood), to: '/health/body' },
-    { key: 'queue', label: 'Review queue', ...queueCard(s.queue), to: '/health/review' },
-  ] : []
+  const cards = stripCards(status.data)
 
   const tabs = [
     { key: 'today', label: 'Today' },

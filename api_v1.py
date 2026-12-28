@@ -1,0 +1,141 @@
+"""/api/v1: the answers every client can rely on, starting with the status cards.
+
+The rules for anything under /api/v1:
+
+1. An answer only grows. Fields may be added; an existing one is never renamed, removed, given another type or another
+   meaning. A change that breaks this goes in /api/v2.
+2. Every declared field is always there. The ones that can be empty are null, never missing.
+3. True and false are true and false, never 1 and 0. Numbers are numbers, and never NaN.
+4. A moment is UTC ISO 8601 ending in Z ("2026-12-06T05:00:00Z"). A plain date stays a date ("2026-12-06").
+5. Status words are "ok", "warn", "bad" and "unknown". A client treats a word it does not know as "unknown".
+6. The same sign-in and access check as the rest of the Dashboard. A failure is {"error": "..."} with a 4xx or 5xx.
+7. Every route has a saved example, with invented data, in tests/contract/v1/. tests/test_api_v1.py compares the
+   route's answer to it; an app's tests can read the same files.
+
+Card routes (each answers {generated_at, unavailable, ...}; ``unavailable`` names the sources that could not be read):
+
+- GET /api/v1/overview/cards    {attention: [{key, severity, text, link}], domains: [{key, title, link, status, lines}]}
+- GET /api/v1/finance/cards     {cards: [{key, label, status, headline, detail, link}]}
+- GET /api/v1/location/cards    the same shape
+- GET /api/v1/health/cards      the same shape
+
+``lines`` are cards of that same shape. ``detail`` and ``link`` can be null. ``link`` is a web app path or "#anchor".
+Words such as "5m ago" are worked out at ``generated_at``.
+"""
+
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from flask import jsonify  # type: ignore
+
+import finance_hub
+import health_hub
+import location_hub
+import status_cards
+from plain_errors import plain
+
+# TravelNet asks the remote store about its backups on every call, and the cards are polled, so one answer is kept.
+BACKUPS_KEPT_SECONDS = 60
+
+
+def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
+    """``travelnet(path, timeout)`` returns TravelNet's JSON answer and ``watchdog()`` the Watchdog's (None when there
+    is no Watchdog). Both raise when the service cannot be reached."""
+    kept = {}
+
+    def backups():
+        if kept and time.monotonic() - kept["at"] < BACKUPS_KEPT_SECONDS:
+            return kept["answer"]
+        answer = travelnet("/metadata/backups", 20)
+        kept.update(at=time.monotonic(), answer=answer)
+        return answer
+
+    def now_utc():
+        return datetime.now(timezone.utc).replace(microsecond=0)
+
+    def answer(now, unavailable, **body):
+        return jsonify({"generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "unavailable": sorted(unavailable), **body})
+
+    def fetch(calls, unavailable):
+        """Run the calls side by side. One that fails gives None and is named in ``unavailable``."""
+        results = {}
+        with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+            futures = {name: pool.submit(call) for name, call in calls.items()}
+        for name, future in futures.items():
+            try:
+                results[name] = future.result()
+            except Exception:
+                app.logger.warning("Status cards: %s could not be read", name, exc_info=True)
+                results[name] = None
+                unavailable.append(name)
+        return results
+
+    def summary(build, now):
+        conn = get_db()
+        try:
+            return build(conn, table_exists, now)
+        finally:
+            conn.close()
+
+    def hub(build, cards):
+        try:
+            now = now_utc()
+            unavailable = []
+            return answer(now, unavailable, cards=cards(summary(build, now), now, unavailable))
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    @app.route("/api/v1/finance/cards")
+    @login_required
+    def v1_finance_cards():
+        def cards(s, now, unavailable):
+            return status_cards.finance_cards(s, fetch({"backups": backups}, unavailable)["backups"], now)
+        return hub(finance_hub.build_summary, cards)
+
+    @app.route("/api/v1/location/cards")
+    @login_required
+    def v1_location_cards():
+        return hub(location_hub.build_summary, lambda s, now, _: status_cards.location_cards(s, now))
+
+    @app.route("/api/v1/health/cards")
+    @login_required
+    def v1_health_cards():
+        return hub(health_hub.build_summary, lambda s, now, _: status_cards.health_cards(s, now))
+
+    def recent_logs():
+        conn = get_db()
+        try:
+            if not table_exists(conn, "log_digest"):
+                return []
+            return [dict(r) for r in conn.execute("SELECT * FROM log_digest ORDER BY rowid DESC LIMIT 20")]
+        finally:
+            conn.close()
+
+    @app.route("/api/v1/overview/cards")
+    @login_required
+    def v1_overview_cards():
+        now = now_utc()
+        unavailable = []
+        got = fetch({
+            "status": lambda: travelnet("/metadata/status", 5),
+            "reviews": lambda: travelnet("/upload/review-queue/counts", 20),
+            "backups": backups,
+            "watchdog": watchdog,
+        }, unavailable)
+        # Database reads stay on this thread.
+        for name, read in (("finance", lambda: summary(finance_hub.build_summary, now)),
+                           ("location", lambda: summary(location_hub.build_summary, now)),
+                           ("health", lambda: summary(health_hub.build_summary, now)),
+                           ("logs", recent_logs)):
+            try:
+                got[name] = read()
+            except Exception:
+                app.logger.warning("Status cards: %s could not be read", name, exc_info=True)
+                got[name] = None
+                unavailable.append(name)
+        return answer(
+            now, unavailable,
+            attention=status_cards.attention(counts=got["reviews"], watchdog=got["watchdog"], status=got["status"],
+                                             backups=got["backups"], logs=got["logs"], now=now),
+            domains=status_cards.domain_cards(got["finance"], got["location"], got["health"], got["backups"], now))
