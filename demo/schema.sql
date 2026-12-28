@@ -1908,6 +1908,21 @@ CREATE TABLE ml_trip_days (
                     full_state INTEGER NOT NULL,
                     run_id     INTEGER
                 );
+CREATE TABLE ml_settling_curves (
+                    move_date   TEXT NOT NULL,
+                    measure     TEXT NOT NULL,
+                    usual       REAL,
+                    jump        REAL,
+                    tau_days    REAL,
+                    tau_low     REAL,
+                    tau_high    REAL,
+                    n_days      INTEGER NOT NULL,
+                    counts      INTEGER NOT NULL,
+                    shift_hours REAL NOT NULL,
+                    points_json TEXT NOT NULL,
+                    run_id      INTEGER,
+                    PRIMARY KEY (move_date, measure)
+                );
 CREATE TABLE ml_place_groupings (
                     week        TEXT PRIMARY KEY,
                     method      TEXT NOT NULL,

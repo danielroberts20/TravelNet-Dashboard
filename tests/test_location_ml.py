@@ -186,3 +186,15 @@ def test_learned_phases_shows_the_states_both_readings_and_the_scores(db, client
     assert out["full"] == [{"state": 1, "first": "2030-01-01", "last": "2030-01-02", "days": 2}]
     assert out["scores"]["model"]["delay_days"] is None
     assert dashboard.app.test_client().get("/api/location/ml/learned_phases").status_code != 200
+
+
+def test_settling_lists_moves_newest_first(db, client):
+    assert client.get("/api/location/ml/settling").get_json() == {"status": None, "moves": [], "measures": []}
+    db.execute("INSERT INTO ml_day_facts (date, feature_version) VALUES (?, 1)", (day(40),))
+    db.executemany("INSERT INTO ml_settling_curves (move_date, measure, n_days, counts, shift_hours, points_json) "
+                   "VALUES (?, 'steps', 2, 0, ?, '[1, null]')", [(day(0), 2.0), (day(30), -3.0)])
+    db.commit()
+    out = client.get("/api/location/ml/settling").get_json()
+    assert [(m["date"], m["day"], m["shift_hours"]) for m in out["moves"]] == [(day(30), 10, -3.0), (day(0), 40, 2.0)]
+    assert out["measures"][0]["moves"][0]["points"] == [1, None]
+    assert dashboard.app.test_client().get("/api/location/ml/settling").status_code != 200
