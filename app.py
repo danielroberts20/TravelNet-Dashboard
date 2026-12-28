@@ -1,5 +1,8 @@
+import base64
+import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import sqlite3
 import subprocess
@@ -13,6 +16,7 @@ from functools import wraps
 
 import requests
 from urllib.parse import quote, urlparse
+from werkzeug.security import safe_join
 from flask import ( #type: ignore
     Flask, render_template, request, redirect, make_response,
     url_for, session, flash, jsonify, Response, stream_with_context,
@@ -178,7 +182,7 @@ def refuse_cross_site_writes():
     return None
 
 
-# Content-Security-Policy: the browser runs only our own scripts and loads fonts and map data only from the hosts the
+# Content-Security-Policy: the browser runs only our own scripts and loads map data only from the hosts the
 # app already uses. CSP_MODE: "enforce" | "report-only" (default: violations are only logged in the browser console,
 # so a missing allow-list entry cannot break the map) | "off". frame-ancestors is always enforced.
 CSP_MODE = os.environ.get("CSP_MODE", "report-only").strip().lower()
@@ -186,8 +190,8 @@ _MAP_HOSTS = "https://tiles.openfreemap.org https://api.maptiler.com https://til
 CSP_POLICY = "; ".join([
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",      # React sets inline style attributes
-    "font-src 'self' https://fonts.gstatic.com data:",
+    "style-src 'self' 'unsafe-inline'",                                   # React sets inline style attributes
+    "font-src 'self' data:",
     f"img-src 'self' data: blob: {_MAP_HOSTS}",
     f"connect-src 'self' {_MAP_HOSTS}",
     "worker-src 'self' blob:",                                            # MapLibre runs its tile workers from a blob
@@ -198,17 +202,31 @@ CSP_POLICY = "; ".join([
 ])
 
 
+def _inline_script_hashes(path: str) -> str:
+    """CSP hashes for the scripts written inside a static page, read from the file so an edit cannot go stale."""
+    with open(path, encoding="utf-8") as f:
+        scripts = re.findall(r"<script>(.*?)</script>", f.read(), re.S)
+    return " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()}'" for s in scripts)
+
+
+# The offline page keeps its script inline, so that it runs with the server unreachable. Allow exactly that script there.
+_OFFLINE_PAGE = "/static/fallback.html"
+_OFFLINE_CSP_POLICY = CSP_POLICY.replace(
+    "script-src 'self'", f"script-src 'self' {_inline_script_hashes(os.path.join(app.root_path, 'static/fallback.html'))}")
+
+
 @app.after_request
 def add_security_headers(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
+    policy = _OFFLINE_CSP_POLICY if request.path == _OFFLINE_PAGE else CSP_POLICY
     if CSP_MODE == "enforce":
-        resp.headers.setdefault("Content-Security-Policy", f"{CSP_POLICY}; frame-ancestors 'none'")
+        resp.headers.setdefault("Content-Security-Policy", f"{policy}; frame-ancestors 'none'")
     else:
         resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
         if CSP_MODE != "off":           # anything else (including a typo) falls back to report-only, the safe default
-            resp.headers.setdefault("Content-Security-Policy-Report-Only", CSP_POLICY)
+            resp.headers.setdefault("Content-Security-Policy-Report-Only", policy)
     return resp
 
 
@@ -274,7 +292,19 @@ def _has_column(conn, table, column) -> bool:
 # ── Static assets (Vite build outputs to /assets/) ────────────────────────────
 @app.route("/assets/<path:filename>")
 def serve_assets(filename):
-    return send_from_directory("static/dist/assets", filename)
+    # Vite puts a content hash in every name, so a file never changes and the browser may keep it. The build also
+    # writes a .gz beside each script and stylesheet (see vite.config.js): send that when the browser accepts it.
+    directory = os.path.join(app.root_path, "static/dist/assets")
+    gz = safe_join(directory, filename + ".gz")
+    if request.accept_encodings["gzip"] and gz and os.path.isfile(gz):
+        resp = send_from_directory(directory, filename + ".gz", download_name=filename,
+                                   mimetype=mimetypes.guess_type(filename)[0])
+        resp.headers["Content-Encoding"] = "gzip"
+    else:
+        resp = send_from_directory(directory, filename)
+    resp.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    resp.headers["Vary"] = "Accept-Encoding"
+    return resp
 
 # ── Liveness probe ────────────────────────────────────────────────────────────
 # Used by the Docker healthcheck. Must stay unauthenticated and explicit:

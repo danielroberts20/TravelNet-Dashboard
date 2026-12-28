@@ -12,6 +12,8 @@
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.2",
     "@codemirror/theme-one-dark": "^6.1.2",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@fontsource/ibm-plex-sans": "^6.0.1",
     "codemirror": "^6.0.1",
     "maplibre-gl": "^5.24.2",
     "pmtiles": "^3.2.1",
