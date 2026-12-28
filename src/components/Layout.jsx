@@ -11,6 +11,7 @@ import { TimeModeSwitch } from './Time'
 import { useTime } from '../contexts/TimeContext'
 import SystemBadge from './SystemBadge'
 import PageBoundary from './PageBoundary'
+import { prefetchPages } from '../lazyPage'
 
 // Grouped: the day-to-day pages first (Overview, then one hub each for Finance, Location and Health, and the Journal),
 // then the machine, then the assistants. A `heading` entry is a small label, not a link.
@@ -48,6 +49,12 @@ export function Layout() {
   const { restartContainer, Toast }  = useRestartContainer()
   const { offline, expired, detail, retry } = useBackend()
   const { pathname } = useLocation()
+
+  // The other pages' files, after the first page has had the network to itself for a moment
+  useEffect(() => {
+    const id = setTimeout(prefetchPages, 2000)
+    return () => clearTimeout(id)
+  }, [])
 
   // Clock in the chosen time mode (trip time, UTC or both) — update every 30s
   useEffect(() => {
