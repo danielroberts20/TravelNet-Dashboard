@@ -3,6 +3,8 @@ import os
 
 import pytest
 
+from conftest import signed_in
+
 import app as dashboard
 
 TOKEN = os.environ["DASHBOARD_TOKEN"]
@@ -26,7 +28,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(dashboard, "TRAVEL_YML_PATH", str(tmp_path / "travel.yml"))
     dashboard.app.config["TESTING"] = True
     c = dashboard.app.test_client()
-    c.set_cookie("tn_auth", TOKEN)
+    c.set_cookie("tn_session", signed_in())
     return c
 
 

@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
+from conftest import signed_in
+
 import app as dashboard
 import explain_why
 
@@ -145,7 +147,7 @@ def test_a_missing_table_is_not_an_error(tmp_path):
 def client():
     dashboard.app.config["TESTING"] = True
     c = dashboard.app.test_client()
-    c.set_cookie("tn_auth", os.environ["DASHBOARD_TOKEN"])
+    c.set_cookie("tn_session", signed_in())
     c.environ_base["HTTP_X_REQUESTED_WITH"] = "XMLHttpRequest"
     return c
 

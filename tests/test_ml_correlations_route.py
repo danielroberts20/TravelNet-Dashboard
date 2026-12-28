@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
+from conftest import signed_in
+
 import app as dashboard
 
 TOKEN = os.environ["DASHBOARD_TOKEN"]
@@ -30,7 +32,7 @@ def db(tmp_path):
 def client(db):
     dashboard.app.config["TESTING"] = True
     c = dashboard.app.test_client()
-    c.set_cookie("tn_auth", TOKEN)
+    c.set_cookie("tn_session", signed_in())
     with patch.object(dashboard, "DB_PATH", str(db[0])):
         yield c
 

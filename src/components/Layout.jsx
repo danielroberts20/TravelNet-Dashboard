@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useSidebarStats } from '../hooks/useSidebarStats'
 import { useRestartContainer } from '../hooks/useRestartContainer'
-import { API_BASE } from '../api'
+import { apiFetch } from '../api'
 import { DEMO, WATCHDOG_URL } from '../demo'
 import { useBackend } from '../contexts/BackendContext'
 import { BackendOffline, SessionExpired } from './BackendOffline'
@@ -68,7 +68,7 @@ export function Layout() {
   }
 
   async function handleLogout() {
-    await fetch(API_BASE + '/logout', { credentials: 'include' })
+    try { await apiFetch('/logout', { method: 'POST' }) } catch { /* the login page shows either way */ }
     window.location.href = '/login'
   }
 

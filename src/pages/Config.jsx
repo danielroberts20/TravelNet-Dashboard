@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { apiFetch } from '../api'
 import { Modal } from '../components/Modal'
 import { Badge } from '../components/Badge'
+import { SignedInDevices } from '../components/SignedInDevices'
 import { useToast } from '../components/Toast'
 
 const RESTART_KEY = 'tn_restart_needed'
@@ -499,6 +500,8 @@ export default function Config() {
         <h1>Config</h1>
         <p>Edit server configuration. Changes require a server restart to take effect.</p>
       </div>
+
+      <SignedInDevices />
 
       {loadError && (
         <div style={{ fontFamily: 'var(--mono)', fontSize: '13px', color: 'var(--red)', marginBottom: '16px' }}>

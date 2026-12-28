@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
+from conftest import signed_in
+
 import app as dashboard
 
 TOKEN = os.environ["DASHBOARD_TOKEN"]
@@ -15,7 +17,7 @@ HDR = {"X-Requested-With": "XMLHttpRequest"}
 def client():
     dashboard.app.config["TESTING"] = True
     c = dashboard.app.test_client()
-    c.set_cookie("tn_auth", TOKEN)
+    c.set_cookie("tn_session", signed_in())
     return c
 
 
@@ -52,7 +54,7 @@ def test_the_patch_and_delete_routes_are_unchanged(client):
 
 def test_audit_summary_route_needs_login_and_relays_trevors_counts():
     assert dashboard.app.test_client().get("/api/trevor/audit", headers=HDR).status_code == 401
-    c = dashboard.app.test_client(); c.set_cookie("tn_auth", TOKEN)
+    c = dashboard.app.test_client(); c.set_cookie("tn_session", signed_in())
     ok = SimpleNamespace(ok=True, status_code=200, json=lambda: {"turns": 3})
     with patch.object(dashboard.requests, "get", return_value=ok) as g:
         r = c.get("/api/trevor/audit?days=500", headers=HDR)

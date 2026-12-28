@@ -20,7 +20,7 @@ from werkzeug.security import safe_join
 from flask import ( #type: ignore
     Flask, render_template, request, redirect, make_response,
     url_for, session, flash, jsonify, Response, stream_with_context,
-    send_from_directory, abort
+    send_from_directory, abort, g
 )
 from flask_cors import CORS #type: ignore
 
@@ -28,12 +28,15 @@ import logging
 import re
 import yaml
 
+import access_check
+import device_sessions
 import explain_why
 import finance_hub
 import health_hub
 import location_hub
 import location_ml
 import location_track
+from device_sessions import StoreUnavailable
 
 class SilenceGetRequests(logging.Filter):
     def filter(self, record):
@@ -62,8 +65,12 @@ if not DASHBOARD_TOKEN:
     raise RuntimeError("DASHBOARD_TOKEN is not set; refusing to start (an empty token would let anyone in)")
 if app.secret_key == "change-me-in-production":
     raise RuntimeError("FLASK_SECRET_KEY is not set (still the public default); refusing to start")
-COOKIE_NAME        = "tn_auth"
-COOKIE_MAX_AGE     = 60 * 60 * 24 * 365  # 1 year
+COOKIE_NAME        = "tn_session"
+OLD_COOKIE_NAME    = "tn_auth"
+# One session per device (length: SESSION_DAYS, default 90), and the check of Cloudflare's own login in front of us.
+SESSIONS           = device_sessions.from_env()
+ACCESS             = access_check.AccessCheck(os.environ.get("ACCESS_CHECK", "report"),
+                                              os.environ.get("ACCESS_TEAM_DOMAIN", ""), os.environ.get("ACCESS_AUD", ""))
 DB_PATH            = os.environ.get("DB_PATH", "/data/travel.db")
 FASTAPI_URL        = os.environ.get("FASTAPI_URL", "http://fastapi:8000")
 FASTAPI_API_KEY    = os.environ.get("FASTAPI_API_KEY", "")
@@ -230,38 +237,127 @@ def add_security_headers(resp):
     return resp
 
 
+def _signed_in() -> dict | None:
+    """The device session behind this request, or None. (The demo server replaces this with its own sessions.)"""
+    return SESSIONS.find(request.cookies.get(COOKIE_NAME), g.get("access_result"))
+
+
+def _access_refused():
+    """Check Cloudflare's pass on this request; an answer to send if it must be stopped, else None."""
+    g.access_result = ACCESS.result(request.headers.get(access_check.HEADER))
+    if ACCESS.refuses(g.access_result):
+        return jsonify({"error": "This request did not come through the Cloudflare login"}), 403
+    return None
+
+
+STREAM_CHECK_SECONDS = 30
+
+
+def _while_signed_in(chunks, session_id):
+    """Pass a live stream on, and end it soon after its device is signed out."""
+    checked = time.monotonic()
+    try:
+        for chunk in chunks:
+            if time.monotonic() - checked >= STREAM_CHECK_SECONDS:
+                checked = time.monotonic()
+                if not SESSIONS.is_live(session_id):
+                    return
+            yield chunk
+    finally:
+        if hasattr(chunks, "close"):
+            chunks.close()
+
+
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if not _token_ok(request.cookies.get(COOKIE_NAME)):
+        refused = _access_refused()
+        if refused:
+            return refused
+        device = _signed_in()
+        if not device:
             # API routes return 401 JSON; the SPA handles the redirect to /login
             if request.path.startswith("/api/") or request.path.startswith("/logs/stream"):
                 return jsonify({"error": "Unauthorized"}), 401
             return redirect(url_for("login"))
-        return f(*args, **kwargs)
+        g.device_id = device.get("id")
+        resp = f(*args, **kwargs)
+        if g.device_id is not None and isinstance(resp, Response) and resp.mimetype == "text/event-stream":
+            resp.response = _while_signed_in(resp.response, g.device_id)
+        return resp
     return decorated
+
+
+@app.errorhandler(StoreUnavailable)
+def session_store_unavailable(e):
+    app.logger.error("Session storage unavailable: %s", e)
+    return jsonify({"error": "Login storage is unavailable on the server"}), 503
+
 
 @app.route("/login", methods=["POST"])
 def login():
+    refused = _access_refused()
+    if refused:
+        return refused
+    addr = request.headers.get("CF-Connecting-IP") or request.remote_addr or "unknown"
+    wait = SESSIONS.start_attempt(addr)
+    if wait:
+        minutes = -(-wait // 60)
+        resp = jsonify({"error": f"Too many wrong tokens. Try again in {minutes} minute{'' if minutes == 1 else 's'}."})
+        return resp, 429, {"Retry-After": str(wait)}
     token = (request.get_json(silent=True) or {}).get("token") or request.form.get("token")
-    if _token_ok(token):
-        resp = make_response(jsonify({"ok": True}))
-        resp.set_cookie(
-            COOKIE_NAME,
-            DASHBOARD_TOKEN,
-            max_age=COOKIE_MAX_AGE,
-            httponly=True,
-            samesite="Lax",          # was None for a cross-origin deployment that is not in use (audit SEC-001)
-            secure=True,
-        )
-        return resp
-    return jsonify({"error": "Invalid token"}), 401
+    if not isinstance(token, str) or not _token_ok(token):
+        app.logger.warning("Dashboard login: wrong token")
+        return jsonify({"error": "Invalid token"}), 401
+    SESSIONS.forget_attempts(addr)
+    resp = make_response(jsonify({"ok": True}))
+    resp.set_cookie(
+        COOKIE_NAME,
+        SESSIONS.open(request.headers.get("User-Agent", ""), g.access_result),
+        max_age=SESSIONS.days * device_sessions.DAY,
+        httponly=True,
+        samesite="Lax",
+        secure=True,
+    )
+    return resp
 
-@app.route("/logout")
+
+@app.route("/logout", methods=["POST"])
 def logout():
-    resp = redirect("/")
+    device = _signed_in()
+    if device and device.get("id") is not None:
+        SESSIONS.close(device["id"])
+    resp = make_response(jsonify({"ok": True}))
     resp.delete_cookie(COOKIE_NAME)
     return resp
+
+
+@app.after_request
+def drop_old_cookie(resp):
+    if OLD_COOKIE_NAME in request.cookies:      # from before device sessions; it no longer opens anything
+        resp.delete_cookie(OLD_COOKIE_NAME)
+    return resp
+
+
+@app.route("/api/devices")
+@login_required
+def devices_list():
+    return jsonify({"devices": SESSIONS.list(g.device_id), "session_days": SESSIONS.days,
+                    "access_check": ACCESS.mode if ACCESS.configured else "off"})
+
+
+@app.route("/api/devices/<int:session_id>/sign-out", methods=["POST"])
+@login_required
+def device_sign_out(session_id):
+    if not SESSIONS.close(session_id):
+        return jsonify({"error": "That device is not signed in"}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/devices/sign-out-others", methods=["POST"])
+@login_required
+def devices_sign_out_others():
+    return jsonify({"signed_out": SESSIONS.close_all(keep_id=g.device_id)})
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 VIEW_COUNT_CAP = 100_000
