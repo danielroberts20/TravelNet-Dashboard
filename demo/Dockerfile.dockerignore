@@ -10,6 +10,7 @@
 !location_ml.py
 !location_track.py
 !templates/**
+!static/fallback.html
 !demo/**
 demo/Dockerfile*
 demo/render.yaml

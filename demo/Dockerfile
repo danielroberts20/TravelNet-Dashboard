@@ -9,6 +9,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py explain_why.py finance_hub.py location_hub.py health_hub.py location_ml.py location_track.py ./
 COPY templates/ ./templates/
+# app.py reads the offline page at start, to allow its script in the content policy.
+COPY static/fallback.html ./static/
 COPY demo/ ./demo/
 
 # The demo database is built into /tmp at start (invented data, nothing to keep), and the app needs no write access
