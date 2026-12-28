@@ -2086,20 +2086,24 @@ def fastapi_health():
 
 
 # Map points: every Overland point plus the Shortcuts points that no Overland point duplicates (within +/-3 minutes).
+# Each Overland point also carries its cleaned position (TravelNet's location_track_clean, refreshed every 10 minutes).
 # Both stored tables are untouched; this only chooses what the map draws. Timestamps are stored as T...Z, so the window
 # is built with strftime in the same format (datetime() returns "YYYY-MM-DD HH:MM:SS", which never compared correctly).
 LOCATION_POINTS_SQL = """
-            SELECT timestamp, latitude, longitude, source, activity, speed, battery, accuracy
+            SELECT timestamp, latitude, longitude, source, activity, speed, battery, accuracy, clean_lat, clean_lon, spike
             FROM (
                 SELECT 'overland' AS source, o.timestamp, o.latitude, o.longitude,
                        o.motion AS activity, o.speed,
-                       o.battery_level AS battery, o.horizontal_accuracy AS accuracy
+                       o.battery_level AS battery, o.horizontal_accuracy AS accuracy,
+                       c.latitude AS clean_lat, c.longitude AS clean_lon, c.spike
                 FROM location_overland o
+                LEFT JOIN location_track_clean c ON c.overland_id = o.id
                 WHERE o.timestamp >= ? AND o.timestamp <= ?
                   AND NOT EXISTS (SELECT 1 FROM location_noise n WHERE n.overland_id = o.id)
                 UNION ALL
                 SELECT 'shortcuts', s.timestamp, s.latitude, s.longitude,
-                       NULL, NULL, CAST(s.battery AS REAL) / 100.0, NULL
+                       NULL, NULL, CAST(s.battery AS REAL) / 100.0, NULL,
+                       NULL, NULL, NULL
                 FROM location_shortcuts s
                 WHERE s.timestamp >= ? AND s.timestamp <= ?
                   AND NOT EXISTS (
@@ -2190,7 +2194,7 @@ def location_points():
 
     stays = _stays(all_points, visits_raw, window_start, window_end)
     # Only what the map reads: the line now covers stays too, so it is much longer than it was.
-    simplified = [{k: p[k] for k in ("timestamp", "latitude", "longitude")} for p in _simplify_points(all_points)]
+    simplified = [{k: p[k] for k in ("timestamp", "latitude", "longitude")} for p in _simplify_points(_clean_line(all_points))]
     segments = [simplified] if simplified else []
 
     visits_out = []
@@ -2294,6 +2298,13 @@ def _stays(points: list, visits: list, window_start: datetime, window_end: datet
         "place_latitude": v["latitude"], "place_longitude": v["longitude"],
         "point_count": len(pts), **_stay_shape(pts, v),
     } for (_, _, v), pts in zip(ranges, inside)]
+
+
+def _clean_line(points: list) -> list:
+    """The points the line is drawn through: the cleaned position, or the recorded one where a point is not cleaned yet
+    (the last few minutes, and Shortcuts points). Spikes are left out."""
+    return [p if p["clean_lat"] is None else {**p, "latitude": p["clean_lat"], "longitude": p["clean_lon"]}
+            for p in points if not p["spike"]]
 
 
 def _simplify_points(points: list) -> list:
