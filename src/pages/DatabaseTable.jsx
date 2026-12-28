@@ -90,7 +90,7 @@ export default function DatabaseTable() {
     <>
       <div className="page-header">
         <div style={{ fontSize:'12px', color:'var(--text-dim)', marginBottom:'6px' }}>
-          <Link to="/db" style={{ color:'var(--text-dim)', textDecoration:'none' }}>Database</Link>
+          <Link to="/system/db" style={{ color:'var(--text-dim)', textDecoration:'none' }}>Database</Link>
           <span style={{ margin:'0 6px' }}>›</span>
           <span style={{ color:'var(--text-hi)', fontFamily:'var(--mono)' }}>{table}</span>
         </div>

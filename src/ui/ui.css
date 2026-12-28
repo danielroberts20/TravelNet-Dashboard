@@ -1,11 +1,13 @@
 /* Shared parts of the new design. Class names start tn- so old pages are untouched. */
 @import './tokens.css';
 
-/* While a new-design page is up, the page itself follows it (old pages make body a dark flex row). */
-html:has(.tn-ui), body:has(.tn-ui) { height: auto; }
-body:has(.tn-ui) { display: block; color-scheme: light dark; background: light-dark(#f2f2f7, #000000); }
-body:has(.tn-ui[data-theme="light"]) { color-scheme: light; }
-body:has(.tn-ui[data-theme="dark"]) { color-scheme: dark; }
+/* The sample page stands alone, so the page itself follows it (old pages make body a dark flex row). */
+html:has(#root > .tn-ui), body:has(#root > .tn-ui) { height: auto; }
+body:has(#root > .tn-ui) { display: block; color-scheme: light dark; background: light-dark(#f2f2f7, #000000); }
+body:has(#root > .tn-ui[data-theme="light"]) { color-scheme: light; }
+body:has(#root > .tn-ui[data-theme="dark"]) { color-scheme: dark; }
+/* Inside the menu the page fills the space between the sidebar and the edge. */
+main:has(> .tn-ui) { padding: 0; max-width: none; }
 
 .tn-ui {
   min-height: 100vh;
@@ -85,6 +87,13 @@ body:has(.tn-ui[data-theme="dark"]) { color-scheme: dark; }
 .tn-row-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tn-row-sub { display: block; font-size: var(--tn-footnote); color: var(--tn-text-2); }
 .tn-row-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+a.tn-row { color: inherit; text-decoration: none; }
+
+/* Label and value lines */
+.tn-facts > div { display: flex; justify-content: space-between; gap: var(--tn-3); padding: var(--tn-2) 0; }
+.tn-facts > div + div { border-top: 1px solid var(--tn-separator); }
+.tn-facts dt { color: var(--tn-text-2); }
+.tn-facts dd { font-variant-numeric: tabular-nums; text-align: right; }
 .tn-chevron { color: var(--tn-text-2); flex: none; }
 
 /* Buttons */

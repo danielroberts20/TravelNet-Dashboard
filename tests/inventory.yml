@@ -44,6 +44,18 @@ addresses:
   - /config
   - /places
   - /categories
+  # The nine destinations. The old system addresses above redirect to these.
+  - /review
+  - /insights
+  - /system
+  - /system/schedule
+  - /system/logs
+  - /system/backups
+  - /system/db
+  - /system/db/table/:table
+  - /system/config
+  - /system/tools
+  - /system/codex
 
 # Routes the web app's own code does not call (the browser, the host or a script does), or that it builds in a way
 # the check cannot read. Features below that use a built address carry a mark for it.
@@ -68,6 +80,13 @@ not_called:
 features:
   # Every page
   - page: Every page
+    name: Menu of nine destinations, phone bottom bar and More, old addresses redirected
+    marks: [DESTINATIONS, tn-tabbar, more-sheet, "<Moved to="]
+  - page: Review
+    name: Way in to each review queue, with how many are waiting
+    routes: [GET /api/review-queue/counts]
+    marks: ["/finance/review", "/location/review", "/health/review"]
+  - page: Every page
     name: Trip time switch, clock and weekday dates
     routes: [GET /api/timezones]
     marks: [TimeModeSwitch, weekday]
@@ -83,26 +102,26 @@ features:
     routes: [POST /login, POST /logout, GET /api/devices, "POST /api/devices/<int:session_id>/sign-out",
              POST /api/devices/sign-out-others]
     marks: [handleLogout]
-  - page: Right-hand column
+  - page: System
     name: Uptimes, database size, pending digest, last location, restart Server and Dashboard
     routes: [GET /api/status, POST /api/restart]
     marks: [useSidebarStats, digest, restartContainer]
 
   # Overview
-  - page: Overview
+  - page: Today
     name: Brief, failures explained, needs attention, domain cards, Ask Trevor to explain
     routes: [GET /api/overview, GET /api/trevor/brief, GET /api/trevor/triage, POST /api/trevor/explain,
              GET /api/v1/overview/cards]
     marks: [NeedsAttention, DomainCards, TrevorBriefCard, TriageCard, ExplainRow]
-  - page: Overview
+  - page: Today
     name: Watchdog, server status, CPU, memory, disks, temperatures, OpenAI credit with balance updates
     routes: [GET /api/watchdog/status, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
     marks: [WatchdogCard, temperature]
-  - page: Overview
+  - page: Today
     name: Database tables and recent log events
     routes: [GET /api/overview]
     marks: ["/db/table/"]
-  - page: Overview, Compute PC
+  - page: Today, Compute PC
     name: State, wake, keep on for, end lease, shut down, progress, power guard
     routes: [GET /api/compute/state, POST /api/compute/wake, POST /api/compute/lease, DELETE /api/compute/lease,
              POST /api/compute/shutdown]
@@ -245,54 +264,54 @@ features:
     name: Questions on the public docs, with sources
     routes: [POST /api/help/ask]
     marks: [HelpBox]
-  - page: Machine Learning
+  - page: Insights
     name: Feature correlations
     routes: [GET /api/ml/correlations, GET /api/ml/correlations/pair, GET /api/ml/correlations/history]
     marks: [FeatureCorrelations]
-  - page: Machine Learning
+  - page: Insights
     name: Table status, coverage calendar, location and other model lists
     routes: [GET /api/ml/tables, GET /api/ml/daily-summary-features,
              GET /api/ml/completeness-heatmap, GET /api/ml/models]
     marks: [LocationModels, CoverageCard]
-  - page: Codex or Docs
+  - page: System, Codex or Docs
     name: Runbooks, or the link to the internal docs
     routes: [GET /api/codex/tree, "GET /api/codex/file/<path:slug>"]
     marks: [VITE_DOCS_URL]
 
   # System
-  - page: Schedule
+  - page: System, Schedule
     name: Jobs, next and last runs, run now, digest history
     routes: [GET /api/crons, GET /api/prefect/deployments, "POST /api/prefect/run/<deployment_id>",
              "GET /api/prefect/flow-run/<flow_run_id>"]
     marks: [RunModal, digest]
-  - page: Schedule
+  - page: System, Schedule
     name: API usage
     routes: []
     marks: [API]
-  - page: Logs
+  - page: System, Logs
     name: API, Trevor, Watchdog and Compute PC logs, filters, auto-scroll
     routes: [GET /logs/stream, GET /api/logs/config, GET /api/watchdog/logs, GET /api/compute/logs]
     marks: [ComputeLogs, autoScroll, prefectOnly, minRank]
-  - page: Backups
+  - page: System, Backups
     name: Status, dry run, stage, review, restore, discard
     routes: [GET /api/backups, GET /api/database/restore/list, GET /api/database/restore/stream,
              POST /api/database/restore/stage, GET /api/database/restore/staged,
              DELETE /api/database/restore/staged, POST /api/database/restore/request,
              GET /api/database/restore/status]
-  - page: Database
+  - page: System, Database
     name: Browse, sort, schema, table download, full download, reset, prune
     routes: [GET /api/db/meta, GET /api/db/count, "GET /api/db/table/<table>", "POST /api/db/reset/<table>",
              "GET /db/table/<table>/download", GET /db/download, GET /api/db/prune/tables,
              POST /api/db/prune/preview, POST /api/db/prune/execute]
     marks: [PruneModal]
-  - page: Config
+  - page: System, Config
     name: Values, overrides, reset to default, categories editor, restart reminder
     routes: [GET /api/config, POST /api/config, "DELETE /api/config/<key>", POST /api/restart]
     marks: [TransactionCategoriesModal, needsRestart, RestartModal]
-  - page: Tools
+  - page: System, Tools
     name: Add flight, edit travel file
     routes: [POST /api/upload/flight, GET /api/travel-yml, POST /api/travel-yml]
-  - page: Tools
+  - page: System, Tools
     name: Add cost of living
     routes: [POST /api/upload/cost_of_living]
   - page: Watchdog link

@@ -163,9 +163,10 @@ export default function DemoGate({ children }) {
   useEffect(() => {
     if (phase !== 'active') return
     document.body.style.paddingTop = '30px'
+    document.documentElement.style.setProperty('--demo-h', '30px')
     const tick = setInterval(() => setSecondsLeft(s => Math.max(0, s - 1)), 1000)
     const sync = setInterval(() => { sessionInfo().then(apply).catch(() => {}) }, 30000)
-    return () => { clearInterval(tick); clearInterval(sync); document.body.style.paddingTop = '' }
+    return () => { clearInterval(tick); clearInterval(sync); document.body.style.paddingTop = ''; document.documentElement.style.removeProperty('--demo-h') }
   }, [phase, apply])
 
   useEffect(() => { if (phase === 'active' && secondsLeft === 0) { setReason('time'); setPhase('ended') } }, [phase, secondsLeft])
@@ -178,7 +179,7 @@ export default function DemoGate({ children }) {
       <Banner secondsLeft={secondsLeft} />
       {children}
       {note && (
-        <div style={{ position: 'fixed', bottom: '20px', left: '50%', transform: 'translateX(-50%)', background: 'var(--surface)',
+        <div style={{ position: 'fixed', bottom: 'calc(var(--bar-h, 0px) + 20px)', left: '50%', transform: 'translateX(-50%)', background: 'var(--surface)',
           border: '1px solid var(--border2)', borderRadius: '6px', padding: '10px 16px', fontFamily: 'var(--mono)',
           fontSize: '12px', color: 'var(--text-hi)', zIndex: 500 }}>{note}</div>
       )}
