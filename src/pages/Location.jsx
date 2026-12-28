@@ -11,6 +11,7 @@ import { AddHereModal } from '../components/map/AddHereModal'
 import { placesContaining } from '../components/map/geo'
 
 const MAP_TOGGLES = ['places', 'stays']
+const loadCoverage = (query) => apiJson(`/api/location/coverage?${query}`)
 const WINDOW_OPTIONS = [
   { label: '6h',  value: 6   },
   { label: '24h', value: 24  },
@@ -176,7 +177,7 @@ export default function Location({ embedded = false }) {
       </div>
 
       <TravelMap
-        rawPoints={rawPoints} onAllGps={setAllGps}
+        rawPoints={rawPoints} onAllGps={setAllGps} loadCoverage={loadCoverage}
         segments={segments} stays={stays} places={mapPlaces} latest={latest} scrubber
         placePopup={placePopup} contextMenu={contextMenu}
         fitTo={fitTo} fitKey={pointsData} maxFitZoom={16}

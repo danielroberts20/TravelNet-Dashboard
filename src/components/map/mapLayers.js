@@ -2,7 +2,7 @@
 // detailed OpenStreetMap view. The choices are per browser.
 
 export const PREF_KEY = 'tn-map-layers'
-export const DEFAULT_PREFS = { places: true, subs: true, stays: true, stops: false, names: true, detail: false, allGps: false }
+export const DEFAULT_PREFS = { places: true, subs: true, stays: true, stops: false, names: true, detail: false, allGps: false, coverage: false }
 export const CIRCLE_NAMES = { places: 'Place circles', subs: 'Sub-place circles', stays: 'Stay circles', stops: 'Stops' }
 
 // OpenStreetMap's own tiles print building, pub and shop names and house numbers.

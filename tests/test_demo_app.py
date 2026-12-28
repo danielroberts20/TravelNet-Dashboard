@@ -88,7 +88,8 @@ def test_every_allowed_read_works_without_touching_the_network(client, demo, mon
     bad = []
     # Routes that need a query string get one that exists in the demo's invented correlation run.
     query = {"ml_correlation_pair": "?x=avg_hrv_ms&y=sleep_hours&view=day_to_day&lag=0",
-             "ml_correlation_history": "?x=avg_hrv_ms&y=sleep_hours&view=day_to_day"}
+             "ml_correlation_history": "?x=avg_hrv_ms&y=sleep_hours&view=day_to_day",
+             "location_coverage": "?west=-151&south=13&east=-149&north=16&zoom=9"}
     for endpoint, url in allowed_get_rules(demo):
         url += query.get(endpoint, "")
         r = client.get(url, headers=HDR, buffered=False) if endpoint == "logs_stream" else client.get(url, headers=HDR)
@@ -100,6 +101,8 @@ def test_every_allowed_read_works_without_touching_the_network(client, demo, mon
             next(iter(r.response)); r.close()
         if endpoint == "ml_correlation_pair":
             assert len(r.get_json()["points"]) > 50 and r.get_json()["cell"]["robust"] == 1
+        if endpoint == "location_coverage":
+            assert len(r.get_json()["squares"]) > 10
     assert not bad, bad
 
 

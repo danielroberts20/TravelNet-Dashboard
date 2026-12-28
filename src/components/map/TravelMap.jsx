@@ -4,6 +4,7 @@
 // fast. The parent passes plain data; this component owns the map, its sources and the interactions:
 //   - track: moving segments, smoothed, with the time under the cursor (or the finger: tap, or the scrubber)
 //   - stays: soft circles where you actually were during a visit
+//   - coverage: every grid square ever visited, reloaded for the area in view (off until ticked)
 //   - places and sub-places: circles at their true radius, labels from zoom 13 (always for selected ones)
 //   - edit: a draggable centre and a radius handle for one circle (place or sub-place)
 //   - context menu: right-click, or long-press on touch, with items the parent supplies for that point
@@ -15,6 +16,7 @@ import { useTime } from '../../contexts/TimeContext'
 import { mapStyleUrl } from './mapStyle'
 import { chaikin, circleFeature, destination, haversineM, nearestIndex } from './geo'
 import { CIRCLE_NAMES, DETAIL_HOST, DETAIL_SOURCE, applyPrefs, loadPrefs, savePrefs } from './mapLayers'
+import { COVERAGE_COLOR, DAY_BANDS, coverageOpacity, coverageQuery, formatDay, squareFeatures, squareText } from './coverage'
 
 const EMPTY = { type: 'FeatureCollection', features: [] }
 const COLORS = {
@@ -41,6 +43,10 @@ const CSS = `
 .tm-layers > button { padding: 6px 10px; min-height: 34px; cursor: pointer; }
 .tm-layers-panel { padding: 4px 10px; }
 .tm-layers-panel label { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; white-space: nowrap; }
+.tm-cov-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 2px 0; font: 11px var(--mono, monospace); color: #5a6480; }
+.tm-cov-key span { display: inline-flex; align-items: center; gap: 4px; }
+.tm-cov-key i { width: 11px; height: 11px; border-radius: 2px; }
+.tm-cov-popup { color: #141720; }
 .tm-handle { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); cursor: grab; }
 .tm-pulse { position: relative; width: 20px; height: 20px; pointer-events: none; }
 .tm-pulse::before, .tm-pulse::after { content: ''; position: absolute; top: 50%; left: 50%; border-radius: 50%; transform: translate(-50%,-50%); }
@@ -74,6 +80,10 @@ function addLayers(map) {
   map.addSource('tm-detail', DETAIL_SOURCE)
   map.addLayer({ id: 'tm-detail', type: 'raster', source: 'tm-detail', layout: { visibility: 'none' },
     paint: { 'raster-brightness-max': 0.85, 'raster-saturation': -0.2 } })
+  // Under everything else of ours and under the names, so it reads as a tint on the ground.
+  src('tm-coverage')
+  map.addLayer({ id: 'tm-coverage-fill', type: 'fill', source: 'tm-coverage',
+    paint: { 'fill-color': COVERAGE_COLOR, 'fill-opacity': coverageOpacity } })
   const vector = Object.entries(map.getStyle()?.sources || {}).find(([, v]) => v.type === 'vector')?.[0]
   if (vector) {
     map.addLayer({ id: 'tm-poi-names', type: 'symbol', source: vector, 'source-layer': 'poi', minzoom: 15,
@@ -149,6 +159,7 @@ function trackFeatures(segments, smooth) {
  * @param {Array<{latitude, longitude, label?, name?, color?}>} [props.points] label = popup on click, name = always shown
  * @param {Array<[lon, lat]>} [props.rawPoints] every GPS point, as small dots
  * @param {(on: boolean) => void} [props.onAllGps] offers "All GPS points" in Layers and reports its state
+ * @param {(query: string) => Promise<{squares, through, error?}>} [props.loadCoverage] offers "Coverage" in Layers
  * @param {{latitude, longitude}} [props.latest] pulsing current position
  * @param {{latitude, longitude, radius_m, onChange: Function}} [props.edit] draggable circle
  * @param {{latitude, longitude, radius_m}} [props.preview] dashed outline (e.g. a merge suggestion)
@@ -163,7 +174,7 @@ export default function TravelMap({
   segments = [], stays = [], places = [], subPlaces = [], points = [], latest = null, edit = null, preview = null,
   contextMenu = null, onPlaceClick = null, placePopup = null, fitTo = null, fitKey = null, timeZone = null,
   smooth = true, scrubber = false, height = 300, theme = 'dark', style = {}, maxFitZoom = 16, children = null, onReady = null,
-  toggles = NO_TOGGLES, rawPoints = NO_TOGGLES, onAllGps = null, onStops = null,
+  toggles = NO_TOGGLES, rawPoints = NO_TOGGLES, onAllGps = null, onStops = null, loadCoverage = null,
 }) {
   const { fmt } = useTime()
   const wrapRef = useRef(null)
@@ -175,6 +186,7 @@ export default function TravelMap({
   const [scrub, setScrub] = useState(-1)
   const [prefs, setPrefs] = useState(loadPrefs)
   const [layersOpen, setLayersOpen] = useState(false)
+  const [coverage, setCoverage] = useState(null)   // {loading} | {through} | {error}
   const setPref = (key, value) => setPrefs(p => { const next = { ...p, [key]: value }; savePrefs(next); return next })
   const toggleKey = toggles.join(',')
   const stopsOn = toggles.includes('stops') && prefs.stops
@@ -182,7 +194,7 @@ export default function TravelMap({
 
   // Latest props for handlers registered once with the map.
   const live = useRef({})
-  live.current = { contextMenu, onPlaceClick, placePopup, places, edit, fmt, timeZone }
+  live.current = { contextMenu, onPlaceClick, placePopup, places, edit, fmt, timeZone, loadCoverage }
 
   const flat = useMemo(() => segments.flat().filter(p => p.timestamp), [segments])   // only timed points can show a time
   const flatRef = useRef(flat)
@@ -250,7 +262,10 @@ export default function TravelMap({
             new maplibregl.Popup({ offset: 8, maxWidth: '260px' }).setLngLat([place.longitude, place.latitude])
               .setDOMContent(live.current.placePopup(place)).addTo(map)
           }
+          return
         }
+        const square = map.queryRenderedFeatures(e.point, { layers: ['tm-coverage-fill'] })[0]
+        if (square) new maplibregl.Popup({ offset: 8, className: 'tm-cov-popup' }).setLngLat(e.lngLat).setText(squareText(square.properties)).addTo(map)
       })
 
       const openMenu = (point, lngLat) => {
@@ -279,6 +294,33 @@ export default function TravelMap({
 
   const allGps = !!onAllGps && prefs.allGps
   useEffect(() => { onAllGps?.(allGps) }, [allGps]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Coverage: only what is in view is fetched, again after each move. A late answer for an old view is dropped.
+  const coverageOn = !!loadCoverage && prefs.coverage
+  useEffect(() => {
+    const m = mapRef.current
+    if (!ready || !m) return undefined
+    const src = m.getSource('tm-coverage')
+    if (!coverageOn) { src.setData(EMPTY); setCoverage(null); return undefined }
+    let latest = 0
+    let timer
+    const load = () => {
+      const mine = ++latest
+      setCoverage(c => ({ ...c, loading: true }))
+      live.current.loadCoverage(coverageQuery(m.getBounds(), m.getZoom()))
+        .then(d => {
+          if (mine !== latest) return
+          if (d.error) throw new Error(d.error)
+          src.setData(fc(squareFeatures(d.squares)))
+          setCoverage({ through: d.through })
+        })
+        .catch(() => { if (mine === latest) setCoverage({ error: true }) })
+    }
+    const later = () => { clearTimeout(timer); timer = setTimeout(load, 200) }
+    load()
+    m.on('moveend', later)
+    return () => { latest = -1; clearTimeout(timer); m.off('moveend', later) }
+  }, [ready, coverageOn])
 
   // ── data → sources ───────────────────────────────────────────────────────
   useEffect(() => { if (ready) mapRef.current?.getSource('tm-track')?.setData(fc(trackFeatures(segments, smooth))) }, [ready, segments, smooth])
@@ -416,7 +458,7 @@ export default function TravelMap({
           <button type="button" aria-expanded={layersOpen} onClick={() => setLayersOpen(o => !o)}>Layers {layersOpen ? '▴' : '▾'}</button>
           {layersOpen && (
             <div className="tm-layers-panel">
-              {[...toggles.map(k => [k, CIRCLE_NAMES[k]]), ...(onAllGps ? [['allGps', 'All GPS points']] : []), ['names', 'Pub and shop names'], ['detail', 'Detailed map (buildings)']]
+              {[...toggles.map(k => [k, CIRCLE_NAMES[k]]), ...(onAllGps ? [['allGps', 'All GPS points']] : []), ...(loadCoverage ? [['coverage', 'Coverage']] : []), ['names', 'Pub and shop names'], ['detail', 'Detailed map (buildings)']]
                 .map(([key, label]) => (
                   <label key={key}>
                     <input type="checkbox" checked={key === 'names' && prefs.detail ? true : prefs[key]}
@@ -437,6 +479,14 @@ export default function TravelMap({
             <button key={it.label} disabled={it.disabled} title={it.hint || ''}
                     onClick={() => { setMenu(null); it.onSelect(menu.lngLat) }}>{it.label}</button>
           ))}
+        </div>
+      )}
+      {coverageOn && (
+        <div className="tm-cov-key">
+          <span>Days in a square</span>
+          {DAY_BANDS.map(([, opacity, label]) => <span key={label}><i style={{ background: COVERAGE_COLOR, opacity }} />{label}</span>)}
+          <span>{coverage?.error ? 'Coverage failed to load' : coverage?.loading ? 'Loading\u2026'
+            : coverage?.through ? `up to ${formatDay(coverage.through)}` : 'No coverage yet'}</span>
         </div>
       )}
       {scrubber && flat.length > 1 && (
