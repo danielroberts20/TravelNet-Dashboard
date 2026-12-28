@@ -6,6 +6,7 @@ ACCESS_TEAM_DOMAIN and ACCESS_AUD say whose pass to accept. With neither set the
 """
 import json
 import logging
+import threading
 import time
 
 import jwt
@@ -28,20 +29,29 @@ class AccessCheck:
         self._keys: dict = {}
         self._loaded_at = self._tried_at = float("-inf")
         self._logged: dict[str, float] = {}
+        self._loading = threading.Lock()
+
+    def _stale(self, kid) -> bool:
+        now = time.monotonic()
+        return (kid not in self._keys or now - self._loaded_at > KEYS_MAX_AGE) and now - self._tried_at > RETRY_AFTER
 
     def _key(self, kid):
-        now = time.monotonic()
-        if (kid not in self._keys or now - self._loaded_at > KEYS_MAX_AGE) and now - self._tried_at > RETRY_AFTER:
-            self._tried_at = now
-            try:
-                resp = requests.get(f"{self.issuer}/cdn-cgi/access/certs", timeout=5)
-                resp.raise_for_status()
-                keys = {k["kid"]: jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(k)) for k in resp.json()["keys"]}
-                if keys:
-                    self._keys, self._loaded_at = keys, now
-            except Exception as e:                                            # keep the keys we have
-                log.warning("Cloudflare Access keys could not be loaded: %s", type(e).__name__)
+        if kid not in self._keys or self._stale(kid):
+            with self._loading:                                               # a page sends many requests at once: the others wait
+                if self._stale(kid):
+                    self._load()
         return self._keys.get(kid)
+
+    def _load(self):
+        self._tried_at = time.monotonic()
+        try:
+            resp = requests.get(f"{self.issuer}/cdn-cgi/access/certs", timeout=5)
+            resp.raise_for_status()
+            keys = {k["kid"]: jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(k)) for k in resp.json()["keys"]}
+            if keys:
+                self._keys, self._loaded_at = keys, time.monotonic()
+        except Exception as e:                                                # keep the keys we have
+            log.warning("Cloudflare Access keys could not be loaded: %s", type(e).__name__)
 
     def result(self, token: str | None) -> str | None:
         """None when nothing is checked, "ok", or the reason it failed."""

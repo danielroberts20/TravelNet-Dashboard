@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import jwt
@@ -179,6 +180,13 @@ class TestAccessCheck:
         assert check.result(make_pass()) == "unknown key" and check.refuses("unknown key")
         check.result(make_pass())
         assert certs.call_count == 1                                         # and are not asked for on every request
+
+    def test_requests_that_arrive_together_all_wait_for_the_keys(self, certs):
+        certs.side_effect = lambda *a, **k: (time.sleep(0.2), Certs())[1]
+        check, token = AccessCheck("enforce", TEAM, AUD), make_pass()
+        with ThreadPoolExecutor(8) as pool:
+            assert list(pool.map(check.result, [token] * 8)) == ["ok"] * 8
+        assert certs.call_count == 1
 
     def test_enforce_refuses_and_report_only_notes(self, store):
         c, _ = browser()
