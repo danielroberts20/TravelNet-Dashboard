@@ -31,6 +31,21 @@ jobs:
       - run: npm ci
       - run: node --test tests/js/
 
+  advisories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Fails on any published advisory against the locked JavaScript or the Python requirements.
+      - run: npm audit --package-lock-only
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit -r requirements.txt
+
   demo-bundle:
     runs-on: ubuntu-latest
     steps:
