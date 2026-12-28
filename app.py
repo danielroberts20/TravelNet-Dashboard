@@ -31,6 +31,7 @@ import yaml
 import access_check
 import device_sessions
 import explain_why
+import api_v1
 import finance_hub
 import health_hub
 import location_hub
@@ -3133,6 +3134,26 @@ location_hub.register(app, get_db=get_db, table_exists=table_exists, login_requi
 location_ml.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required)
 # The Health hub's reads and its gap and scan relays live in health_hub.py (see its docstring for the routes).
 health_hub.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required, relay=_relay)
+
+
+def _travelnet_json(path, timeout):
+    """TravelNet's parsed answer; raises when it cannot be reached or refuses."""
+    resp = requests.get(f"{FASTAPI_URL}{path}", headers=fastapi_headers(), timeout=timeout)
+    if not resp.ok:
+        raise RuntimeError(f"TravelNet answered {resp.status_code} for {path}")
+    return resp.json()
+
+
+def _watchdog_json():
+    """The Watchdog's status, or None when there is no Watchdog."""
+    if not WATCHDOG_IP:
+        return None
+    return requests.get(f"http://{WATCHDOG_IP}:9001/status", timeout=5).json()
+
+
+# The versioned routes, in api_v1.py (its docstring holds their rules).
+api_v1.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required,
+                travelnet=_travelnet_json, watchdog=_watchdog_json)
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")

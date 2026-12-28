@@ -1,0 +1,194 @@
+"""The contract of /api/v1 (its rules are in api_v1.py).
+
+Each route is asked with fixed, invented inputs and its answer must equal the saved example in tests/contract/v1/, which
+an app's tests can read too. So a change of shape or wording cannot slip through. Fields may be added: regenerate with
+
+    UPDATE_CONTRACT=1 python -m pytest tests/test_api_v1.py
+
+and check the diff of the examples only ADDS lines. Renaming, removing or retyping a field needs /api/v2.
+"""
+import json
+import os
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+import app as dashboard
+import api_v1
+import finance_hub
+import health_hub
+import location_hub
+from conftest import signed_in
+
+CONTRACT = Path(__file__).parent / "contract" / "v1"
+ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards")
+STATUSES = {"ok", "warn", "bad", "unknown"}
+NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
+
+FINANCE = {
+    "accounts": [
+        {"mode": "live", "sandbox": 0, "last_sync_at": "2026-01-15T11:00:00Z", "last_error": None,
+         "consent_renewal_due": "2026-01-25T00:00:00Z"},
+        {"mode": "shadow", "sandbox": 0, "last_sync_at": "2026-01-15T09:00:00Z", "last_error": None,
+         "consent_renewal_due": None},
+    ],
+    "sources": [{"source": "revolut", "uploads": 2, "last_upload": "2026-01-10T00:00:00Z"},
+                {"source": "wise_usd", "uploads": 1, "last_upload": "2026-01-01T00:00:00Z"}],
+    "fx_latest": "2026-01-14",
+    "categoriser": {"uncategorised": 3, "low_confidence": 1, "reviewed": 20},
+    "queue": {"total": 2, "kinds": {"unique_amount": 1, "txn_mismatch": 1}},
+}
+LOCATION = {
+    "latest": {"timestamp": "2026-01-15T11:55:00Z", "source": "overland", "battery": 76},
+    "points_today": {"total": 1234},
+    "source_mix_7d": {"shortcuts": 12, "overland": 9000},
+    "country": {"country": "Iceland", "days": 3},
+    "timezone": {"to_tz": "Atlantic/Reykjavik"},
+    "places": {"current": {"label": "Harbour Hostel"}, "unnamed": 2, "known": 40},
+    "geocode_backlog": 5,
+    "queue": {"total": 0, "kinds": {}},
+}
+HEALTH = {
+    "latest": {"heart_rate": "2026-01-15T11:30:00Z", "quantity": "2026-01-15T10:00:00Z"},
+    "today": {"sleep": {"hours": 5.5, "stages": {"Core": 3.0, "Deep": 1.0, "REM": 1.5}}},
+    "gaps": {"open": 1, "confirmed": 0, "critical_open": 0, "resolved": 4, "unrecoverable": 1},
+    "workouts": {"week_count": 2, "week_minutes": 90, "last": {"start_ts": "2026-01-14T08:00:00Z"}},
+    "mood": {"last": {"start_ts": "2026-01-14T20:00:00Z", "classification": "slightly_pleasant"}, "avg_14d": 0.25},
+    "queue": {"total": 0, "kinds": {}},
+}
+BACKUPS = {"local": {"db": {"modified": "2026-01-15 03:00 UTC", "stale": False}, "revolut": {"stale": False},
+                     "wise": {"stale": True}, "fx": {"stale": False}},
+           "remote": {"stale": False}, "stale_days_by_source": {"revolut": 35, "wise": 35, "commbank": 35, "fx": 4}}
+TRAVELNET = {
+    "/metadata/backups": BACKUPS,
+    "/metadata/status": {"last_upload": {"health": "2026-01-15T10:00:00Z", "location_overland": "2026-01-10T00:00:00Z",
+                                         "transactions": "2026-01-01T00:00:00Z", "fx_rates": "2026-01-14",
+                                         "workouts": None},
+                         "pending_digest_records": 2},
+    "/upload/review-queue/counts": {"finance": {"total": 2}, "location": {"total": 0}, "health": {"total": 1}},
+}
+WATCHDOG = {"checks": {"internet": {"ok": True}, "api": {"ok": False}}}
+
+
+class _Answer:
+    ok, status_code = True, 200
+
+    def __init__(self, body):
+        self.body = body
+
+    def json(self):
+        return self.body
+
+
+class _Fixed(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW
+
+
+@pytest.fixture
+def ask(tmp_path, monkeypatch):
+    """Returns ask(route, travelnet=..., summaries=...), the route's answer on the invented inputs."""
+    path = tmp_path / "travel.db"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE log_digest (ts TEXT, level TEXT, message TEXT)")
+    db.execute("INSERT INTO log_digest VALUES ('2026-01-15T08:00:00Z', 'ERROR', 'invented')")
+    db.commit()
+    db.close()
+    monkeypatch.setattr(dashboard, "DB_PATH", str(path))
+    monkeypatch.setattr(dashboard, "WATCHDOG_IP", "watchdog.test")
+    monkeypatch.setattr(api_v1, "datetime", _Fixed)
+    monkeypatch.setattr(api_v1, "BACKUPS_KEPT_SECONDS", 0)
+    client = dashboard.app.test_client()
+    client.set_cookie(dashboard.COOKIE_NAME, signed_in())
+
+    def run(route, travelnet=TRAVELNET, summaries=(FINANCE, LOCATION, HEALTH), watchdog=WATCHDOG):
+        for module, summary in zip((finance_hub, location_hub, health_hub), summaries):
+            monkeypatch.setattr(module, "build_summary", lambda *a, _s=summary: _s)
+
+        def get(url, **kw):
+            if url.startswith("http://watchdog.test"):
+                return _Answer(watchdog)
+            return _Answer(travelnet[url[len(dashboard.FASTAPI_URL):]])      # KeyError stands for "unreachable"
+
+        monkeypatch.setattr(dashboard.requests, "get", get)
+        resp = client.get("/api/v1/" + route.replace("_", "/"))
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+
+        def no_nan(value):
+            raise AssertionError(f"{value} is not JSON")
+
+        return json.loads(resp.get_data(as_text=True), parse_constant=no_nan)
+
+    return run
+
+
+def _check_card(card, extra=()):
+    assert set(card) == {"key", "label", "status", "headline", "detail", "link", *extra}
+    assert all(isinstance(card[k], str) and card[k] for k in ("key", "label", "headline"))
+    assert card["status"] in STATUSES
+    assert all(card[k] is None or (isinstance(card[k], str) and card[k]) for k in ("detail", "link"))
+
+
+def _check_shape(route, answer):
+    datetime.strptime(answer["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
+    assert all(isinstance(name, str) for name in answer["unavailable"])
+    if route != "overview_cards":
+        assert set(answer) == {"generated_at", "unavailable", "cards"}
+        for card in answer["cards"]:
+            _check_card(card)
+        return
+    assert set(answer) == {"generated_at", "unavailable", "attention", "domains"}
+    for item in answer["attention"]:
+        assert set(item) == {"key", "severity", "text", "link"}
+        assert item["severity"] in {"bad", "warn"} and all(isinstance(v, str) and v for v in item.values())
+    assert [d["key"] for d in answer["domains"]] == ["finance", "location", "health"]
+    for domain in answer["domains"]:
+        assert set(domain) == {"key", "title", "link", "status", "lines"}
+        assert domain["status"] in STATUSES
+        for line in domain["lines"]:
+            _check_card(line)
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_the_answer_matches_its_saved_example(ask, route):
+    answer = ask(route)
+    _check_shape(route, answer)
+    example = CONTRACT / f"{route}.json"
+    if os.environ.get("UPDATE_CONTRACT"):
+        example.write_text(json.dumps(answer, indent=2, ensure_ascii=False) + "\n")
+    assert answer == json.loads(example.read_text()), "the answer changed: see the top of this file"
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_the_shape_holds_with_nothing_to_report(ask, route):
+    empty = {"queue": {}}
+    _check_shape(route, ask(route, travelnet={"/metadata/backups": {}, "/metadata/status": {},
+                                              "/upload/review-queue/counts": {}},
+                            summaries=(empty, empty, empty), watchdog={}))
+
+
+def test_unreachable_sources_are_named_and_report_nothing(ask):
+    overview = ask("overview_cards", travelnet={})
+    _check_shape("overview_cards", overview)
+    assert overview["unavailable"] == ["backups", "reviews", "status"]
+    assert [i["key"] for i in overview["attention"]] == ["watchdog", "errors"]
+    finance = ask("finance_cards", travelnet={})
+    _check_shape("finance_cards", finance)
+    assert finance["unavailable"] == ["backups"]
+
+
+def test_a_summary_that_cannot_be_read(ask, monkeypatch):
+    ask("health_cards")                                         # signs the client in and sets the inputs
+    monkeypatch.setattr(dashboard, "DB_PATH", "/nonexistent/travel.db")
+    client = dashboard.app.test_client()
+    client.set_cookie(dashboard.COOKIE_NAME, signed_in())
+    resp = client.get("/api/v1/health/cards")
+    assert resp.status_code == 500 and resp.get_json()["error"]
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_the_routes_need_a_sign_in(route):
+    assert dashboard.app.test_client().get("/api/v1/" + route.replace("_", "/")).status_code == 401

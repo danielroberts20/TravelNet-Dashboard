@@ -15,7 +15,7 @@ export default function DomainCards({ cards }) {
       <div style={{ marginBottom: 8 }}><span className="card-title">Finance, Location and Health</span></div>
       <div className="grid grid-3" style={{ marginBottom: 24 }}>
         {cards.map((c) => (
-          <Link key={c.key} to={c.to} style={{ textDecoration: 'none', color: 'inherit' }}>
+          <Link key={c.key} to={c.link} style={{ textDecoration: 'none', color: 'inherit' }}>
             <div className="stat" style={{ height: '100%', borderLeft: `3px solid ${DOT[c.status]}` }}>
               <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', background: DOT[c.status], display: 'inline-block' }} />
@@ -28,7 +28,7 @@ export default function DomainCards({ cards }) {
                 <div key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12 }}>
                   <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: DOT[l.status], flexShrink: 0 }} />
                   <span className="dim" style={{ minWidth: 96 }}>{l.label}</span>
-                  <span style={{ color: 'var(--text-hi)', fontFamily: 'var(--mono)' }}>{l.value}</span>
+                  <span style={{ color: 'var(--text-hi)', fontFamily: 'var(--mono)' }}>{l.headline}</span>
                 </div>
               ))}
             </div>

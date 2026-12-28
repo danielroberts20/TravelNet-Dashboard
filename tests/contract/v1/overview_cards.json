@@ -1,0 +1,170 @@
+{
+  "attention": [
+    {
+      "key": "watchdog",
+      "link": "#watchdog",
+      "severity": "bad",
+      "text": "Watchdog: 1 check failing (api)"
+    },
+    {
+      "key": "backups",
+      "link": "/backups",
+      "severity": "bad",
+      "text": "Stale backups: Wise"
+    },
+    {
+      "key": "uploads",
+      "link": "/backups",
+      "severity": "warn",
+      "text": "No recent upload: Location (Overland), Workouts"
+    },
+    {
+      "key": "errors",
+      "link": "/logs",
+      "severity": "warn",
+      "text": "1 error in the logs in the last day"
+    },
+    {
+      "key": "digest",
+      "link": "/logs",
+      "severity": "warn",
+      "text": "2 undigested warnings"
+    },
+    {
+      "key": "review-finance",
+      "link": "/finance/review",
+      "severity": "warn",
+      "text": "Finance: 2 items to review"
+    },
+    {
+      "key": "review-health",
+      "link": "/health/review",
+      "severity": "warn",
+      "text": "Health: 1 item to review"
+    }
+  ],
+  "domains": [
+    {
+      "key": "finance",
+      "lines": [
+        {
+          "detail": "synced 1h ago · consent renews in 10d",
+          "headline": "1 live · 1 shadow",
+          "key": "bank",
+          "label": "Bank API",
+          "link": "/finance/sources",
+          "status": "warn"
+        },
+        {
+          "detail": "wise_usd",
+          "headline": "1 stale",
+          "key": "uploads",
+          "label": "Manual uploads",
+          "link": "/finance/sources",
+          "status": "warn"
+        },
+        {
+          "detail": "1 low confidence · 20 reviewed",
+          "headline": "3 uncategorised",
+          "key": "cat",
+          "label": "Categoriser",
+          "link": "/finance/categories",
+          "status": "warn"
+        },
+        {
+          "detail": "1 txn mismatch, 1 unique amount",
+          "headline": "2 to review",
+          "key": "queue",
+          "label": "Review",
+          "link": "/finance/review",
+          "status": "warn"
+        }
+      ],
+      "link": "/finance",
+      "status": "warn",
+      "title": "Finance"
+    },
+    {
+      "key": "location",
+      "lines": [
+        {
+          "detail": "overland · battery 76%",
+          "headline": "5m ago",
+          "key": "fix",
+          "label": "Last fix",
+          "link": "/location/live",
+          "status": "ok"
+        },
+        {
+          "detail": "at Harbour Hostel · day 4 · Atlantic/Reykjavik",
+          "headline": "Iceland",
+          "key": "where",
+          "label": "Where",
+          "link": "/location/trips",
+          "status": "ok"
+        },
+        {
+          "detail": "places without an address lookup",
+          "headline": "5 waiting",
+          "key": "geo",
+          "label": "Address lookups",
+          "link": "/location/quality",
+          "status": "warn"
+        },
+        {
+          "detail": null,
+          "headline": "Nothing to review",
+          "key": "queue",
+          "label": "Review",
+          "link": "/location/review",
+          "status": "ok"
+        }
+      ],
+      "link": "/location",
+      "status": "warn",
+      "title": "Location"
+    },
+    {
+      "key": "health",
+      "lines": [
+        {
+          "detail": "heart rate",
+          "headline": "30m ago",
+          "key": "sync",
+          "label": "Last data",
+          "link": "/health/sources",
+          "status": "ok"
+        },
+        {
+          "detail": "deep 1h · rem 1h 30m · core 3h",
+          "headline": "5h 30m",
+          "key": "sleep",
+          "label": "Sleep last night",
+          "link": "/health/trends",
+          "status": "warn"
+        },
+        {
+          "detail": "4 resolved · 1 lost",
+          "headline": "1 open",
+          "key": "gaps",
+          "label": "Data gaps",
+          "link": "/health/gaps",
+          "status": "warn"
+        },
+        {
+          "detail": null,
+          "headline": "Nothing to review",
+          "key": "queue",
+          "label": "Review",
+          "link": "/health/review",
+          "status": "ok"
+        }
+      ],
+      "link": "/health",
+      "status": "warn",
+      "title": "Health"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "unavailable": []
+}

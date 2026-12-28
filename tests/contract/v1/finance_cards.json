@@ -1,0 +1,54 @@
+{
+  "cards": [
+    {
+      "detail": "synced 1h ago · consent renews in 10d",
+      "headline": "1 live · 1 shadow",
+      "key": "bank",
+      "label": "Bank API",
+      "link": "/finance/sources",
+      "status": "warn"
+    },
+    {
+      "detail": "wise_usd",
+      "headline": "1 stale",
+      "key": "uploads",
+      "label": "Manual uploads",
+      "link": "/finance/sources",
+      "status": "warn"
+    },
+    {
+      "detail": "database: 2026-01-15 03:00 UTC",
+      "headline": "1 of 5 stale",
+      "key": "backups",
+      "label": "Backups",
+      "link": "/backups",
+      "status": "bad"
+    },
+    {
+      "detail": "newest rate date",
+      "headline": "2026-01-14",
+      "key": "fx",
+      "label": "FX rates",
+      "link": null,
+      "status": "ok"
+    },
+    {
+      "detail": "1 low confidence · 20 reviewed",
+      "headline": "3 uncategorised",
+      "key": "cat",
+      "label": "Categoriser",
+      "link": "/finance/categories",
+      "status": "warn"
+    },
+    {
+      "detail": "1 txn mismatch, 1 unique amount",
+      "headline": "2 to review",
+      "key": "queue",
+      "label": "Review queue",
+      "link": "/finance/review",
+      "status": "warn"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "unavailable": []
+}

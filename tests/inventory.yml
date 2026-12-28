@@ -62,6 +62,8 @@ not_called:
   - GET /api/ml/meta
   - POST /api/places/<int:place_id>/restore
   - POST /api/review-queue/rules/preview
+  # The Overview's counts now come inside /api/v1/overview/cards
+  - GET /api/review-queue/counts
 
 features:
   # Every page
@@ -90,7 +92,7 @@ features:
   - page: Overview
     name: Brief, failures explained, needs attention, domain cards, Ask Trevor to explain
     routes: [GET /api/overview, GET /api/trevor/brief, GET /api/trevor/triage, POST /api/trevor/explain,
-             GET /api/hub/finance, GET /api/hub/health, GET /api/hub/location, GET /api/review-queue/counts]
+             GET /api/v1/overview/cards]
     marks: [NeedsAttention, DomainCards, TrevorBriefCard, TriageCard, ExplainRow]
   - page: Overview
     name: Watchdog, server status, CPU, memory, disks, temperatures, OpenAI credit with balance updates
@@ -140,7 +142,12 @@ features:
   - page: Finance, Sources
     name: Bank connections, consent, uploads and backup freshness
     routes: [GET /api/hub/finance, GET /api/backups]
-    marks: [SourcesTab, bankApiCard, uploadsCard, backupsCard, fxCard]
+    marks: [SourcesTab]
+  - page: Finance, Location, Health
+    name: Status cards along the top of each hub, worked out on the server
+    routes: [GET /api/hub/finance, GET /api/hub/location, GET /api/hub/health,
+             GET /api/v1/finance/cards, GET /api/v1/location/cards, GET /api/v1/health/cards]
+    marks: [ReadinessStrip, stripCards]
 
   # Location
   - page: Location, Live
@@ -174,7 +181,7 @@ features:
   - page: Location, Data quality
     name: Gaps with reasons, fixes per day, noise flags, unnamed places, address backlog
     routes: [GET /api/location/quality]
-    marks: [QualityTab, geocodeCard, unnamedPlacesCard]
+    marks: [QualityTab]
   - page: Location, Review
     name: Queue, scan now, recent actions
     routes: [POST /api/location/scan, GET /api/review-queue/recent,

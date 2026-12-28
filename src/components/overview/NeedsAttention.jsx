@@ -4,7 +4,7 @@ import { withWeekdays } from '../../time'
 
 const DOT = { bad: 'var(--red)', warn: 'var(--yellow)' }
 
-/** What needs a look right now, worst first. `items` comes from attentionItems(); `ready` is false until the data is in. */
+/** What needs a look right now, worst first. `items` comes from /api/v1/overview/cards; `ready` is false until the data is in. */
 export default function NeedsAttention({ items, ready }) {
   return (
     <>
@@ -30,9 +30,9 @@ export default function NeedsAttention({ items, ready }) {
               const style = { display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-hi)', textDecoration: 'none', fontSize: 13 }
               return (
                 <li key={it.key}>
-                  {it.to.startsWith('#')
-                    ? <a href={it.to} style={style}>{inner}</a>
-                    : <Link to={it.to} style={style}>{inner}</Link>}
+                  {it.link.startsWith('#')
+                    ? <a href={it.link} style={style}>{inner}</a>
+                    : <Link to={it.link} style={style}>{inner}</Link>}
                 </li>
               )
             })}
