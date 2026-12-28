@@ -1,0 +1,303 @@
+# Every page and feature the Dashboard has. tests/test_inventory.py fails when one disappears.
+#
+# Moving a feature is fine: the checks look at the whole app, not at particular files. When a change removes or
+# renames something on purpose, edit this file in the same pull request so the removal shows up in review.
+#
+#   routes  server routes the feature needs. They must exist, and the web app must call them.
+#   marks   text that must be in the web app's source (files reachable from src/main.jsx, comments ignored).
+
+# Web addresses that must keep opening a page or redirecting. ":x" stands for any value.
+addresses:
+  - /
+  - /login
+  - /db
+  - /db/table/:table
+  - /crons
+  - /logs
+  - /backups
+  - /location
+  - /location/live
+  - /location/places
+  - /location/trips
+  - /location/patterns
+  - /location/quality
+  - /location/review
+  - /health
+  - /health/today
+  - /health/gaps
+  - /health/trends
+  - /health/body
+  - /health/sources
+  - /health/review
+  - /finance
+  - /finance/overview
+  - /finance/transactions
+  - /finance/review
+  - /finance/categories
+  - /finance/names
+  - /finance/sources
+  - /journal
+  - /trevor
+  - /ml
+  - /codex
+  - /tools
+  - /config
+  - /places
+  - /categories
+
+# Routes the web app's own code does not call (the browser, the host or a script does), or that it builds in a way
+# the check cannot read. Features below that use a built address carry a mark for it.
+not_called:
+  - GET /
+  - GET /<path:path>
+  - GET /assets/<path:filename>
+  - GET /healthz
+  - GET /manifest.json
+  - GET /sw.js
+  # Built at run time (.../thumb and .../full); the Journal photos marks cover it
+  - GET /api/photos/<int:photo_id>/<kind>
+  # On the server, but nothing in the web app calls them today
+  - GET /api/fastapi-health
+  - GET /api/finance/similar
+  - GET /api/ml/meta
+  - POST /api/places/<int:place_id>/restore
+  - POST /api/review-queue/rules/preview
+
+features:
+  # Every page
+  - page: Every page
+    name: Trip time switch, clock and weekday dates
+    routes: [GET /api/timezones]
+    marks: [TimeModeSwitch, weekday]
+  - page: Every page
+    name: System badge
+    routes: [GET /api/system-status]
+    marks: [SystemBadge]
+  - page: Every page
+    name: Offline and session-expired panels
+    marks: [BackendOffline, SessionExpired]
+  - page: Every page
+    name: Sign in, log out and signed-in devices
+    routes: [POST /login, POST /logout, GET /api/devices, "POST /api/devices/<int:session_id>/sign-out",
+             POST /api/devices/sign-out-others]
+    marks: [handleLogout]
+  - page: Right-hand column
+    name: Uptimes, database size, pending digest, last location, restart Server and Dashboard
+    routes: [GET /api/status, POST /api/restart]
+    marks: [useSidebarStats, digest, restartContainer]
+
+  # Overview
+  - page: Overview
+    name: Brief, failures explained, needs attention, domain cards, Ask Trevor to explain
+    routes: [GET /api/overview, GET /api/trevor/brief, GET /api/trevor/triage, POST /api/trevor/explain,
+             GET /api/hub/finance, GET /api/hub/health, GET /api/hub/location, GET /api/review-queue/counts]
+    marks: [NeedsAttention, DomainCards, TrevorBriefCard, TriageCard, ExplainRow]
+  - page: Overview
+    name: Watchdog, server status, CPU, memory, disks, temperatures, OpenAI credit with balance updates
+    routes: [GET /api/watchdog/status, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
+    marks: [WatchdogCard, temperature]
+  - page: Overview
+    name: Database tables and recent log events
+    routes: [GET /api/overview]
+    marks: ["/db/table/"]
+  - page: Overview, Compute PC
+    name: State, wake, keep on for, end lease, shut down, progress, power guard
+    routes: [GET /api/compute/state, POST /api/compute/wake, POST /api/compute/lease, DELETE /api/compute/lease,
+             POST /api/compute/shutdown]
+    marks: [ComputePcCard]
+
+  # Finance
+  - page: Finance, Overview
+    name: 30-day spend, received, daily line, top merchants, categories, spend story
+    routes: [GET /api/hub/finance, GET /api/trevor/spend-story]
+    marks: [OverviewTab, SpendStoryCard]
+  - page: Finance, Transactions
+    name: Search, filters, paging, naming dialog, transaction notes, spend notes
+    routes: [GET /api/finance/transactions, GET /api/finance/places, PUT /api/finance/annotation,
+             POST /api/finance/annotation/clear, GET /api/finance/spend-notes, PUT /api/finance/spend-note,
+             "DELETE /api/finance/spend-note/<note_id>"]
+    marks: [TransactionsTab, NameModal, NoteEditor, SpendNotesCard]
+  - page: Finance, Review
+    name: Items, groups, snoozed, rules, auto-handled, bulk preview, undo, keys, swipes, category samples
+    routes: [GET /api/review-queue, "GET /api/review-queue/<int:item_id>", "POST /api/review-queue/<int:item_id>/action",
+             "POST /api/review-queue/<int:item_id>/<action>", "POST /api/review-queue/actions/<int:action_id>/undo",
+             GET /api/review-queue/groups, POST /api/review-queue/bulk/preview, POST /api/review-queue/bulk/apply,
+             "POST /api/review-queue/bulk/<batch_id>/undo", GET /api/review-queue/rules, POST /api/review-queue/rules,
+             "POST /api/review-queue/rules/<int:rule_id>",
+             GET /api/review-queue/auto-handled, POST /api/finance/category-sample]
+    marks: [ReviewQueue, RulesView, BulkReview, ReviewKeys, onTouchStart, snooze]
+  - page: Finance, Categories
+    name: Sample review, past answers, accuracy report
+    routes: [GET /api/category-review/sample, GET /api/category-review/categories, GET /api/category-review/stats,
+             POST /api/category-review, GET /api/categoriser-report]
+    marks: [CategoryReview, CategoriserReport]
+  - page: Finance, Names and places
+    name: Rules, remove, run now, unnamed merchants
+    routes: [GET /api/finance/aliases, POST /api/finance/aliases, POST /api/finance/aliases/preview,
+             "DELETE /api/finance/aliases/<int:rule_id>", POST /api/finance/aliases/apply,
+             GET /api/finance/unnamed-merchants, POST /api/trevor/propose-names]
+    marks: [NamesTab]
+  - page: Finance, Sources
+    name: Bank connections, consent, uploads and backup freshness
+    routes: [GET /api/hub/finance, GET /api/backups]
+    marks: [SourcesTab, bankApiCard, uploadsCard, backupsCard, fxCard]
+
+  # Location
+  - page: Location, Live
+    name: Map, date and window, scrubber, layers, all GPS points, coverage, add place or sub-place
+    routes: [GET /api/location-points, GET /api/location/coverage, GET /api/location/known-places,
+             GET /api/config/map-key, POST /api/places/add-at]
+    marks: [TravelMap, scrubber, layers, "raw=1", AddHereModal]
+  - page: Location, Places
+    name: Map, list, search, filters, edit, move, resize, merge, look up address, delete, sub-places, visits, stops
+    routes: [GET /api/places, POST /api/places/add-current, GET /api/places/sub-place-types,
+             "GET /api/places/<int:place_id>/stops", "GET /api/places/<int:place_id>/sub-places",
+             "POST /api/places/<int:place_id>/sub-places", "PATCH /api/places/sub-places/<int:sub_place_id>",
+             "DELETE /api/places/sub-places/<int:sub_place_id>", "DELETE /api/places/<int:place_id>",
+             "PATCH /api/places/<int:place_id>",
+             "POST /api/places/<int:place_id>/geocode", POST /api/places/merge,
+             "GET /api/places/visits/<int:visit_id>/sub-places", "POST /api/places/visits/<int:visit_id>/sub-places",
+             "DELETE /api/places/visits/<int:visit_id>/sub-places/<int:row_id>",
+             "GET /api/places/<int:place_id>/visits", "PATCH /api/places/visits/<int:visit_id>"]
+    marks: [PlacesMap, MergeModal, DeletePlaceModal, VisitSubPlaces, parentRadius, unlabelledOnly]
+  - page: Location, Trips
+    name: Countries, flights, time zone changes
+    routes: [GET /api/location/trips]
+    marks: [TripsTab]
+  - page: Location, Patterns
+    name: Nine model cards
+    routes: [GET /api/location/ml/novelty, GET /api/location/ml/phases, GET /api/location/ml/learned_phases,
+             GET /api/location/ml/routine, GET /api/location/ml/place_types, GET /api/location/ml/transport,
+             GET /api/location/ml/settling, GET /api/location/ml/destinations, GET /api/location/ml/embeddings]
+    marks: [NoveltyCard, PhasesCard, LearnedPhasesCard, RoutineCard, PlaceTypesCard, TransportCard, SettlingCard,
+            DestinationsCard, EmbeddingsCard]
+  - page: Location, Data quality
+    name: Gaps with reasons, fixes per day, noise flags, unnamed places, address backlog
+    routes: [GET /api/location/quality]
+    marks: [QualityTab, geocodeCard, unnamedPlacesCard]
+  - page: Location, Review
+    name: Queue, scan now, recent actions
+    routes: [POST /api/location/scan, GET /api/review-queue/recent,
+             "POST /api/review-queue/category-answers/<int:answer_id>/undo"]
+    marks: [LocationHub, RecentActions]
+
+  # Health
+  - page: Health, Today
+    name: Steps, heart rate, workouts, last night's sleep
+    routes: [GET /api/hub/health]
+    marks: [TodayTab]
+  - page: Health, Sleep and activity
+    name: 14, 30 or 60 day trends
+    routes: [GET /api/health/trends]
+    marks: [TrendsTab]
+  - page: Health, Workouts and mood
+    name: Totals, workouts, mood trend and entries
+    routes: [GET /api/health/body]
+    marks: [BodyTab]
+  - page: Health, Coverage and gaps
+    name: Gap list, mark exported, can't recover, recover from phone
+    routes: [GET /api/health/gaps, "POST /api/health/gaps/<int:event_id>/exported",
+             "POST /api/health/gaps/<int:event_id>/dismiss"]
+    marks: [GapsTab, "'exported'", "'dismiss'", recoverId]
+  - page: Health, Sources
+    name: Rows and last report for each device and measurement
+    routes: [GET /api/health/sources]
+    marks: [SourcesTab]
+  - page: Health, Review
+    name: Queue, scan now, remove duplicate sleep records
+    routes: [POST /api/health/scan]
+    marks: [ReviewQueue, sleep_overlap]
+
+  # Journal
+  - page: Journal, Days
+    name: Missing and all days, filters, day card, write, draft, interview, multi-day, lock, previous and next
+    routes: [GET /api/journal/days, "GET /api/journal/days/<day>", "GET /api/journal/days/<day>/brief",
+             "PUT /api/journal/days/<day>/lock", "DELETE /api/journal/days/<day>/lock", POST /api/journal/entry,
+             POST /api/journal/draft, POST /api/journal/interview]
+    marks: [DaysTab, DayModal, WriteForm, InterviewModal, openMulti, journalNav]
+  - page: Journal, Photos
+    name: Gallery, hide, delete, comment, AI description, describe again
+    routes: ["POST /api/photos/<int:photo_id>/hide",
+             "POST /api/photos/<int:photo_id>/comment", "POST /api/photos/<int:photo_id>/redescribe",
+             "DELETE /api/photos/<int:photo_id>"]
+    marks: [PhotoGallery, photoDescription, thumbUrl, fullUrl, "/thumb", "/full"]
+  - page: Journal, Entries
+    name: Search, filters, edit, change dates, hide from Trevor, sync, export
+    routes: [GET /api/journal/entries, "PATCH /api/journal/entries/<path:entry_id>",
+             "DELETE /api/journal/entries/<path:entry_id>", "PUT /api/journal/entries/<path:entry_id>/trevor",
+             POST /api/journal/sync, GET /api/journal/export]
+    marks: [EntriesTab]
+
+  # Assistants
+  - page: Trevor
+    name: Chat, citations, charts, sources, how it answered, creativity, insights switch, shared-with-OpenAI summary
+    routes: [POST /api/trevor/chat, GET /api/trevor/health, GET /api/trevor/audit, GET /api/config,
+             POST /api/config]
+    marks: [parseReply, "<Sources", TrevorChart, creativity, InsightsSwitch, SharedWithModel]
+  - page: Ask the docs
+    name: Questions on the public docs, with sources
+    routes: [POST /api/help/ask]
+    marks: [HelpBox]
+  - page: Machine Learning
+    name: Feature correlations
+    routes: [GET /api/ml/correlations, GET /api/ml/correlations/pair, GET /api/ml/correlations/history]
+    marks: [FeatureCorrelations]
+  - page: Machine Learning
+    name: Table status, coverage calendar, location and other model lists
+    routes: [GET /api/ml/tables, GET /api/ml/daily-summary-features,
+             GET /api/ml/completeness-heatmap, GET /api/ml/models]
+    marks: [LocationModels, CoverageCard]
+  - page: Codex or Docs
+    name: Runbooks, or the link to the internal docs
+    routes: [GET /api/codex/tree, "GET /api/codex/file/<path:slug>"]
+    marks: [VITE_DOCS_URL]
+
+  # System
+  - page: Schedule
+    name: Jobs, next and last runs, run now, digest history
+    routes: [GET /api/crons, GET /api/prefect/deployments, "POST /api/prefect/run/<deployment_id>",
+             "GET /api/prefect/flow-run/<flow_run_id>"]
+    marks: [RunModal, digest]
+  - page: Schedule
+    name: API usage
+    routes: []
+    marks: [API]
+  - page: Logs
+    name: API, Trevor, Watchdog and Compute PC logs, filters, auto-scroll
+    routes: [GET /logs/stream, GET /api/logs/config, GET /api/watchdog/logs, GET /api/compute/logs]
+    marks: [ComputeLogs, autoScroll, prefectOnly, minRank]
+  - page: Backups
+    name: Status, dry run, stage, review, restore, discard
+    routes: [GET /api/backups, GET /api/database/restore/list, GET /api/database/restore/stream,
+             POST /api/database/restore/stage, GET /api/database/restore/staged,
+             DELETE /api/database/restore/staged, POST /api/database/restore/request,
+             GET /api/database/restore/status]
+  - page: Database
+    name: Browse, sort, schema, table download, full download, reset, prune
+    routes: [GET /api/db/meta, GET /api/db/count, "GET /api/db/table/<table>", "POST /api/db/reset/<table>",
+             "GET /db/table/<table>/download", GET /db/download, GET /api/db/prune/tables,
+             POST /api/db/prune/preview, POST /api/db/prune/execute]
+    marks: [PruneModal]
+  - page: Config
+    name: Values, overrides, reset to default, categories editor, restart reminder
+    routes: [GET /api/config, POST /api/config, "DELETE /api/config/<key>", POST /api/restart]
+    marks: [TransactionCategoriesModal, needsRestart, RestartModal]
+  - page: Tools
+    name: Add flight, edit travel file
+    routes: [POST /api/upload/flight, GET /api/travel-yml, POST /api/travel-yml]
+  - page: Tools
+    name: Add cost of living
+    routes: [POST /api/upload/cost_of_living]
+  - page: Watchdog link
+    name: Opens the Watchdog's own page
+    routes: [GET /api/links]
+    marks: [links.watchdog]
+  - page: Installed web app
+    name: Home Screen icon, offline page with Watchdog link
+    routes: [GET /manifest.json, GET /sw.js]
+    marks: [serviceWorker.register]
+    files: [static/sw.js, static/fallback.html, static/icon-v2.png]
+  - page: Public demo
+    name: Every page on invented data, read-only
+    marks: [DemoGate]
+    files: [demo/demo_app.py, demo/fixtures.py, scripts/copy-demo-pages.mjs]
