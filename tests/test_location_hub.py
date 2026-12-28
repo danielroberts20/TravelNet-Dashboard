@@ -73,18 +73,6 @@ def quality(db):
         conn.close()
 
 
-# ───────────────────────────── pure helpers ─────────────────────────────
-
-def test_distance_skips_wobble_and_impossible_hops():
-    pts = [("2026-12-18T10:00:00Z", 0.0, 0.0),
-           ("2026-12-18T10:01:00Z", 0.0, 0.0001),     # about 11 m: counts
-           ("2026-12-18T10:02:00Z", 0.0, 0.00011),    # about 1 m: wobble, skipped
-           ("2026-12-18T10:03:00Z", 0.0, 5.0),        # 550 km in a minute: bad fix, skipped
-           ("2026-12-18T11:03:00Z", 0.0, 5.01)]
-    assert 0.0 < location_hub.distance_km(pts) < 1.5
-    assert location_hub.distance_km([]) == 0.0
-
-
 # ───────────────────────────── summary ─────────────────────────────
 
 def test_summary_on_an_empty_database_is_all_zeros(db):

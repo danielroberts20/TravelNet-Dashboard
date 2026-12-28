@@ -29,6 +29,7 @@ import finance_hub
 import health_hub
 import location_hub
 import location_ml
+import location_track
 
 class SilenceGetRequests(logging.Filter):
     def filter(self, record):
@@ -2085,38 +2086,6 @@ def fastapi_health():
 # ── Location map ──────────────────────────────────────────────────────────────
 
 
-# Map points: every Overland point plus the Shortcuts points that no Overland point duplicates (within +/-3 minutes).
-# Each Overland point also carries its cleaned position (TravelNet's location_track_clean, refreshed every 10 minutes).
-# Both stored tables are untouched; this only chooses what the map draws. Timestamps are stored as T...Z, so the window
-# is built with strftime in the same format (datetime() returns "YYYY-MM-DD HH:MM:SS", which never compared correctly).
-LOCATION_POINTS_SQL = """
-            SELECT timestamp, latitude, longitude, source, activity, speed, battery, accuracy, clean_lat, clean_lon, spike
-            FROM (
-                SELECT 'overland' AS source, o.timestamp, o.latitude, o.longitude,
-                       o.motion AS activity, o.speed,
-                       o.battery_level AS battery, o.horizontal_accuracy AS accuracy,
-                       c.latitude AS clean_lat, c.longitude AS clean_lon, c.spike
-                FROM location_overland o
-                LEFT JOIN location_track_clean c ON c.overland_id = o.id
-                WHERE o.timestamp >= ? AND o.timestamp <= ?
-                  AND NOT EXISTS (SELECT 1 FROM location_noise n WHERE n.overland_id = o.id)
-                UNION ALL
-                SELECT 'shortcuts', s.timestamp, s.latitude, s.longitude,
-                       NULL, NULL, CAST(s.battery AS REAL) / 100.0, NULL,
-                       NULL, NULL, NULL
-                FROM location_shortcuts s
-                WHERE s.timestamp >= ? AND s.timestamp <= ?
-                  AND NOT EXISTS (
-                    SELECT 1 FROM location_overland o2
-                    WHERE o2.timestamp BETWEEN
-                        strftime('%Y-%m-%dT%H:%M:%SZ', s.timestamp, '-3 minutes') AND
-                        strftime('%Y-%m-%dT%H:%M:%SZ', s.timestamp, '+3 minutes')
-                  )
-            )
-            ORDER BY timestamp ASC
-"""
-
-
 @app.route("/api/location-points")
 @login_required
 def location_points():
@@ -2158,224 +2127,24 @@ def location_points():
             conn.close()
             return jsonify({"error": "location_unified view not found"}), 500
 
-        # Query the base tables directly with raw-column range filters so the
-        # timestamp indexes are used (wrapping the column in datetime() or going
-        # through the location_unified view forced full scans of ~500k rows).
-        # Mirrors the view's logic: shortcuts rows are dropped when an overland
-        # point exists within +/-3 minutes.
         ts_start = window_start.strftime("%Y-%m-%dT%H:%M:%SZ")
         ts_end   = window_end.strftime("%Y-%m-%dT%H:%M:%SZ")
-        rows = conn.execute(LOCATION_POINTS_SQL, (ts_start, ts_end, ts_start, ts_end)).fetchall()
-
         if request.args.get("raw") == "1":
+            rows = conn.execute(location_track.LOCATION_POINTS_SQL, (ts_start, ts_end, ts_start, ts_end)).fetchall()
             conn.close()
             return jsonify({"raw": [[round(r["longitude"], 5), round(r["latitude"], 5)] for r in rows]})
 
-        visits_raw = []
-        if table_exists(conn, "place_visits") and table_exists(conn, "known_places"):
-            vrows = conn.execute("""
-                SELECT pv.id, pv.known_place_id, kp.label, kp.latitude, kp.longitude,
-                       pv.arrived_at, pv.departed_at, {radius}
-                FROM place_visits_cleaned pv
-                JOIN known_places kp ON kp.id = pv.known_place_id
-                WHERE pv.arrived_at <= ?
-                  AND (pv.departed_at >= ? OR pv.departed_at IS NULL)
-                ORDER BY pv.arrived_at ASC
-            """.format(radius="kp.radius_m" if _has_column(conn, "known_places", "radius_m") else "NULL AS radius_m"),
-                (ts_end, ts_start)).fetchall()
-            visits_raw = [dict(r) for r in vrows]
-
+        track = location_track.build_track(conn, table_exists, window_start, window_end)
         conn.close()
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-    all_points     = [dict(r) for r in rows]
-    original_count = len(all_points)
-
-    stays = _stays(all_points, visits_raw, window_start, window_end)
-    # Only what the map reads: the line now covers stays too, so it is much longer than it was.
-    simplified = [{k: p[k] for k in ("timestamp", "latitude", "longitude")} for p in _simplify_points(_clean_line(all_points))]
-    segments = [simplified] if simplified else []
-
-    visits_out = []
-    for v in visits_raw:
-        arrived_dt  = _parse_iso_utc(v["arrived_at"])
-        departed_dt = _parse_iso_utc(v["departed_at"]) if v["departed_at"] else None
-        end_dt      = departed_dt or window_end
-        duration_mins = int((end_dt - arrived_dt).total_seconds() / 60)
-        visits_out.append({
-            "known_place_id": v["known_place_id"],
-            "label":          v["label"],
-            "latitude":       v["latitude"],
-            "longitude":      v["longitude"],
-            "arrived_at":     v["arrived_at"],
-            "departed_at":    v["departed_at"],
-            "duration_mins":  duration_mins,
-        })
-
     return jsonify({
-        "segments":         segments,
-        "stays":            stays,
-        "visits":           visits_out,
-        "single_point":     len(simplified) < 2,
-        "count":            original_count,
-        "simplified_count": len(simplified),
+        **track,
         "window_hours":     hours,
         "window_start":     window_start.isoformat(),
         "window_end":       window_end.isoformat(),
     })
-
-
-def _parse_iso_utc(ts_str: str) -> datetime:
-    return datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
-
-
-def _pt_epoch(ts) -> float:
-    if isinstance(ts, (int, float)):
-        return float(ts)
-    try:
-        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
-    except Exception:
-        return 0.0
-
-
-# A place without its own radius uses TravelNet's global LOCATION_CHANGE_RADIUS_M (500 m by default).
-DEFAULT_PLACE_RADIUS_M = 500
-STAY_MIN_RADIUS_M = 25
-STAY_SPREAD_QUANTILE = 0.8
-
-
-def _haversine_m(lat1, lon1, lat2, lon2) -> float:
-    import math
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    h = (math.sin((p2 - p1) / 2) ** 2
-         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
-    return 2 * 6_371_000 * math.asin(min(1.0, math.sqrt(h)))
-
-
-def _stay_shape(points: list, visit: dict) -> dict:
-    """Where you actually were during a visit: the mean of its points (ignoring any outside the
-    place's radius) and the radius holding 80% of them, at least 25 m and at most the place's radius.
-    Falls back to the place's centre when the window holds no points for the visit."""
-    place_r = visit.get("radius_m") or DEFAULT_PLACE_RADIUS_M
-    inside = [p for p in points
-              if _haversine_m(visit["latitude"], visit["longitude"], p["latitude"], p["longitude"]) <= place_r]
-    if not inside:
-        return {"latitude": visit["latitude"], "longitude": visit["longitude"], "radius_m": STAY_MIN_RADIUS_M}
-    lat = sum(p["latitude"] for p in inside) / len(inside)
-    lon = sum(p["longitude"] for p in inside) / len(inside)
-    d = sorted(_haversine_m(lat, lon, p["latitude"], p["longitude"]) for p in inside)
-    r = d[min(len(d) - 1, int(STAY_SPREAD_QUANTILE * (len(d) - 1)))]
-    return {"latitude": lat, "longitude": lon, "radius_m": int(round(min(max(r, STAY_MIN_RADIUS_M), place_r)))}
-
-
-def _stays(points: list, visits: list, window_start: datetime, window_end: datetime) -> list:
-    """One stay per visit in the window: a soft circle of where you actually were.
-
-    The track is drawn through every stay, so these circles sit on top of it and hide nothing.
-    """
-    ranges = []
-    for v in visits:
-        a = max(_parse_iso_utc(v["arrived_at"]), window_start).timestamp()
-        d = min(_parse_iso_utc(v["departed_at"]) if v["departed_at"] else window_end, window_end).timestamp()
-        if d >= a:
-            ranges.append((a, d, v))
-    ranges.sort(key=lambda r: r[0])
-
-    inside: list = [[] for _ in ranges]
-    ri = 0
-    for p in points:
-        t = _pt_epoch(p["timestamp"])
-        while ri < len(ranges) and ranges[ri][1] < t:
-            ri += 1
-        if ri < len(ranges) and ranges[ri][0] <= t:
-            inside[ri].append(p)
-
-    # A visit the window has no points for still shows, at the place's centre.
-    return [{
-        "known_place_id": v["known_place_id"], "label": v["label"],
-        "arrived_at": v["arrived_at"], "departed_at": v["departed_at"],
-        "place_latitude": v["latitude"], "place_longitude": v["longitude"],
-        "point_count": len(pts), **_stay_shape(pts, v),
-    } for (_, _, v), pts in zip(ranges, inside)]
-
-
-def _clean_line(points: list) -> list:
-    """The points the line is drawn through: the cleaned position, or the recorded one where a point is not cleaned yet
-    (the last few minutes, and Shortcuts points). Spikes are left out."""
-    return [p if p["clean_lat"] is None else {**p, "latitude": p["clean_lat"], "longitude": p["clean_lon"]}
-            for p in points if not p["spike"]]
-
-
-def _simplify_points(points: list) -> list:
-    """Dedup nearby points then smooth with Douglas-Peucker.
-
-    Pass 1 (15m/30s dedup): drops points that are both very close in space
-    AND very close in time to the previous kept point — removes identical GPS
-    pings without touching genuine movement.
-
-    Pass 2 (Douglas-Peucker, ~12m tolerance): removes collinear/jitter points
-    that lie within ~12m of the straight line between their neighbours, smoothing
-    GPS drift during stationary periods. First and last points are always kept.
-    """
-    import math
-
-    if len(points) <= 2:
-        return points
-
-    def dist_m(a, b):
-        dlat = (b["latitude"] - a["latitude"]) * 111_000
-        avg_lat = math.radians((a["latitude"] + b["latitude"]) / 2)
-        dlon = (b["longitude"] - a["longitude"]) * 111_000 * math.cos(avg_lat)
-        return math.sqrt(dlat ** 2 + dlon ** 2)
-
-    def ts_epoch(ts):
-        if isinstance(ts, (int, float)):
-            return float(ts)
-        try:
-            from datetime import datetime as _dt
-            return _dt.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
-        except Exception:
-            return 0.0
-
-    # Pass 1: 15m/30s dedup
-    kept = [points[0]]
-    for pt in points[1:-1]:
-        prev = kept[-1]
-        if dist_m(prev, pt) < 15 and abs(ts_epoch(pt["timestamp"]) - ts_epoch(prev["timestamp"])) < 30:
-            continue
-        kept.append(pt)
-    kept.append(points[-1])
-
-    if len(kept) <= 2:
-        return kept
-
-    # Pass 2: Douglas-Peucker — ~12m ≈ 0.00011° at mid-latitudes
-    TOLERANCE = 0.00011
-
-    def perp_dist(pt, a, b):
-        x0, y0 = pt["longitude"],  pt["latitude"]
-        x1, y1 = a["longitude"],   a["latitude"]
-        x2, y2 = b["longitude"],   b["latitude"]
-        dx, dy  = x2 - x1, y2 - y1
-        if dx == 0 and dy == 0:
-            return math.sqrt((x0 - x1) ** 2 + (y0 - y1) ** 2)
-        return abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / math.sqrt(dx ** 2 + dy ** 2)
-
-    keep = [False] * len(kept)
-    keep[0] = keep[-1] = True
-    todo = [(0, len(kept) - 1)]
-    while todo:
-        first, last = todo.pop()
-        max_d, max_i = 0.0, 0
-        for i in range(first + 1, last):
-            d = perp_dist(kept[i], kept[first], kept[last])
-            if d > max_d:
-                max_d, max_i = d, i
-        if max_d > TOLERANCE:
-            keep[max_i] = True
-            todo += [(first, max_i), (max_i, last)]
-    return [p for p, k in zip(kept, keep) if k]
 
 
 @app.route("/api/location/known-places")
@@ -2408,7 +2177,7 @@ def location_known_places():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-    return jsonify({"places": [{**dict(r), "effective_radius_m": r["radius_m"] or DEFAULT_PLACE_RADIUS_M} for r in rows]})
+    return jsonify({"places": [{**dict(r), "effective_radius_m": r["radius_m"] or location_track.DEFAULT_PLACE_RADIUS_M} for r in rows]})
 
 
 @app.route("/api/config/map-key")
