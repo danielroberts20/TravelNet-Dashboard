@@ -28,9 +28,9 @@ ROW_CAPS = {
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
-    "ml_runs": 2, "ml_feature_correlations": 300, "ml_daily_features": 1000,
+    "ml_runs": 3, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 5, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
+    "ml_model_status": 6, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
     # Transport mode: invented journey answers
@@ -43,6 +43,8 @@ ROW_CAPS = {
     "ml_settling_curves": 14,
     # Destination profiles: two invented legs
     "ml_destination_profiles": 2,
+    # Day types: the 60 invented days on a map, in two groups
+    "ml_day_embeddings": 60, "ml_day_groups": 2,
 }
 
 
@@ -289,7 +291,13 @@ def _ml_runs(days):
                  "model": {"mode_f1": 0.81, "f1_car": 0.78, "n_car": 14, "f1_train": 0.72, "n_train": 11,
                            "f1_walk": 0.93, "n_walk": 21},
                  "simple": {"mode_f1": 0.52, "f1_car": 0.61, "n_car": 14, "f1_train": 0.0, "n_train": 11,
-                            "f1_walk": 0.95, "n_walk": 21}})}]
+                            "f1_walk": 0.95, "n_walk": 21}})},
+            {"id": 3, "model": "loc_embeddings", "version": "1", "status": "success", "compute_host": "demo",
+             "started_at": _ts(days[-1], 9, 47), "finished_at": _ts(days[-1], 9, 48), "serving": 1,
+             "params_json": json.dumps({"method": "pca"}),
+             "scores_json": json.dumps({
+                 "model": {"rebuild_error": 0.47, "steadiness": 0.58, "groups": 2, "grouped_share": 0.8},
+                 "simple": {"rebuild_error": 0.42, "steadiness": 0.71, "groups": 2, "grouped_share": 0.9}})}]
 
 
 def _ml_labels(days):
@@ -351,9 +359,39 @@ def _ml_model_status(days):
             {"model": "loc_transport", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "mode_f1",
              "reason": "Learns how you travelled from your answers and workouts.", "model_score": 0.81,
              "simple_score": 0.52, "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_embeddings", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "rebuild_error",
+             "reason": "A prototype: the groups are provisional until 365 days (60 so far).", "model_score": 0.47,
+             "simple_score": 0.42, "serving_run_id": 3, "last_run_at": _ts(days[-1], 9, 50)},
             {"model": "loc_destinations", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
              "reason": "Medians of each leg, so there is nothing to train. Legs are grouped once there are 8 (2 now).",
              "last_run_at": _ts(days[-1], 9, 50)}]
+
+
+def _day_group(i):
+    """Invented: every third day is a day out."""
+    return 1 if i % 3 == 0 else 0
+
+
+def _ml_day_embeddings(days):
+    rng, dates = random.Random(15), _novelty_dates(days)
+    rows = []
+    for i, d in enumerate(dates):
+        group = _day_group(i)
+        similar = dates[i - 3] if i >= 3 else dates[i + 3]
+        matches = [{"key": "steps", "label": "steps", "this": 14000 if group else 5000, "that": 13500 if group else 5200}]
+        rows.append({"date": d, "embedding_json": "[0.0]", "umap_x": 4 * group + rng.gauss(0, 0.7),
+                     "umap_y": 2 * group + rng.gauss(0, 0.7), "reconstruction_error": 0.3,
+                     "cluster_label": str(group), "confidence": 0.9, "similar_json": json.dumps({"date": similar, "matches": matches}),
+                     "model_version": "run-3"})
+    return rows
+
+
+def _ml_day_groups(days):
+    out = lambda label, group, usual, higher: {"key": "steps", "label": label, "group": group, "usual": usual,
+                                               "higher": higher}
+    return [{"group_id": g, "n_days": sum(_day_group(i) == g for i in range(NOVELTY_DAYS)), "missing_share": 0.05,
+             "stands_out_json": json.dumps([out("steps", 14000 if g else 5000, 8000, bool(g))]), "active": 1,
+             "run_id": 3} for g in (0, 1)]
 
 
 def _ml_day_facts(days):
@@ -492,6 +530,7 @@ def _ml_destination_profiles(days):
 
 TRIP_BUILDERS = {
     "ml_destination_profiles": _ml_destination_profiles,
+    "ml_day_embeddings": _ml_day_embeddings, "ml_day_groups": _ml_day_groups,
     "ml_settling_curves": _ml_settling_curves,
     "ml_trip_states": _ml_trip_states, "ml_trip_days": _ml_trip_days,
     "ml_segments": _ml_segments, "ml_labels": _ml_labels,
