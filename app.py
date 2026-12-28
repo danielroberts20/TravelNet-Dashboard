@@ -1691,6 +1691,18 @@ def compute_state():
     return jsonify(out)
 
 
+@app.route("/api/compute/logs")
+@login_required
+def compute_logs():
+    """The PC's logs as TravelNet collected them on the Pi. Never touches or wakes the PC."""
+    try:
+        after = max(0, int(request.args.get("after", 0)))
+        limit = max(1, min(int(request.args.get("limit", 1000)), 2000))
+    except ValueError:
+        return jsonify({"error": "after and limit must be numbers"}), 400
+    return _compute_relay("GET", "/compute/logs", params={"after": after, "limit": limit})
+
+
 @app.route("/api/compute/wake", methods=["POST"])
 @login_required
 def compute_wake():

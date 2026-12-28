@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { apiJson, openEventSource } from '../api'
 import { useTime } from '../contexts/TimeContext'
 import { relabelLogLine } from '../time'
+import ComputeLogs from '../components/ComputeLogs'
+import { DEMO } from '../demo'
 
 const LEVEL_RANK = { debug: 10, info: 20, important: 25, warn: 30, err: 40, critical: 50 }
 const LEVEL_COLORS = {
@@ -86,6 +88,7 @@ function PrefectLogLine({ text: raw }) {
 }
 
 const WATCHDOG = 'watchdog'
+const COMPUTE = 'compute-pc'      // not a container: ComputeLogs reads what TravelNet collected
 
 export default function Logs() {
   const [config, setConfig]           = useState(null)
@@ -200,7 +203,11 @@ export default function Logs() {
   function switchContainer(name) {
     setLines([])
     setPrefectOnly(false)
-    if (name === WATCHDOG) {
+    if (name === COMPUTE) {
+      stopPoll()
+      disconnect()
+      setActive(COMPUTE)
+    } else if (name === WATCHDOG) {
       setActive(WATCHDOG)
     } else {
       stopPoll()
@@ -210,7 +217,7 @@ export default function Logs() {
 
   // When activeContainer changes: connect SSE or start watchdog poll
   useEffect(() => {
-    if (!activeContainer) return
+    if (!activeContainer || activeContainer === COMPUTE) return
     if (activeContainer === WATCHDOG) {
       startWatchdogPoll()
     } else {
@@ -239,6 +246,42 @@ export default function Logs() {
         return (LEVEL_RANK[l.level] ?? 20) >= minRank
       })
 
+  const serviceToggle = (
+        <div className="service-toggle">
+          <button
+            className={'svc-btn' + (activeContainer === config?.container ? ' active' : '')}
+            onClick={() => switchContainer(config?.container)}
+          >TravelNet</button>
+          <button
+            className={'svc-btn' + (activeContainer === config?.trevor_container ? ' active' : '')}
+            onClick={() => switchContainer(config?.trevor_container)}
+          >Trevor</button>
+          <button
+            className={'svc-btn' + (activeContainer === WATCHDOG ? ' active' : '')}
+            onClick={() => switchContainer(WATCHDOG)}
+          >Watchdog</button>
+          {!DEMO && (
+            <button
+              className={'svc-btn' + (activeContainer === COMPUTE ? ' active' : '')}
+              onClick={() => switchContainer(COMPUTE)}
+            >Compute PC</button>
+          )}
+        </div>
+  )
+
+  if (activeContainer === COMPUTE) {
+    return (
+      <>
+        <div className="page-header">
+          <h1>Logs</h1>
+          <p>Compute PC, as collected by TravelNet. Kept for 7 days; opening this never wakes the PC.</p>
+        </div>
+        <div className="log-toolbar">{serviceToggle}</div>
+        <ComputeLogs />
+      </>
+    )
+  }
+
   return (
     <>
       <div className="page-header">
@@ -263,20 +306,7 @@ export default function Logs() {
 
       <div className="log-toolbar">
         {/* Service toggle */}
-        <div className="service-toggle">
-          <button
-            className={'svc-btn' + (activeContainer === config?.container ? ' active' : '')}
-            onClick={() => switchContainer(config?.container)}
-          >TravelNet</button>
-          <button
-            className={'svc-btn' + (activeContainer === config?.trevor_container ? ' active' : '')}
-            onClick={() => switchContainer(config?.trevor_container)}
-          >Trevor</button>
-          <button
-            className={'svc-btn' + (activeContainer === WATCHDOG ? ' active' : '')}
-            onClick={() => switchContainer(WATCHDOG)}
-          >Watchdog</button>
-        </div>
+        {serviceToggle}
 
         {/* Lines input */}
         <label style={{ margin: 0 }}>Lines:</label>
