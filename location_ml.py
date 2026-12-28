@@ -20,6 +20,8 @@ from datetime import date, timedelta
 
 from flask import jsonify  # type: ignore
 
+from plain_errors import plain
+
 STRIP_DAYS = 30
 BUDGET_WEEKS = 8
 STRENGTH_DAYS = 14
@@ -366,7 +368,7 @@ def register(app, *, get_db, table_exists, login_required):
                 conn.close()
         except Exception as e:  # a failed read must not crash the page
             app.logger.exception("Location model read failed")
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": plain(e)}), 500
 
     @app.route("/api/ml/models")
     @login_required

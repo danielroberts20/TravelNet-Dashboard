@@ -169,7 +169,7 @@ def test_per_ip_rate_limit(client, demo, monkeypatch):
 
 def test_every_route_is_classified(demo):
     """A route added to app.py later must be placed on purpose: this fails until it is."""
-    static = {"manifest", "service_worker", "serve_assets", "healthz", "spa", "login", "logout", "demo_start", "demo_session",
+    static = {"manifest", "service_worker", "serve_assets", "healthz", "spa", "login", "logout", "demo_start", "demo_session", "service_links",
               "static"}
     for r in demo.app.url_map.iter_rules():
         if "GET" in r.methods and r.endpoint not in demo.ALLOWED_GET | demo.ALLOWED_POST | static:

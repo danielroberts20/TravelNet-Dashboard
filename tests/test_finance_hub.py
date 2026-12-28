@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from conftest import signed_in
 
@@ -216,9 +217,9 @@ def test_queue_list_forwards_only_known_filters(client):
 
 
 def test_relay_reports_an_unreachable_travelnet(client):
-    with patch.object(dashboard.requests, "request", side_effect=RuntimeError("down")):
+    with patch.object(dashboard.requests, "request", side_effect=requests.ConnectionError("down")):
         r = client.get("/api/review-queue/counts")
-    assert r.status_code == 503 and "down" in r.get_json()["error"]
+        assert r.status_code == 503 and r.get_json()["error"] == "The service could not be reached"
 
 
 SPEND_NOTES = """CREATE TABLE spend_notes (id TEXT PRIMARY KEY, token_id TEXT, bank TEXT, noted_at TEXT, received_at TEXT,

@@ -89,7 +89,7 @@
     <p>The TravelNet backend isn't responding right now. Try again shortly, or check the Watchdog for status.</p>
     <div class="actions">
       <button class="retry-btn" id="retry-btn">↺ Retry Connection</button>
-      <a class="watchdog-link" href="https://watchdog.tail186ff8.ts.net" target="_blank" rel="noopener noreferrer">
+      <a class="watchdog-link" id="watchdog-link" style="display:none" target="_blank" rel="noopener noreferrer">
         🐕 Open Watchdog
       </a>
     </div>
@@ -101,6 +101,15 @@
     // fetch handler, which serves the real app once the backend answers.
     const btn = document.getElementById('retry-btn');
     const status = document.getElementById('status');
+    // The app stores the Watchdog's address on this device while the server is up (src/links.js).
+    try {
+      const address = localStorage.getItem('watchdogUrl') || '';
+      if (address.startsWith('https://')) {
+        const link = document.getElementById('watchdog-link');
+        link.href = address;
+        link.style.display = '';
+      }
+    } catch (err) { /* storage is blocked: no link */ }
     const PROBE_TIMEOUT_MS = 3500;
     const AUTO_POLL_MS = 5000;
     let polling = false;

@@ -103,6 +103,7 @@ dash.requests = upstream.FakeRequests(str(DEMO_DB), dash.FASTAPI_URL, dash.PREFE
 dash.psutil, dash.shutil, dash.subprocess = _FakePsutil, _FakeShutil, _NoSubprocess
 dash._get_resettable_tables = lambda: ["log_digest", "cron_results", "upload_log"]
 dash.DOCS_DIR = tempfile.mkdtemp(prefix="demo-docs-")                 # empty: no internal docs are ever served
+dash.WRITES = None                                                     # no write log
 dash._signed_in = lambda: {"id": None} if g.get("demo_ok") else None   # login_required now means "has a live demo session"
 
 

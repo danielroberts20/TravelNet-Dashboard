@@ -3,7 +3,8 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useSidebarStats } from '../hooks/useSidebarStats'
 import { useRestartContainer } from '../hooks/useRestartContainer'
 import { apiFetch } from '../api'
-import { DEMO, WATCHDOG_URL } from '../demo'
+import { DEMO } from '../demo'
+import { useServiceLinks } from '../links'
 import { useBackend } from '../contexts/BackendContext'
 import { BackendOffline, SessionExpired } from './BackendOffline'
 import HelpBox from './HelpBox'
@@ -41,6 +42,7 @@ const NAV_LINKS = [
 const DOCS_URL = import.meta.env.VITE_DOCS_URL ?? ''
 
 export function Layout() {
+  const links = useServiceLinks()
   const [navOpen, setNavOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [nowMs, setNowMs]     = useState(Date.now())
@@ -120,11 +122,11 @@ export function Layout() {
               <span className="icon">❓</span> Ask the docs
             </a>
           </li>
-          <li>
-            <a href={WATCHDOG_URL} target="_blank" rel="noopener noreferrer">
+          {links.watchdog && <li>
+            <a href={links.watchdog} target="_blank" rel="noopener noreferrer">
               <span className="icon">🐕</span> Watchdog
             </a>
-          </li>
+          </li>}
         </ul>
 
         <div className="nav-footer">
