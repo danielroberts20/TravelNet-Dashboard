@@ -1,0 +1,59 @@
+/* One set of colours, type sizes and spacing for the new design, modelled on the iOS app.
+   Everything is scoped to .tn-ui, so pages that have not moved over keep their old look.
+   Each colour is light-dark(light, dark). Light or dark follows the device unless data-theme is set. */
+.tn-ui {
+  color-scheme: light dark;
+
+  /* Backgrounds: iOS systemGroupedBackground and its secondary and tertiary levels */
+  --tn-bg:        light-dark(#f2f2f7, #000000);
+  --tn-surface:   light-dark(#ffffff, #1c1c1e);
+  --tn-surface-2: light-dark(#eeeef3, #2c2c2e);
+  --tn-separator: light-dark(#dcdce0, #38383a);
+
+  /* Text */
+  --tn-text:   light-dark(#000000, #ffffff);
+  --tn-text-2: light-dark(#55555c, #aeaeb2);
+
+  /* iOS system colours, for fills, bars and icons (SwiftUI: .blue, .teal, ...) */
+  --tn-blue:   light-dark(#0088ff, #0091ff);
+  --tn-teal:   light-dark(#00c3d0, #00d2e0);
+  --tn-green:  light-dark(#34c759, #30d158);
+  --tn-orange: light-dark(#ff8d28, #ff9230);
+  --tn-red:    light-dark(#ff383c, #ff4245);
+  --tn-indigo: light-dark(#6155f5, #6d7cff);
+  --tn-pink:   light-dark(#ff2d55, #ff375f);
+  --tn-gray:   #8e8e93;
+
+  /* The same colours as text: dark or pale enough to read (at least 4.5 to 1) */
+  --tn-blue-text:   light-dark(#0057bd, #5cb4ff);
+  --tn-teal-text:   light-dark(#00646f, #45d8e6);
+  --tn-green-text:  light-dark(#176b2e, #4cdb6e);
+  --tn-orange-text: light-dark(#984200, #ffa352);
+  --tn-red-text:    light-dark(#b8001b, #ff8a84);
+  --tn-indigo-text: light-dark(#4439c0, #a5adff);
+  --tn-pink-text:   light-dark(#b30f3b, #ff8aa0);
+  --tn-gray-text:   var(--tn-text-2);
+
+  /* Filled buttons carry white text */
+  --tn-action: #0a66d6;
+  --tn-danger: #c4001d;
+
+  /* Type: the iOS text styles. Nothing smaller than 12px. */
+  --tn-font:    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --tn-large-title: 1.875rem;  /* 30 */
+  --tn-title:       1.625rem;  /* 26 */
+  --tn-title-2:     1.375rem;  /* 22 .title2 */
+  --tn-title-3:     1.25rem;   /* 20 .title3 */
+  --tn-body:        1.0625rem; /* 17 .body and .headline */
+  --tn-subhead:     0.9375rem; /* 15 .subheadline */
+  --tn-footnote:    0.8125rem; /* 13 .footnote */
+  --tn-caption:     0.75rem;   /* 12 .caption */
+
+  /* Spacing, corners, touch size */
+  --tn-1: 4px; --tn-2: 8px; --tn-3: 12px; --tn-4: 16px; --tn-5: 24px; --tn-6: 32px;
+  --tn-radius-card: 14px;
+  --tn-radius-control: 10px;
+  --tn-touch: 44px;
+}
+.tn-ui[data-theme="light"] { color-scheme: light; }
+.tn-ui[data-theme="dark"]  { color-scheme: dark; }

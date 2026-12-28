@@ -1,0 +1,172 @@
+/* Shared parts of the new design. Class names start tn- so old pages are untouched. */
+@import './tokens.css';
+
+/* While a new-design page is up, the page itself follows it (old pages make body a dark flex row). */
+html:has(.tn-ui), body:has(.tn-ui) { height: auto; }
+body:has(.tn-ui) { display: block; color-scheme: light dark; background: light-dark(#f2f2f7, #000000); }
+body:has(.tn-ui[data-theme="light"]) { color-scheme: light; }
+body:has(.tn-ui[data-theme="dark"]) { color-scheme: dark; }
+
+.tn-ui {
+  min-height: 100vh;
+  font-family: var(--tn-font);
+  font-size: var(--tn-body);
+  line-height: 1.4;
+  color: var(--tn-text);
+  background:
+    linear-gradient(to bottom,
+      color-mix(in srgb, var(--tn-blue) 14%, transparent),
+      color-mix(in srgb, var(--tn-teal) 6%, transparent) 50%,
+      transparent) top / 100% 50vh no-repeat,
+    var(--tn-bg);
+  -webkit-text-size-adjust: 100%;
+}
+.tn-ui button { font: inherit; color: inherit; cursor: pointer; }
+.tn-ui :focus-visible { outline: 3px solid var(--tn-blue); outline-offset: 2px; }
+
+.tn-screen { max-width: 1120px; margin: 0 auto; padding: var(--tn-5) var(--tn-4) 112px; }
+.tn-large-title { font-size: var(--tn-large-title); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.tn-title-2 { font-size: var(--tn-title-2); font-weight: 700; }
+.tn-subtitle { font-size: var(--tn-subhead); color: var(--tn-text-2); }
+.tn-header { margin-bottom: var(--tn-4); }
+.tn-grid { display: grid; gap: var(--tn-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.tn-stack { display: flex; flex-direction: column; gap: var(--tn-3); min-width: 0; }
+.tn-section { margin: var(--tn-5) 0 var(--tn-3); }
+
+/* Cards */
+.tn-card { background: var(--tn-surface); border-radius: var(--tn-radius-card); padding: var(--tn-4); min-width: 0; }
+.tn-card-hero {
+  background:
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--tone) 25%, transparent),
+      color-mix(in srgb, var(--tone) 8%, transparent)),
+    var(--tn-surface);
+}
+.tn-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); margin-bottom: var(--tn-2); }
+.tn-headline { font-size: var(--tn-body); font-weight: 600; }
+.tn-foot { font-size: var(--tn-footnote); color: var(--tn-text-2); }
+
+/* Tones: set --tone (fills) and --tone-text (words) */
+.tn-tone-blue   { --tone: var(--tn-blue);   --tone-text: var(--tn-blue-text); }
+.tn-tone-teal   { --tone: var(--tn-teal);   --tone-text: var(--tn-teal-text); }
+.tn-tone-green  { --tone: var(--tn-green);  --tone-text: var(--tn-green-text); }
+.tn-tone-orange { --tone: var(--tn-orange); --tone-text: var(--tn-orange-text); }
+.tn-tone-red    { --tone: var(--tn-red);    --tone-text: var(--tn-red-text); }
+.tn-tone-indigo { --tone: var(--tn-indigo); --tone-text: var(--tn-indigo-text); }
+.tn-tone-pink   { --tone: var(--tn-pink);   --tone-text: var(--tn-pink-text); }
+.tn-tone-gray   { --tone: var(--tn-gray);   --tone-text: var(--tn-gray-text); }
+
+/* Icon tile: a soft wash of its colour, with the icon in the darker shade */
+.tn-tile {
+  display: grid; place-items: center; flex: none;
+  width: 36px; height: 36px; border-radius: 9px; color: var(--tone-text);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+
+.tn-pill {
+  display: inline-flex; align-items: center; white-space: nowrap;
+  font-size: var(--tn-caption); font-weight: 600; padding: 3px 8px; border-radius: 6px;
+  color: var(--tone-text); background: color-mix(in srgb, var(--tone) 15%, transparent);
+}
+
+/* Big numbers */
+.tn-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--tn-3); }
+.tn-stat .tn-tile { width: 30px; height: 30px; margin-bottom: var(--tn-2); }
+.tn-stat-label { font-size: var(--tn-subhead); color: var(--tn-text-2); }
+.tn-num { font-size: var(--tn-title); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+/* List rows */
+.tn-rows > * + * { border-top: 1px solid var(--tn-separator); }
+.tn-row {
+  display: flex; align-items: center; gap: var(--tn-3); width: 100%; min-height: 60px;
+  padding: var(--tn-2) 0; background: none; border: 0; text-align: left;
+}
+.tn-row-main { flex: 1; min-width: 0; }
+.tn-row-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-row-sub { display: block; font-size: var(--tn-footnote); color: var(--tn-text-2); }
+.tn-row-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tn-chevron { color: var(--tn-text-2); flex: none; }
+
+/* Buttons */
+.tn-actions { display: flex; flex-wrap: wrap; gap: var(--tn-2); margin-top: var(--tn-3); }
+.tn-ui .tn-btn {
+  min-height: var(--tn-touch); padding: 0 20px; border: 0; border-radius: var(--tn-radius-control);
+  font-size: var(--tn-body); font-weight: 600; background: none;
+}
+.tn-ui .tn-btn-filled { background: var(--tn-action); color: #fff; }
+.tn-ui .tn-btn-tinted { background: color-mix(in srgb, var(--tn-blue) 14%, transparent); color: var(--tn-blue-text); }
+.tn-ui .tn-btn-plain  { color: var(--tn-blue-text); }
+.tn-ui .tn-btn-danger { color: var(--tn-red-text); }
+.tn-ui .tn-btn:active { opacity: .7; }
+.tn-ui .tn-btn:disabled { opacity: .4; cursor: default; }
+
+/* Segmented control and filter chips */
+.tn-segmented { display: flex; gap: 2px; padding: 2px; background: var(--tn-surface-2); border-radius: var(--tn-radius-control); }
+.tn-ui .tn-segmented button {
+  flex: 1; min-height: var(--tn-touch); border: 0; background: none; border-radius: 10px; font-size: var(--tn-subhead);
+}
+.tn-ui .tn-segmented button[aria-pressed="true"] { background: light-dark(#ffffff, #5a5a5f); font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / .14); }
+.tn-chips { display: flex; gap: var(--tn-2); overflow-x: auto; padding: 2px 0; scrollbar-width: none; }
+.tn-ui .tn-chips button {
+  flex: none; min-height: var(--tn-touch); padding: 0 16px; border: 0; border-radius: var(--tn-radius-control);
+  background: var(--tn-surface); font-size: var(--tn-subhead);
+}
+.tn-ui .tn-chips button[aria-pressed="true"] { background: var(--tn-action); color: #fff; font-weight: 600; }
+
+/* Form parts */
+.tn-ui .tn-field { display: block; font-size: var(--tn-footnote); color: var(--tn-text-2); margin: var(--tn-3) 0 0; }
+.tn-ui .tn-field input {
+  display: block; width: 100%; min-height: var(--tn-touch); margin-top: var(--tn-1); padding: 0 var(--tn-3);
+  font-family: var(--tn-font); font-size: var(--tn-body); color: var(--tn-text);
+  background: var(--tn-surface-2); border: 1px solid transparent; border-radius: var(--tn-radius-control);
+}
+.tn-ui .tn-field input:focus { border-color: var(--tn-blue); }
+.tn-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); min-height: var(--tn-touch); margin-top: var(--tn-3); }
+.tn-ui .tn-switch { width: 64px; height: var(--tn-touch); border: 0; background: none; display: grid; place-items: center; }
+.tn-switch span { position: relative; width: 56px; height: 32px; border-radius: 999px; background: var(--tn-surface-2); transition: background .2s; }
+.tn-switch span::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 28px; height: 28px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: translate .2s;
+}
+.tn-switch[aria-checked="true"] span { background: var(--tn-green); }
+.tn-switch[aria-checked="true"] span::after { translate: 24px 0; }
+
+/* Pictures */
+.tn-bar-label { display: flex; justify-content: space-between; font-size: var(--tn-subhead); margin-bottom: var(--tn-1); }
+.tn-bar { height: 8px; border-radius: 999px; background: var(--tn-surface-2); overflow: hidden; }
+.tn-bar span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(to right, color-mix(in srgb, var(--tone) 75%, transparent), var(--tone)); }
+.tn-columns { display: flex; align-items: flex-end; gap: var(--tn-2); height: 112px; margin-top: var(--tn-3); }
+.tn-columns > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: var(--tn-1); }
+.tn-columns span { width: 100%; max-width: 32px; border-radius: 4px 4px 0 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--tone) 80%, transparent), var(--tone)); }
+.tn-columns small { font-size: var(--tn-caption); color: var(--tn-text-2); }
+
+/* Insight: one sentence, one picture, then how sure */
+.tn-insight-sentence { font-size: var(--tn-title-3); font-weight: 600; margin-bottom: var(--tn-4); }
+.tn-how { margin-top: var(--tn-3); border-top: 1px solid var(--tn-separator); font-size: var(--tn-subhead); }
+.tn-how summary { min-height: var(--tn-touch); display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: var(--tn-blue-text); list-style: none; }
+.tn-how summary::-webkit-details-marker { display: none; }
+.tn-how[open] summary .tn-chevron { rotate: 90deg; }
+.tn-how p { color: var(--tn-text-2); }
+
+/* Quiet line, loading, empty, error */
+.tn-status-line { display: flex; align-items: center; gap: var(--tn-2); font-size: var(--tn-footnote); color: var(--tn-text-2); }
+.tn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
+.tn-skeleton { height: 16px; border-radius: 8px; background: var(--tn-surface-2); animation: tn-pulse 1.4s ease-in-out infinite; }
+@keyframes tn-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .tn-ui * { animation: none !important; transition: none !important; } }
+.tn-empty { text-align: center; padding: var(--tn-5) var(--tn-4); }
+
+/* Phone bottom bar. A desktop gets the sidebar instead (a later step). */
+.tn-tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr);
+  padding: var(--tn-1) var(--tn-2) calc(var(--tn-2) + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--tn-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border-top: 1px solid var(--tn-separator);
+}
+.tn-ui .tn-tabbar button {
+  min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 0; background: none; font-size: var(--tn-caption); color: var(--tn-text-2);
+}
+.tn-ui .tn-tabbar button[aria-current="page"] { color: var(--tn-blue-text); font-weight: 600; }
+@media (min-width: 900px) { .tn-tabbar { display: none; } .tn-screen { padding: var(--tn-6) var(--tn-6) var(--tn-6); } }
