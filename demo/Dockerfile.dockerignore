@@ -5,6 +5,8 @@
 !app.py
 !access_check.py
 !device_sessions.py
+!plain_errors.py
+!write_log.py
 !explain_why.py
 !finance_hub.py
 !location_hub.py
