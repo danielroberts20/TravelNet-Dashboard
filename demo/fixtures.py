@@ -30,7 +30,7 @@ ROW_CAPS = {
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
     "ml_runs": 2, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 4, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
+    "ml_model_status": 5, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
     # Transport mode: invented journey answers
@@ -41,6 +41,8 @@ ROW_CAPS = {
     "ml_trip_states": 2, "ml_trip_days": 60,
     # Settling in: two invented moves, each measure after each
     "ml_settling_curves": 14,
+    # Destination profiles: two invented legs
+    "ml_destination_profiles": 2,
 }
 
 
@@ -348,7 +350,10 @@ def _ml_model_status(days):
              "reason": "Guessing by a rule until enough places are answered.", "last_run_at": _ts(days[-1], 9, 50)},
             {"model": "loc_transport", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "mode_f1",
              "reason": "Learns how you travelled from your answers and workouts.", "model_score": 0.81,
-             "simple_score": 0.52, "last_run_at": _ts(days[-1], 9, 50)}]
+             "simple_score": 0.52, "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_destinations", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
+             "reason": "Medians of each leg, so there is nothing to train. Legs are grouped once there are 8 (2 now).",
+             "last_run_at": _ts(days[-1], 9, 50)}]
 
 
 def _ml_day_facts(days):
@@ -457,7 +462,36 @@ def _ml_settling_curves(days):
     return rows
 
 
+def _ml_destination_profiles(days):
+    """Two invented legs, a stay in one place and then a week or more on the move."""
+    dates = _novelty_dates(days)
+    keys = ("hours_away", "distance_km", "places_visited", "new_places", "max_km_from_base", "minutes_walking",
+            "sleep_hours", "mood", "steps", "active_kcal")
+    legs = (("base", dates[0], dates[39], (3, 5, 2, 0.4, 1.5, 80, 7.3, 0.3, 9000, 500), 45.0),
+            ("road", dates[40], None, (7, 40, 4, 1.8, 12, 110, 7.0, 0.5, 13000, 800), 80.0))
+    rows = []
+    for i, (kind, start, end, typical, spend) in enumerate(legs):
+        n = 37 if kind == "base" else 17
+        other = legs[1 - i]
+        features = {
+            "kind": kind, "days": n + 3, "used_days": n, "first_country": CC,
+            "measures": {k: {"value": v, "low": None if k == "new_places" else round(v * 0.8, 2),
+                             "high": None if k == "new_places" else round(v * 1.2, 2), "n": n}
+                         for k, v in zip(keys, typical)},
+            "spend": {"days": n, "per_day": spend,
+                      "categories": {"Food & Dining": spend * 0.4, "Groceries": spend * 0.35,
+                                     "Transportation": spend * 0.25}},
+            "costs": {name: {"median": round(price * (1 + 0.2 * i), 2), "n": 12, "vs_first": 1 + 0.2 * i}
+                      for name, price in (("groceries", 12), ("eating_out", 14), ("drinks", 6), ("transport", 3))},
+            "closest": [{"country_code": CC, "start": other[1], "distance": 1.4, "differs": "distance_km"}],
+        }
+        rows.append({"country_code": CC, "leg_start_date": start, "leg_end_date": end,
+                     "features_json": json.dumps(features), "model_version": "1"})
+    return rows
+
+
 TRIP_BUILDERS = {
+    "ml_destination_profiles": _ml_destination_profiles,
     "ml_settling_curves": _ml_settling_curves,
     "ml_trip_states": _ml_trip_states, "ml_trip_days": _ml_trip_days,
     "ml_segments": _ml_segments, "ml_labels": _ml_labels,
