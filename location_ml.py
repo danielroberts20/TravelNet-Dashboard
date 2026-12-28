@@ -8,6 +8,7 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
     GET /api/location/ml/routine      the routine model's latest day and how surprising recent days were
     GET /api/location/ml/place_types  what each place is, and hours at stops by that for each week and leg
     GET /api/location/ml/transport    answered journeys by type, and the transport model's score for each
+    GET /api/location/ml/settling     each measure by day since a move, and how long it takes to be back to usual
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
@@ -289,6 +290,27 @@ def build_transport(conn, table_exists) -> dict:
     return out
 
 
+def build_settling(conn, table_exists) -> dict:
+    """Each move, newest first, and each measure after it (ml_settling_curves)."""
+    out = {"status": None, "moves": [], "measures": []}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_settling_curves", "ml_day_facts")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_settling'").fetchone()
+    out["status"] = dict(status) if status else None
+    latest = conn.execute("SELECT MAX(date) FROM ml_day_facts").fetchone()[0]
+    moves, measures = {}, {}
+    for r in conn.execute("SELECT move_date, measure, usual, jump, tau_days, tau_low, tau_high, shift_hours, points_json "
+                          "FROM ml_settling_curves ORDER BY move_date DESC, measure"):
+        day = (date.fromisoformat(latest) - date.fromisoformat(r["move_date"])).days if latest else None
+        moves.setdefault(r["move_date"], {"date": r["move_date"], "shift_hours": r["shift_hours"], "day": day})
+        measures.setdefault(r["measure"], []).append(
+            {"date": r["move_date"], "usual": r["usual"], "jump": r["jump"], "tau_days": r["tau_days"],
+             "tau_low": r["tau_low"], "tau_high": r["tau_high"], "points": json.loads(r["points_json"])})
+    out["moves"] = list(moves.values())
+    out["measures"] = [{"measure": name, "moves": found} for name, found in measures.items()]
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required):
     """Add the model routes to ``app``."""
 
@@ -337,3 +359,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_transport():
         return _db_json(build_transport)
+
+    @app.route("/api/location/ml/settling")
+    @login_required
+    def location_ml_settling():
+        return _db_json(build_settling)

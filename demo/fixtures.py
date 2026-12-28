@@ -39,6 +39,8 @@ ROW_CAPS = {
     "ml_place_types": 2, "ml_place_groupings": 1, "ml_stay_points": 60,
     # Learned trip phases: two invented types of day over the same 60 days
     "ml_trip_states": 2, "ml_trip_days": 60,
+    # Settling in: two invented moves, each measure after each
+    "ml_settling_curves": 14,
 }
 
 
@@ -441,7 +443,22 @@ def _ml_trip_days(days):
             for i, d in enumerate(_novelty_dates(days))]
 
 
+def _ml_settling_curves(days):
+    """Invented curves: every measure starts off its usual level after a move and wears off."""
+    usual = {"sleep_midpoint": 3.5, "sleep_hours": 7.2, "resting_hr": 58, "hrv": 65, "steps": 11000, "spend": 30,
+             "hours_away": 5}
+    rng, rows = random.Random(13), []
+    for move, shift in ((_novelty_dates(days)[30], -7.0), (_novelty_dates(days)[0], -5.0)):
+        for measure, level in usual.items():
+            points = [round(level * (1 + 0.2 * math.exp(-d / 5) + rng.uniform(-0.05, 0.05)), 2) for d in range(30)]
+            rows.append({"move_date": move, "measure": measure, "usual": level, "jump": None, "tau_days": None,
+                         "tau_low": None, "tau_high": None, "n_days": 30, "counts": 0, "shift_hours": shift,
+                         "points_json": json.dumps(points)})
+    return rows
+
+
 TRIP_BUILDERS = {
+    "ml_settling_curves": _ml_settling_curves,
     "ml_trip_states": _ml_trip_states, "ml_trip_days": _ml_trip_days,
     "ml_segments": _ml_segments, "ml_labels": _ml_labels,
     "ml_stay_points": _ml_stay_points, "ml_place_types": _ml_place_types, "ml_place_groupings": _ml_place_groupings,
