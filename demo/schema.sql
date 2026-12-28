@@ -620,7 +620,7 @@ CREATE TABLE ml_day_embeddings (
                     cluster_label        TEXT,
                     model_version        TEXT NOT NULL,
                     created_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-                );
+                , similar_json TEXT, confidence REAL);
 
 CREATE TABLE ml_day_facts (
                     date              TEXT PRIMARY KEY,
@@ -646,6 +646,16 @@ CREATE TABLE ml_day_facts (
                     phase             TEXT,
                     coverage_pct      REAL,
                     feature_version   INTEGER NOT NULL
+                );
+
+CREATE TABLE ml_day_groups (
+                    group_id        INTEGER PRIMARY KEY,
+                    n_days          INTEGER NOT NULL,
+                    missing_share   REAL NOT NULL,
+                    stands_out_json TEXT NOT NULL,
+                    active          INTEGER NOT NULL,
+                    run_id          INTEGER,
+                    updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
 CREATE TABLE ml_destination_profiles (

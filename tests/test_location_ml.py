@@ -209,3 +209,24 @@ def test_destinations_lists_legs_oldest_first(db, client):
     assert [(leg["kind"], leg["start"], leg["end"], leg["group"]) for leg in legs] == [
         ("base", day(0), day(29), None), ("road", day(30), None, None)]
     assert dashboard.app.test_client().get("/api/location/ml/destinations").status_code != 200
+
+
+def test_embeddings_gives_days_groups_and_both_methods(db, client):
+    assert client.get("/api/location/ml/embeddings").get_json() == {"status": None, "days": [], "groups": [],
+                                                                    "comparison": None}
+    db.execute("INSERT INTO ml_day_facts (date, country_code, feature_version) VALUES (?, 'aa', 1)", (day(0),))
+    db.executemany("INSERT INTO ml_day_embeddings (date, embedding_json, umap_x, umap_y, cluster_label, similar_json, "
+                   "confidence, model_version) VALUES (?, '[0]', 1.0, 2.0, ?, ?, ?, 'run-1')",
+                   [(day(0), "1", '{"date": "x", "matches": []}', 0.9), (day(1), None, None, None)])
+    db.executemany("INSERT INTO ml_day_groups (group_id, n_days, missing_share, stands_out_json, active) "
+                   "VALUES (?, 1, 0.0, '[]', ?)", [(0, 0), (1, 1)])
+    db.execute("INSERT INTO ml_runs (model, version, status, started_at, params_json, scores_json) "
+               "VALUES ('loc_embeddings', '1', 'success', '2030-01-02T00:00:00Z', ?, ?)",
+               (json.dumps({"method": "pca"}), json.dumps({"model": {}, "simple": {"groups": 2}})))
+    db.commit()
+    out = client.get("/api/location/ml/embeddings").get_json()
+    assert [(d["group"], d["sure"], d["country"], d["similar"]) for d in out["days"]] == [
+        (1, 0.9, "aa", {"date": "x", "matches": []}), (None, None, None, None)]
+    assert [g["group"] for g in out["groups"]] == [1]
+    assert out["comparison"] == {"trained_on": "2030-01-02", "method": "pca", "pca": {"groups": 2}, "autoencoder": None}
+    assert dashboard.app.test_client().get("/api/location/ml/embeddings").status_code != 200

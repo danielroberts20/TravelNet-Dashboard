@@ -10,6 +10,7 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
     GET /api/location/ml/transport    answered journeys by type, and the transport model's score for each
     GET /api/location/ml/settling     each measure by day since a move, and how long it takes to be back to usual
     GET /api/location/ml/destinations each leg's profile (ml_destination_profiles)
+    GET /api/location/ml/embeddings   each day's map place, group and most similar day; the groups; the two methods
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
@@ -326,6 +327,33 @@ def build_destinations(conn, table_exists) -> dict:
     return out
 
 
+def build_embeddings(conn, table_exists) -> dict:
+    """The day types model (ml_day_embeddings, ml_day_groups) and its latest training, both methods."""
+    out = {"status": None, "days": [], "groups": [], "comparison": None}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_runs", "ml_day_embeddings", "ml_day_groups",
+                                               "ml_day_facts")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_embeddings'").fetchone()
+    out["status"] = dict(status) if status else None
+    for r in conn.execute("SELECT e.date, e.umap_x, e.umap_y, e.cluster_label, f.country_code, e.similar_json, e.confidence "
+                          "FROM ml_day_embeddings e LEFT JOIN ml_day_facts f ON f.date = e.date ORDER BY e.date"):
+        date_, x, y, label, country, similar, sure = tuple(r)
+        out["days"].append({"date": date_, "x": x, "y": y, "group": None if label is None else int(label),
+                            "country": country, "similar": json.loads(similar) if similar else None, "sure": sure})
+    for group, n_days, missing, stands_out in conn.execute(
+            "SELECT group_id, n_days, missing_share, stands_out_json FROM ml_day_groups WHERE active = 1 "
+            "ORDER BY group_id"):
+        out["groups"].append({"group": group, "days": n_days, "missing_share": missing,
+                              "stands_out": json.loads(stands_out)})
+    run = conn.execute("SELECT started_at, params_json, scores_json FROM ml_runs WHERE model = 'loc_embeddings' "
+                       "AND status = 'success' AND scores_json IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+    if run:
+        scores = json.loads(run[2])
+        out["comparison"] = {"trained_on": run[0][:10], "method": json.loads(run[1] or "{}").get("method"),
+                             "pca": scores["simple"], "autoencoder": scores["model"] or None}
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required):
     """Add the model routes to ``app``."""
 
@@ -384,3 +412,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_destinations():
         return _db_json(build_destinations)
+
+    @app.route("/api/location/ml/embeddings")
+    @login_required
+    def location_ml_embeddings():
+        return _db_json(build_embeddings)

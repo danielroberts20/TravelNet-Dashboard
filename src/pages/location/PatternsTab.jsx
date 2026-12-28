@@ -1,4 +1,5 @@
 import DestinationsCard from '../../components/location/ml/DestinationsCard'
+import EmbeddingsCard from '../../components/location/ml/EmbeddingsCard'
 import LearnedPhasesCard from '../../components/location/ml/LearnedPhasesCard'
 import NoveltyCard from '../../components/location/ml/NoveltyCard'
 import PhasesCard from '../../components/location/ml/PhasesCard'
@@ -19,6 +20,7 @@ export default function PatternsTab() {
       <TransportCard />
       <SettlingCard />
       <DestinationsCard />
+      <EmbeddingsCard />
     </>
   )
 }
