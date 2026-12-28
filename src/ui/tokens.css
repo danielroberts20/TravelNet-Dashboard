@@ -1,7 +1,7 @@
 /* One set of colours, type sizes and spacing for the new design, modelled on the iOS app.
-   Everything is scoped to .tn-ui, so pages that have not moved over keep their old look.
+   Everything is scoped to .tn-ui (pages) and .tn-menu (the menu), so pages that have not moved over keep their old look.
    Each colour is light-dark(light, dark). Light or dark follows the device unless data-theme is set. */
-.tn-ui {
+.tn-ui, .tn-menu {
   color-scheme: light dark;
 
   /* Backgrounds: iOS systemGroupedBackground and its secondary and tertiary levels */

@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, generatePath, useLocation, useParams } from 'react-router-dom'
 import { DEMO } from './demo'
 import DemoGate from './components/DemoGate'
 import { BackendProvider } from './contexts/BackendContext'
@@ -25,9 +25,18 @@ const ML            = lazyPage(() => import('./pages/ML'))
 const Journal       = lazyPage(() => import('./pages/Journal'))
 const Finance       = lazyPage(() => import('./pages/Finance'))
 const DesignSample  = lazyPage(() => import('./pages/DesignSample'))
+const Review        = lazyPage(() => import('./pages/Review'))
+const System        = lazyPage(() => import('./pages/System'))
 
 // The real build renders the routes directly; the demo build puts its start screen and session banner around them.
 const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
+
+// An old address: go to the new one, keeping any query and anchor (review cards and alerts link with both).
+function Moved({ to }) {
+  const { search, hash } = useLocation()
+  const params = useParams()
+  return <Navigate to={{ pathname: generatePath(to, params), search, hash }} replace />
+}
 
 export default function App() {
   return (
@@ -39,23 +48,36 @@ export default function App() {
         <Route path="/login" element={DEMO ? <Navigate to="/" replace /> : <PageBoundary><Login /></PageBoundary>} />
         <Route path="/design" element={<PageBoundary><DesignSample /></PageBoundary>} />
         <Route element={<Layout />}>
+          {/* The nine destinations */}
           <Route path="/"                element={<Overview />} />
-          <Route path="/db"              element={<Database />} />
-          <Route path="/db/table/:table" element={<DatabaseTable />} />
-          <Route path="/crons"           element={<Schedule />} />
-          <Route path="/logs"            element={<Logs />} />
-          <Route path="/backups"         element={<Backups />} />
+          <Route path="/review"          element={<Review />} />
           <Route path="/location/:tab?"  element={<LocationHub />} />
-          <Route path="/health/:tab?"    element={<Health />} />
-          <Route path="/tools"           element={<Tools />} />
-          <Route path="/config"          element={<Config />} />
-          <Route path="/trevor"          element={<Trevor />} />
-          <Route path="/codex"           element={<Codex />} />
-          <Route path="/ml"              element={<ML />} />
-          <Route path="/places"          element={<Navigate to="/location/places" replace />} />
-          <Route path="/journal"         element={<Journal />} />
           <Route path="/finance/:tab?"   element={<Finance />} />
-          <Route path="/categories"      element={<Navigate to="/finance/categories" replace />} />
+          <Route path="/health/:tab?"    element={<Health />} />
+          <Route path="/journal"         element={<Journal />} />
+          <Route path="/insights"        element={<ML />} />
+          <Route path="/trevor"          element={<Trevor />} />
+          <Route path="/system"                 element={<System />} />
+          <Route path="/system/schedule"        element={<Schedule />} />
+          <Route path="/system/logs"            element={<Logs />} />
+          <Route path="/system/backups"         element={<Backups />} />
+          <Route path="/system/db"              element={<Database />} />
+          <Route path="/system/db/table/:table" element={<DatabaseTable />} />
+          <Route path="/system/config"          element={<Config />} />
+          <Route path="/system/tools"           element={<Tools />} />
+          <Route path="/system/codex"           element={<Codex />} />
+          {/* Old addresses */}
+          <Route path="/ml"              element={<Moved to="/insights" />} />
+          <Route path="/crons"           element={<Moved to="/system/schedule" />} />
+          <Route path="/logs"            element={<Moved to="/system/logs" />} />
+          <Route path="/backups"         element={<Moved to="/system/backups" />} />
+          <Route path="/db"              element={<Moved to="/system/db" />} />
+          <Route path="/db/table/:table" element={<Moved to="/system/db/table/:table" />} />
+          <Route path="/config"          element={<Moved to="/system/config" />} />
+          <Route path="/tools"           element={<Moved to="/system/tools" />} />
+          <Route path="/codex"           element={<Moved to="/system/codex" />} />
+          <Route path="/places"          element={<Moved to="/location/places" />} />
+          <Route path="/categories"      element={<Moved to="/finance/categories" />} />
         </Route>
       </Routes>
       </Gate>

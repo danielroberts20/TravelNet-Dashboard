@@ -492,7 +492,7 @@ function GroupSection({ group, rowCounts, expanded, onToggle, query }) {
               {group.rows.map(t => (
                 <tr
                   key={t.name}
-                  onClick={() => navigate(`/db/table/${encodeURIComponent(t.name)}`)}
+                  onClick={() => navigate(`/system/db/table/${encodeURIComponent(t.name)}`)}
                   style={{ cursor: 'pointer' }}
                 >
                   <td style={{ color: 'var(--text-hi)', paddingLeft: '24px' }}>

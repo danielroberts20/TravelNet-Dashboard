@@ -1,4 +1,5 @@
 // Shared parts of the new design. Pages import from here and keep no styles of their own.
+import { Link } from 'react-router-dom'
 import Icon from './icons'
 import './ui.css'
 
@@ -44,18 +45,20 @@ export const Stat = ({ icon, tone, label, value, note }) => (
   </div>
 )
 
-// A row is a button only when tapping it does something.
-export const Row = ({ icon, tone, title, sub, value, onClick }) => {
-  const Tag = onClick ? 'button' : 'div'
+// A row is a link or a button only when tapping it does something: `to` a page here, `href` another site.
+export const Row = ({ icon, tone, title, sub, value, to, href, onClick }) => {
+  const Tag = to ? Link : href ? 'a' : onClick ? 'button' : 'div'
+  const target = to ? { to, onClick } : href ? { href, target: '_blank', rel: 'noopener noreferrer' }
+    : onClick ? { onClick, type: 'button' } : {}
   return (
-    <Tag className="tn-row" onClick={onClick} type={onClick ? 'button' : undefined}>
+    <Tag className="tn-row" {...target}>
       {icon && <Tile icon={icon} tone={tone} />}
       <span className="tn-row-main">
         <span className="tn-row-title">{title}</span>
         {sub && <span className="tn-row-sub">{sub}</span>}
       </span>
       {value && <span className="tn-row-value">{value}</span>}
-      {onClick && <Icon name="chevron" size={16} className="tn-chevron" />}
+      {Tag !== 'div' && <Icon name="chevron" size={16} className="tn-chevron" />}
     </Tag>
   )
 }

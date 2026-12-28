@@ -1,0 +1,75 @@
+/* The nine-destination menu: a sidebar on a desktop, a bottom bar and More sheet on a phone. The old pages between
+   them keep their own look. Inside .tn-menu the old colour names point at the new tokens, so the shared time switch
+   and system badge follow the menu without their own copy. */
+@import './tokens.css';
+
+:root { --bar-h: 0px; }
+
+.tn-menu {
+  font-family: var(--tn-font);
+  color: var(--tn-text);
+  --sans: var(--tn-font);
+  --text: var(--tn-text);
+  --text-hi: var(--tn-text);
+  --text-dim: var(--tn-text-2);
+  --border: var(--tn-separator);
+  --border2: var(--tn-separator);
+  --accent: var(--tn-blue-text);
+  --accent-lo: color-mix(in srgb, var(--tn-blue) 15%, transparent);
+  --green: var(--tn-green);
+  --yellow: var(--tn-orange);
+  --red: var(--tn-red);
+}
+.tn-menu button { font: inherit; color: inherit; cursor: pointer; }
+.tn-menu :focus-visible { outline: 3px solid var(--tn-blue); outline-offset: -2px; }
+.tn-menu .system-badge { font-size: var(--tn-caption); }
+.tn-menu .time-switch-buttons button { min-height: var(--tn-touch); font-size: var(--tn-footnote); }
+.tn-menu .time-switch-note { font-size: var(--tn-caption); }
+
+/* Sidebar */
+.side-nav {
+  width: 220px; flex: none; position: sticky; top: var(--demo-h, 0px); height: calc(100vh - var(--demo-h, 0px)); height: calc(100dvh - var(--demo-h, 0px)); overflow-y: auto;
+  display: flex; flex-direction: column; background: var(--tn-surface); border-right: 1px solid var(--tn-separator);
+}
+.side-nav-head { padding: var(--tn-5) var(--tn-4) var(--tn-3); }
+.side-nav-name { font-size: var(--tn-title-3); font-weight: 700; }
+.side-nav ul { list-style: none; flex: 1; padding: 0 var(--tn-2); }
+.side-nav li a, .side-nav li button {
+  display: flex; align-items: center; gap: var(--tn-3); width: 100%; min-height: 40px; padding: 0 var(--tn-3);
+  border: 0; background: none; border-radius: var(--tn-radius-control); text-align: left;
+  font-size: var(--tn-subhead); color: var(--tn-text); text-decoration: none;
+}
+.side-nav li a:hover, .side-nav li button:hover { background: var(--tn-surface-2); }
+.side-nav li a.active { background: var(--accent-lo); color: var(--tn-blue-text); font-weight: 600; }
+.side-nav-extra { margin-top: var(--tn-3); padding-top: var(--tn-3); border-top: 1px solid var(--tn-separator); }
+
+/* Time switch, clock and log out */
+.menu-footer { padding: var(--tn-3) var(--tn-4); }
+.menu-footer-line { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-2); font-size: var(--tn-footnote); color: var(--tn-text-2); }
+.tn-menu .menu-logout { min-height: var(--tn-touch); border: 0; background: none; color: var(--tn-blue-text); }
+
+/* Phone: bottom bar and More sheet in place of the sidebar */
+.tn-menu.tn-tabbar { display: none; z-index: 150; }
+.tn-menu.tn-tabbar a, .tn-menu.tn-tabbar button {
+  min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 0; background: none; font-size: var(--tn-caption); color: var(--tn-text-2); text-decoration: none;
+}
+.tn-menu.tn-tabbar .active { color: var(--tn-blue-text); font-weight: 600; }
+.more-shade, .more-sheet { display: none; }
+
+@media (max-width: 600px) {
+  :root { --bar-h: calc(61px + env(safe-area-inset-bottom, 0px)); }
+  .side-nav { display: none; }
+  .tn-menu.tn-tabbar { display: grid; }
+  .more-shade { display: block; position: fixed; inset: 0; z-index: 140; background: rgb(0 0 0 / .45); }
+  .more-sheet {
+    display: flex; flex-direction: column; gap: var(--tn-3); position: fixed; left: 0; right: 0; bottom: var(--bar-h);
+    z-index: 145; max-height: calc(100dvh - var(--bar-h) - 48px); overflow-y: auto; padding: var(--tn-3);
+    background: var(--tn-bg); border-radius: var(--tn-radius-card) var(--tn-radius-card) 0 0;
+    border-top: 1px solid var(--tn-separator);
+  }
+  .more-sheet .tn-card { padding-top: var(--tn-1); padding-bottom: var(--tn-1); flex: none; }
+  .more-sheet .tn-row { min-height: 52px; }
+  .more-sheet .system-badge { margin: var(--tn-3) 0; }
+  .more-sheet .menu-footer { padding: 0; }
+}
