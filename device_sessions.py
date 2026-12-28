@@ -113,13 +113,13 @@ class Sessions:
             return None
         now = int(time.time())
         with self._db() as db:
-            row = db.execute("SELECT id, last_seen, access FROM sessions WHERE sid_hash=? AND token_mark=? AND created_at>?",
+            row = db.execute("SELECT id, device, last_seen, access FROM sessions WHERE sid_hash=? AND token_mark=? AND created_at>?",
                              (self._hash(sid), self._token_mark, self._oldest())).fetchone()
             if row is None:
                 return None
             if now - row["last_seen"] >= TOUCH_EVERY or access != row["access"]:
                 db.execute("UPDATE sessions SET last_seen=?, access=? WHERE id=?", (now, access, row["id"]))
-        return {"id": row["id"]}
+        return {"id": row["id"], "device": row["device"]}
 
     def is_live(self, session_id: int) -> bool:
         with self._db() as db:

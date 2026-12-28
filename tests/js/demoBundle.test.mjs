@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const dir = process.env.DEMO_BUNDLE_DIR
-const FORBIDDEN = ['ts.net', 'tail186ff8', 'admin.travelnet.dev', 'public.travelnet.dev', 'pushcut', 'hc-ping.com']
+const FORBIDDEN = ['ts.net', 'admin.travelnet.dev', 'public.travelnet.dev', 'pushcut', 'hc-ping.com']
 
 function walk(d, out = []) {
   for (const n of readdirSync(d)) {

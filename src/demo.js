@@ -4,11 +4,5 @@ export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const TURNSTILE_SITEKEY = import.meta.env.VITE_TURNSTILE_SITEKEY ?? ''
 export const DOCS_LINK = import.meta.env.VITE_DOCS_URL ?? ''
 // The sidebar Watchdog link: the demo build points it at its own static demo page.
-// The real addresses below are the defaults of the real build only. The test `demoBundle` checks that they are not
-// left in the demo bundle: DEMO is a build-time constant, so the unused branch is removed from the demo output.
-export const WATCHDOG_URL = DEMO
-  ? (import.meta.env.VITE_WATCHDOG_URL ?? '')
-  : (import.meta.env.VITE_WATCHDOG_URL ?? 'https://watchdog.tail186ff8.ts.net')
-export const PREFECT_UI_URL = DEMO
-  ? ''   // no Prefect UI exists in the demo; the Schedule page hides its link
-  : 'https://travelnet.tail186ff8.ts.net:8443/deployments'
+// The real build asks the server for its links instead (see links.js), so no private address is in the code.
+export const WATCHDOG_URL = import.meta.env.VITE_WATCHDOG_URL ?? ''

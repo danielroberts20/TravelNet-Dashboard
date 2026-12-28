@@ -23,6 +23,8 @@ from zoneinfo import ZoneInfo
 
 from flask import jsonify, request  # type: ignore
 
+from plain_errors import plain
+
 TREND_DAYS = 14
 TREND_MAX_DAYS = 60
 WORKOUTS_LIST = 40
@@ -303,7 +305,7 @@ def register(app, *, get_db, table_exists, login_required, relay):
             finally:
                 conn.close()
         except Exception as e:  # a failed read must not crash the page
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": plain(e)}), 500
 
     @app.route("/api/hub/health")
     @login_required

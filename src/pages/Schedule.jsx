@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { apiJson, apiFetch } from '../api'
-import { PREFECT_UI_URL } from '../demo'
+import { useServiceLinks } from '../links'
 import { Badge } from '../components/Badge'
 import { Card } from '../components/Card'
 import { timeSince } from '../utils'
@@ -353,6 +353,7 @@ const TABS = [
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function Schedule() {
+  const links = useServiceLinks()
   const [deployments, setDeployments] = useState(null)
   const [auxData,     setAuxData]     = useState(null)
   const [loading,     setLoading]     = useState(true)
@@ -461,8 +462,8 @@ export default function Schedule() {
             <h1>Schedule</h1>
             <p>Prefect flow status and deployment schedule.</p>
           </div>
-          {PREFECT_UI_URL && (
-            <a href={PREFECT_UI_URL} target="_blank" rel="noreferrer" className="btn btn-ghost">
+          {links.prefect && (
+            <a href={`${links.prefect}/deployments`} target="_blank" rel="noreferrer" className="btn btn-ghost">
               Prefect UI ↗
             </a>
           )}

@@ -36,7 +36,9 @@ import health_hub
 import location_hub
 import location_ml
 import location_track
+import write_log
 from device_sessions import StoreUnavailable
+from plain_errors import plain, upstream_message
 
 class SilenceGetRequests(logging.Filter):
     def filter(self, record):
@@ -59,6 +61,12 @@ ANSI_ESCAPE = re.compile(r'\x1b\[[0-9;]*m')
 
 
 # ── Config ────────────────────────────────────────────────────────────────────
+def _https_link(name: str) -> str:
+    """An address the browser may open, from the environment; "" (no link shown) if it is unset or not https."""
+    value = os.environ.get(name, "").strip().rstrip("/")
+    return value if value.startswith("https://") else ""
+
+
 DASHBOARD_TOKEN    = os.environ.get("DASHBOARD_TOKEN", "")
 # Fail closed: an empty token would make an empty cookie count as "logged in", and the default Flask secret is public.
 if not DASHBOARD_TOKEN:
@@ -69,6 +77,7 @@ COOKIE_NAME        = "tn_session"
 OLD_COOKIE_NAME    = "tn_auth"
 # One session per device (length: SESSION_DAYS, default 90), and the check of Cloudflare's own login in front of us.
 SESSIONS           = device_sessions.from_env()
+WRITES             = write_log.from_env()          # None switches it off (the demo has no writes to record)
 ACCESS             = access_check.AccessCheck(os.environ.get("ACCESS_CHECK", "report"),
                                               os.environ.get("ACCESS_TEAM_DOMAIN", ""), os.environ.get("ACCESS_AUD", ""))
 DB_PATH            = os.environ.get("DB_PATH", "/data/travel.db")
@@ -83,11 +92,12 @@ WATCHDOG_IP        = os.environ.get("WATCHDOG_IP", "")
 # Bearer token for the Watchdog's log routes (its WATCHDOG_ADMIN_TOKEN). Without it the log panel shows "unavailable".
 WATCHDOG_ADMIN_TOKEN = os.environ.get("WATCHDOG_ADMIN_TOKEN", "")
 TREVOR_API_KEY     = os.environ.get("TREVOR_API_KEY", "")
-PREFECT_API_URL    = os.environ.get("PREFECT_API_URL", "https://travelnet.tail186ff8.ts.net:8443/api")
+PREFECT_API_URL    = os.environ.get("PREFECT_API_URL", "http://prefect-server:4200/api")
 # Browser-facing Prefect UI base. Separate from PREFECT_API_URL, which is the
 # container-internal address (http://prefect-server:4200/api) and not reachable
 # from a browser.
-PREFECT_UI_URL     = os.environ.get("PREFECT_UI_URL", "https://travelnet.tail186ff8.ts.net:8443").rstrip("/")
+PREFECT_UI_URL     = _https_link("PREFECT_UI_URL")
+WATCHDOG_UI_URL    = _https_link("WATCHDOG_UI_URL")
 # HTTP Basic credentials for the Prefect server, as "user:password" (same variable the
 # Prefect SDK reads). None while the server is still open, so this is safe to roll out first.
 _prefect_auth = os.environ.get("PREFECT_API_AUTH_STRING", "")
@@ -281,11 +291,24 @@ def login_required(f):
                 return jsonify({"error": "Unauthorized"}), 401
             return redirect(url_for("login"))
         g.device_id = device.get("id")
+        if WRITES and request.method not in _SAFE_METHODS:
+            g.write_entry = WRITES.start(device, request.method, request.url_rule.rule,
+                                         write_log.target(request.view_args, request.get_json(silent=True)))
         resp = f(*args, **kwargs)
         if g.device_id is not None and isinstance(resp, Response) and resp.mimetype == "text/event-stream":
             resp.response = _while_signed_in(resp.response, g.device_id)
         return resp
     return decorated
+
+
+@app.after_request
+def finish_private_reply(resp):
+    """Complete the write log entry, and keep replies that need a login out of the browser's cache."""
+    if g.get("write_entry"):
+        WRITES.finish(g.write_entry, resp.status_code)
+    if "device_id" in g:
+        resp.headers.setdefault("Cache-Control", "no-store")      # photos and live streams set their own
+    return resp
 
 
 @app.errorhandler(StoreUnavailable)
@@ -358,6 +381,13 @@ def device_sign_out(session_id):
 @login_required
 def devices_sign_out_others():
     return jsonify({"signed_out": SESSIONS.close_all(keep_id=g.device_id)})
+
+
+@app.route("/api/links")
+@login_required
+def service_links():
+    """Addresses of the other consoles, from the environment: they are private, so the bundle does not hold them."""
+    return jsonify({"watchdog": WATCHDOG_UI_URL, "prefect": PREFECT_UI_URL})
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 VIEW_COUNT_CAP = 100_000
@@ -516,7 +546,7 @@ def overview_api():
 
         conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
     return jsonify({
         "health":      health,
@@ -554,7 +584,7 @@ def db_meta_proxy():
             })
         conn.close()
     except Exception as e:
-        flash(f"DB error: {e}", "error")
+        flash(plain(e), "error")
     return jsonify(tables)
 
 @app.route("/api/db/count")
@@ -576,7 +606,7 @@ def db_tables_counts():
                 yield f"data: {json.dumps({'name': tname, 'count': count})}\n\n"
             conn.close()
         except Exception as e:
-            yield f"data: {json.dumps({'error': str(e)})}\n\n"
+            yield f"data: {json.dumps({'error': plain(e)})}\n\n"
         yield f"data: {json.dumps({'done': True})}\n\n"
 
     return Response(generate(), mimetype="text/event-stream",
@@ -654,7 +684,7 @@ def db_table_api(table):
         total_pages = max(1, -(-total // page_size))
         conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
     return jsonify({
         "table":       table,
@@ -743,7 +773,7 @@ def db_table_download(table):
             headers={"Content-Disposition": f"attachment; filename={table}.csv"}
         )
     except Exception as e:
-        flash(f"Download failed: {e}", "error")
+        flash(f"Download failed: {plain(e)}", "error")
         return redirect(url_for("db_table", table=table))
 
 @app.route("/db/download")
@@ -757,7 +787,7 @@ def db_download():
             timeout=30,
         )
         if not resp.ok:
-            flash(f"Download failed: {resp.status_code} {resp.text}", "error")
+            flash(f"Download failed: {upstream_message(resp)}", "error")
             return redirect(url_for("db_view"))
 
         filename = resp.headers.get("content-disposition", "").split("filename=")[-1] or "travel.db"
@@ -767,7 +797,7 @@ def db_download():
             headers={"Content-Disposition": f"attachment; filename={filename}"}
         )
     except Exception as e:
-        flash(f"Download failed: {e}", "error")
+        flash(f"Download failed: {plain(e)}", "error")
         return redirect(url_for("db_view"))
 
 
@@ -784,7 +814,7 @@ def prune_tables_proxy():
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 @app.route("/api/db/prune/preview", methods=["POST"])
 @login_required
@@ -835,7 +865,7 @@ def prune_preview_proxy():
 
         return (json.dumps(result), resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/db/prune/execute", methods=["POST"])
@@ -888,7 +918,7 @@ def ml_meta_proxy():
             })
         conn.close()
     except Exception as e:
-        flash(f"DB error: {e}", "error")
+        flash(plain(e), "error")
     return jsonify(tables)
 
 
@@ -939,7 +969,7 @@ def ml_tables():
             })
         conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
     return jsonify(tables)
 
 
@@ -1032,7 +1062,7 @@ def ml_daily_summary_features():
         conn.close()
         return jsonify({"features": features})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 @app.route("/api/ml/completeness-heatmap")
@@ -1121,7 +1151,7 @@ def ml_completeness_heatmap():
         conn.close()
         return jsonify({"days": days})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 # ── ML: feature correlations ──────────────────────────────────────────────────
@@ -1201,7 +1231,7 @@ def ml_correlations():
         finally:
             conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 @app.route("/api/ml/correlations/pair")
@@ -1251,7 +1281,7 @@ def ml_correlation_pair():
         finally:
             conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 @app.route("/api/ml/correlations/history")
@@ -1280,7 +1310,7 @@ def ml_correlation_history():
         finally:
             conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 # ── Schedule / Prefect ────────────────────────────────────────────────────────
@@ -1452,7 +1482,7 @@ def crons_api():
                     api_usage[service] = dict(row)
         conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
     return jsonify({"jobs": jobs, "api_usage": api_usage})
 
 
@@ -1593,9 +1623,9 @@ def prefect_deployments():
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect API error {e.response.status_code}"}), 502
     except requests.RequestException as e:
-        return jsonify({"error": f"Prefect unreachable: {e}"}), 503
+        return jsonify({"error": f"Prefect: {plain(e)}"}), 503
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 @app.route("/api/prefect/run/<deployment_id>", methods=["POST"])
@@ -1616,7 +1646,7 @@ def prefect_trigger_run(deployment_id):
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect returned {e.response.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 def _read_flow_result(flow_run_id: str):
@@ -1655,12 +1685,12 @@ def prefect_flow_run_status(flow_run_id):
             "end_time":       run.get("end_time"),
             "total_run_time": run.get("total_run_time"),
             "auto_scheduled": run.get("auto_scheduled", False),
-            "prefect_ui_url": f"{PREFECT_UI_URL}/runs/flow-run/{flow_run_id}",
+            "prefect_ui_url": f"{PREFECT_UI_URL}/runs/flow-run/{flow_run_id}" if PREFECT_UI_URL else None,
         })
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect error {e.response.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
@@ -1771,7 +1801,7 @@ def timezones():
         finally:
             conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
     transitions = [{"from": r["transitioned_at"], "tz": r["to_tz"]} for r in rows]
     return jsonify({"transitions": transitions, "current": transitions[-1]["tz"] if transitions else None})
 
@@ -1897,7 +1927,7 @@ def logs_stream():
                 yield f"data: {line}\n\n"
             proc.wait()
         except Exception as e:
-            yield f"data: [ERROR] {e}\n\n"
+            yield f"data: [ERROR] {plain(e)}\n\n"
         finally:
             # Runs on client disconnect (GeneratorExit) too: stop `docker logs --follow`
             # so closed tabs don't leave orphaned processes.
@@ -1934,9 +1964,9 @@ def upload_flight():
         )
         if resp.ok:
             return jsonify({"ok": True, "result": resp.json()})
-        return jsonify({"error": f"FastAPI error {resp.status_code}: {resp.text}"}), 502
+        return jsonify({"error": upstream_message(resp)}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/upload/cost_of_living", methods=["POST"])
@@ -1959,9 +1989,9 @@ def upload_cost_of_living():
                 return jsonify({"error": msgs or "Validation error"}), 422
             except Exception:
                 pass
-        return jsonify({"error": f"FastAPI error {resp.status_code}: {resp.text}"}), 502
+        return jsonify({"error": upstream_message(resp)}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Places ────────────────────────────────────────────────────────────────────
@@ -1978,7 +2008,7 @@ def places_list():
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/add-current", methods=["POST"])
@@ -1994,7 +2024,7 @@ def places_add_current():
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/sub-place-types")
@@ -2008,7 +2038,7 @@ def sub_place_types():
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/<int:place_id>/stops")
@@ -2022,7 +2052,7 @@ def place_stops(place_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/<int:place_id>/sub-places", methods=["GET", "POST"])
@@ -2044,7 +2074,7 @@ def place_sub_places(place_id):
             )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/sub-places/<int:sub_place_id>", methods=["PATCH", "DELETE"])
@@ -2059,7 +2089,7 @@ def sub_place_item(sub_place_id):
             resp = requests.delete(url, headers=fastapi_headers(), timeout=10)
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/<int:place_id>", methods=["DELETE"])
@@ -2075,7 +2105,7 @@ def places_delete(place_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/<int:place_id>/restore", methods=["POST"])
@@ -2089,7 +2119,7 @@ def places_restore(place_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/<int:place_id>", methods=["PATCH"])
@@ -2105,7 +2135,7 @@ def places_update(place_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/<int:place_id>/geocode", methods=["POST"])
@@ -2119,7 +2149,7 @@ def places_geocode(place_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 def _proxy(method: str, path: str, timeout: int = 10, json_body=None):
@@ -2128,7 +2158,7 @@ def _proxy(method: str, path: str, timeout: int = 10, json_body=None):
         resp = requests.request(method, f"{FASTAPI_URL}{path}", headers=fastapi_headers(), json=json_body, timeout=timeout)
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/add-at", methods=["POST"])
@@ -2171,7 +2201,7 @@ def places_visits(place_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/places/visits/<int:visit_id>", methods=["PATCH"])
@@ -2187,7 +2217,7 @@ def places_visits_update(visit_id):
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── API health proxy ──────────────────────────────────────────────────────────
@@ -2206,7 +2236,7 @@ def fastapi_health():
             return jsonify({"status": "error", "code": resp.status_code, "body": body}), 503
         return jsonify({"status": "ok", "code": resp.status_code, "body": body})
     except Exception as e:
-        return jsonify({"status": "error", "detail": str(e)}), 503
+        return jsonify({"status": "error", "detail": plain(e)}), 503
 
 
 # ── Location map ──────────────────────────────────────────────────────────────
@@ -2263,7 +2293,7 @@ def location_points():
         track = location_track.build_track(conn, table_exists, window_start, window_end)
         conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
     return jsonify({
         **track,
@@ -2301,7 +2331,7 @@ def location_known_places():
         """.format(radius="kp.radius_m" if _has_column(conn, "known_places", "radius_m") else "NULL AS radius_m")).fetchall()
         conn.close()
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
     return jsonify({"places": [{**dict(r), "effective_radius_m": r["radius_m"] or location_track.DEFAULT_PLACE_RADIUS_M} for r in rows]})
 
@@ -2330,7 +2360,7 @@ def config_get():
             return jsonify(resp.json())
         return jsonify({"error": f"FastAPI returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/config", methods=["POST"])
@@ -2346,9 +2376,9 @@ def config_post():
         )
         if resp.ok:
             return jsonify(resp.json())
-        return jsonify({"error": resp.text}), resp.status_code
+        return jsonify({"error": upstream_message(resp)}), resp.status_code
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/config/<key>", methods=["DELETE"])
@@ -2362,9 +2392,9 @@ def config_delete(key):
         )
         if resp.ok:
             return jsonify(resp.json())
-        return jsonify({"error": resp.text}), resp.status_code
+        return jsonify({"error": upstream_message(resp)}), resp.status_code
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Travel YAML ───────────────────────────────────────────────────────────────
@@ -2384,7 +2414,7 @@ def travel_yml_get():
         last_modified = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
         return jsonify({"content": content, "last_modified": last_modified})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 @app.route("/api/travel-yml", methods=["POST"])
@@ -2435,7 +2465,7 @@ def travel_yml_post():
         with open(TRAVEL_YML_PATH, "w", encoding="utf-8") as f:
             f.write(content)
     except Exception as e:
-        return jsonify({"error": f"Write failed: {e}"}), 500
+        return jsonify({"error": f"Write failed: {plain(e)}"}), 500
 
     mtime = os.path.getmtime(TRAVEL_YML_PATH)
     last_modified = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
@@ -2454,7 +2484,7 @@ def restart_server():
         subprocess.Popen(["docker", "restart", container])
         return jsonify({"message": f"Restarting {container}…"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 # ── Status proxy ──────────────────────────────────────────────────────────────
@@ -2472,7 +2502,7 @@ def status_proxy():
             return jsonify(resp.json())
         return jsonify({"error": f"FastAPI returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/system-status")
@@ -2485,7 +2515,7 @@ def system_status_proxy():
             return jsonify(resp.json())
         return jsonify({"error": f"FastAPI returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Backups ───────────────────────────────────────────────────────────────────
@@ -2505,7 +2535,7 @@ def backups_proxy():
             return jsonify(resp.json())
         return jsonify({"error": f"FastAPI returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Restore ───────────────────────────────────────────────────────────────────
@@ -2521,7 +2551,7 @@ def restore_list_proxy():
         )
         return (resp.content, resp.status_code, {"Content-Type": "application/json"})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/database/restore/stream")
@@ -2544,7 +2574,7 @@ def restore_stream_proxy():
                 if chunk:
                     yield chunk
         except Exception as e:
-            yield f"data: error|{e}\n\n".encode()
+            yield f"data: error|{plain(e)}\n\n".encode()
         finally:
             # Release the upstream connection if the browser disconnects mid-restore.
             if resp is not None:
@@ -2664,7 +2694,7 @@ def codex_tree():
                 files.append({"slug": slug, "title": title})
             sections.append({"name": section_name, "files": files})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
     return jsonify({"sections": sections})
 
 
@@ -2681,7 +2711,7 @@ def codex_file(slug):
             content = f.read()
         return jsonify({"content": content})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": plain(e)}), 500
 
 
 # ── Trevor proxy ─────────────────────────────────────────────────────────────
@@ -2723,7 +2753,7 @@ def trevor_health():
         resp = requests.get(f"{TREVOR_URL}/health", timeout=5)
         return jsonify(resp.json()), resp.status_code
     except Exception as e:
-        return jsonify({"error": str(e), "status": "unreachable"}), 503
+        return jsonify({"error": plain(e), "status": "unreachable"}), 503
 
 @app.route("/api/trevor/brief")
 @login_required
@@ -2735,7 +2765,7 @@ def trevor_brief_latest():
             return jsonify(resp.json())
         return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 def _deployments_for_explain() -> list:
@@ -2776,7 +2806,7 @@ def trevor_audit():
             return jsonify(resp.json())
         return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/trevor/explain", methods=["POST"])
@@ -2806,7 +2836,7 @@ def trevor_explain():
             return jsonify({**resp.json(), "why": why})
         return unavailable(f"Trevor returned {resp.status_code}", 502)
     except Exception as e:
-        return unavailable(str(e), 503)
+        return unavailable(plain(e), 503)
 
 
 def merchant_context(conn, name: str) -> dict:
@@ -2872,7 +2902,7 @@ def trevor_propose_names():
             return jsonify(resp.json())
         return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/trevor/spend-story")
@@ -2886,7 +2916,7 @@ def trevor_spend_story():
             return jsonify(resp.json())
         return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/trevor/triage")
@@ -2900,7 +2930,7 @@ def trevor_triage():
             return jsonify(resp.json())
         return jsonify({"error": f"Trevor returned {resp.status_code}"}), 502
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/trevor/chat", methods=["POST"])
@@ -2916,7 +2946,7 @@ def trevor_chat():
         )
         return jsonify(resp.json()), resp.status_code
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Journal (proxies to TravelNet's /upload/journal/* and Trevor's /journal/draft) ──
@@ -2933,7 +2963,7 @@ def _journal_proxy(method, path, json_body=None, timeout=20):
             headers["Content-Disposition"] = resp.headers["Content-Disposition"]
         return (resp.content, resp.status_code, headers)
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/journal/days")
@@ -3013,7 +3043,7 @@ def journal_interview():
         )
         return jsonify(resp.json()), resp.status_code
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # ── Stored photos ────────────────────────────────────────────────────────────
@@ -3032,7 +3062,7 @@ def _category_review_proxy(method, path, json_body=None):
         )
         return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/category-review/sample")
@@ -3092,7 +3122,7 @@ def _relay(method, path, params=None, json_body=None):
         )
         return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 # The Finance hub's reads and writes live in finance_hub.py (see its docstring for the routes).
@@ -3135,7 +3165,7 @@ def _photos_proxy(method, photo_id, suffix="", json_body=None):
                                 headers=fastapi_headers(), json=json_body, timeout=15)
         return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 @app.route("/api/photos/<int:photo_id>/hide", methods=["POST"])
@@ -3185,7 +3215,7 @@ def journal_draft():
         )
         return jsonify(resp.json()), resp.status_code
     except Exception as e:
-        return jsonify({"error": str(e)}), 503
+        return jsonify({"error": plain(e)}), 503
 
 
 if __name__ == "__main__":

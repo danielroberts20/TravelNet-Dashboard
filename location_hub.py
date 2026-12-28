@@ -17,6 +17,8 @@ from datetime import datetime, timedelta, timezone
 
 from flask import jsonify, request  # type: ignore
 
+from plain_errors import plain
+
 from location_track import distances_km
 
 DISTANCE_DAYS = 7
@@ -290,7 +292,7 @@ def register(app, *, get_db, table_exists, login_required, relay):
             finally:
                 conn.close()
         except Exception as e:  # a failed read must not crash the page
-            return jsonify({"error": str(e)}), 500
+            return jsonify({"error": plain(e)}), 500
 
     @app.route("/api/hub/location")
     @login_required
