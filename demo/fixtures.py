@@ -399,9 +399,22 @@ def _ml_day_facts(days):
 
 
 def _ml_cell_days(days):
-    rng = random.Random(11)
-    return [{"lat_i": 15555 + lat_i, "lon_i": -161000, "date": d, "n_points": rng.randint(1, 40)}
-            for d in _novelty_dates(days) for lat_i in sorted(rng.sample(range(90), 3))]
+    """Grid squares (TravelNet's ~100 m grid) around the demo trip: most days at one end, a few on the way between."""
+    rng, rows, dates = random.Random(11), [], _novelty_dates(days)
+
+    def square(lat, lon):
+        lat_i = math.floor(lat / 0.0009)
+        return lat_i, math.floor(lon / (0.0009 / math.cos(math.radians((lat_i + 0.5) * 0.0009))))
+
+    for i, d in enumerate(dates):
+        if 20 <= i < 24:          # the journey, a stretch of it each day
+            squares = [square(*_lerp(START, END, ((i - 20) * 3 + n + 0.5) / 12)) for n in range(3)]
+        else:                     # the square you sleep in, and two streets near it
+            lat, lon = START if i < 20 else END
+            near = [square(lat + a * 0.0009, lon + b * 0.00093) for a in range(-3, 4) for b in range(-3, 4) if a or b]
+            squares = [square(lat, lon), *rng.sample(near, 2)]
+        rows += [{"lat_i": lat_i, "lon_i": lon_i, "date": d, "n_points": rng.randint(1, 40)} for lat_i, lon_i in squares]
+    return rows
 
 
 def _ml_predictions(days):

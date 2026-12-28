@@ -8,12 +8,14 @@ import time. The shared review queue routes live in finance_hub.py and already t
     GET  /api/location/trips        countries, flights and timezone changes
     GET  /api/location/quality      gaps with a likely reason, daily counts, source mix, noise flags, geocode backlog
     POST /api/location/scan         run TravelNet's Location review finders now (relay)
+    GET  /api/location/coverage     grid squares ever visited inside the map's bounds, coarser when zoomed out
 """
 
 import math
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta, timezone
 
-from flask import jsonify  # type: ignore
+from flask import jsonify, request  # type: ignore
 
 DISTANCE_DAYS = 7
 GAP_DAYS = 14
@@ -23,6 +25,11 @@ MAX_ACCURACY_M = 100.0    # fixes less precise than this are left out of distanc
 MAX_SPEED_MS = 300.0      # hops faster than a jet are bad fixes, left out of distances
 MIN_HOP_M = 10.0          # sub-10 m hops are GPS wobble while standing still
 LOW_BATTERY = 5
+# The grid of TravelNet's ml_cell_days (ml/location/novelty/model.py): about 100 m squares.
+CELL_DEG = 0.0009
+MIN_SQUARE_PX = 8         # coverage squares are merged until they are at least this wide on screen
+MAX_MERGE = 4096
+METRES_PER_PX_ZOOM0 = 78_271.5    # MapLibre (512 px tiles) at the equator
 
 
 def _iso(dt: datetime) -> str:
@@ -242,6 +249,73 @@ def build_quality(conn, table_exists, now: datetime | None = None) -> dict:
     }
 
 
+def _lon_step(lat_j: int, k: int) -> float:
+    """Degrees of longitude across a square in row ``lat_j`` of the grid merged ``k`` times."""
+    return CELL_DEG * k / max(math.cos(math.radians((lat_j + 0.5) * CELL_DEG * k)), 0.01)
+
+
+def merge_factor(zoom: float, lat: float) -> int:
+    """How many grid squares wide a drawn square is (a power of two), so it stays visible at this zoom."""
+    metres_per_px = METRES_PER_PX_ZOOM0 * max(math.cos(math.radians(lat)), 0.01) / 2 ** zoom
+    k = 1
+    while k < MAX_MERGE and CELL_DEG * 111_320 * k / metres_per_px < MIN_SQUARE_PX:
+        k *= 2
+    return k
+
+
+_coverage_cache: dict = {}      # (database file, merge) -> (version, rows of the squares, squares), both sorted by row
+
+
+def _merged_squares(conn, k: int):
+    """Every square ever visited at this merge factor, worked out once and kept until ml_cell_days changes.
+
+    The table is written by a daily job, so this is normally built once a day for each factor asked for. Its row count
+    and last date are the version: a new day, a late upload or a recount changes one of them.
+    """
+    version = tuple(conn.execute("SELECT COUNT(*), MAX(date) FROM ml_cell_days").fetchone())
+    key = (conn.execute("PRAGMA database_list").fetchone()[2], k)
+    cached = _coverage_cache.get(key)
+    if cached and cached[0] == version:
+        return cached
+
+    dates, placed = {}, {}              # placed: grid square -> the drawn square it falls in
+    for lat_i, lon_i, date in conn.execute("SELECT lat_i, lon_i, date FROM ml_cell_days"):
+        cell = (lat_i, lon_i)
+        drawn = placed.get(cell)
+        if drawn is None:
+            lat_j = lat_i // k
+            drawn = placed[cell] = (lat_j, math.floor((lon_i + 0.5) * _lon_step(lat_i, 1) / _lon_step(lat_j, k)))
+        dates.setdefault(drawn, set()).add(date)
+
+    size, rows, squares = CELL_DEG * k, [], []
+    for lat_j, lon_j in sorted(dates):
+        step, seen = _lon_step(lat_j, k), dates[(lat_j, lon_j)]
+        rows.append(lat_j)
+        squares.append([round(lon_j * step, 6), round(lat_j * size, 6), round((lon_j + 1) * step, 6),
+                        round((lat_j + 1) * size, 6), len(seen), min(seen), max(seen)])
+    _coverage_cache[key] = built = (version, rows, squares)
+    return built
+
+
+def build_coverage(conn, table_exists, west: float, south: float, east: float, north: float, zoom: float) -> dict:
+    """Squares ever visited that touch the bounds, as [west, south, east, north, days, first date, last date].
+
+    The bounds may run past 180 degrees either way, as a map's do when it spans the Pacific.
+    """
+    south, north = max(south, -90.0), min(north, 90.0)
+    k = merge_factor(zoom, (south + north) / 2)
+    out = {"merge": k, "through": None, "squares": []}
+    if not table_exists(conn, "ml_cell_days"):
+        return out
+    (_, out["through"]), rows, squares = _merged_squares(conn, k)
+
+    size, width = CELL_DEG * k, east - west
+    in_rows = squares[bisect_left(rows, math.floor(south / size)):bisect_right(rows, math.floor(north / size))]
+    out["squares"] = in_rows if width >= 360 else [
+        q for q in in_rows if (q[0] - west) % 360 <= width or (west - q[0]) % 360 < q[2] - q[0]]
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required, relay):
     """Add the Location hub routes to ``app``. ``relay(method, path, params=None, json_body=None)`` forwards to TravelNet."""
 
@@ -269,6 +343,17 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @login_required
     def location_quality():
         return _db_json(lambda c: build_quality(c, table_exists))
+
+    @app.route("/api/location/coverage")
+    @login_required
+    def location_coverage():
+        try:
+            west, south, east, north, zoom = (float(request.args[n]) for n in ("west", "south", "east", "north", "zoom"))
+        except (KeyError, ValueError):
+            return jsonify({"error": "west, south, east, north and zoom are required numbers"}), 400
+        if not all(map(math.isfinite, (west, south, east, north, zoom))) or south >= north or west >= east or not 0 <= zoom <= 24:
+            return jsonify({"error": "bounds or zoom out of range"}), 400
+        return _db_json(lambda c: build_coverage(c, table_exists, west, south, east, north, zoom))
 
     @app.route("/api/location/scan", methods=["POST"])
     @login_required

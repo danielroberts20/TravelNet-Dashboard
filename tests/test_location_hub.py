@@ -3,6 +3,7 @@
 Reads run against a real SQLite file built from demo/schema.sql. The scan write is checked by catching what the
 Dashboard would forward to TravelNet, and everything sits behind the login.
 """
+import math
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -230,3 +231,72 @@ def test_scan_is_relayed_to_travelnet_without_a_body(client):
         r = client.post("/api/location/scan", headers=XHR)
     assert r.status_code == 200
     assert seen["method"] == "POST" and seen["url"].endswith("/upload/review-queue/scan/location")
+
+
+# ── coverage map ────────────────────────────────────────────────────────────
+
+def square(conn, lat, lon, date):
+    step = location_hub._lon_step
+    lat_i = math.floor(lat / 0.0009)
+    conn.execute("INSERT INTO ml_cell_days (lat_i, lon_i, date, n_points) VALUES (?, ?, ?, 1)",
+                 (lat_i, math.floor(lon / step(lat_i, 1)), date))
+    conn.commit()
+
+
+def coverage(client, west, south, east, north, zoom):
+    return client.get(f"/api/location/coverage?west={west}&south={south}&east={east}&north={north}&zoom={zoom}")
+
+
+def test_coverage_counts_days_and_keeps_only_squares_in_view(db, client):
+    for day in ("2026-12-01", "2026-12-03"):
+        square(db, -37.81, 144.96, day)
+    square(db, -33.87, 151.21, "2026-12-02")
+    body = coverage(client, 144.9, -37.9, 145.0, -37.7, 16).get_json()
+    assert body["merge"] == 1 and body["through"] == "2026-12-03"
+    [(west, south, east, north, days, first, last)] = body["squares"]
+    assert west <= 144.96 < east and south <= -37.81 < north and north - south == pytest.approx(0.0009)
+    assert (days, first, last) == (2, "2026-12-01", "2026-12-03")
+
+
+def test_coverage_merges_squares_when_zoomed_out(db, client):
+    square(db, -37.81, 144.96, "2026-12-01")
+    square(db, -37.82, 144.97, "2026-12-01")      # a kilometre or so away, the same day
+    square(db, -37.82, 144.97, "2026-12-04")
+    close = coverage(client, 144.9, -37.9, 145.0, -37.7, 16).get_json()
+    far = coverage(client, 100, -60, 180, 10, 3).get_json()
+    assert len(close["squares"]) == 2 and far["merge"] > 1
+    [(west, south, east, north, days, first, last)] = far["squares"]
+    assert (days, first, last) == (2, "2026-12-01", "2026-12-04")
+    assert west <= 144.97 < east and south <= -37.82 < north
+
+
+@pytest.mark.parametrize("west,east", [(170, 250), (-190, -110), (-180, 180), (-400, 400)])
+def test_coverage_bounds_may_cross_the_date_line(db, client, west, east):
+    square(db, -17.7, -149.4, "2026-12-01")
+    assert len(coverage(client, west, -40, east, 0, 4).get_json()["squares"]) == 1
+    assert coverage(client, 0, -40, 90, 0, 4).get_json()["squares"] == []
+
+
+def test_coverage_before_any_squares_exist(db, client):
+    db.execute("DROP TABLE ml_cell_days")
+    db.commit()
+    assert coverage(client, 0, 0, 1, 1, 10).get_json() == {"merge": 8, "through": None, "squares": []}
+
+
+@pytest.mark.parametrize("query", ["", "west=1&south=1&east=2&north=2", "west=a&south=1&east=2&north=2&zoom=3",
+                                   "west=1&south=2&east=2&north=1&zoom=3", "west=1&south=1&east=nan&north=2&zoom=3"])
+def test_coverage_refuses_bad_bounds(db, client, query):
+    assert client.get(f"/api/location/coverage?{query}").status_code == 400
+
+
+def test_coverage_is_kept_until_the_table_changes(db, client):
+    view = (144.9, -37.9, 145.0, -37.7, 16)
+    square(db, -37.81, 144.96, "2026-12-01")
+    first = coverage(client, *view).get_json()["squares"]
+    db.execute("UPDATE ml_cell_days SET date = '2026-11-30', lat_i = lat_i + 1")      # same row count...
+    db.execute("UPDATE ml_cell_days SET date = '2026-12-01'")                         # ...and same last date
+    db.commit()
+    assert coverage(client, *view).get_json()["squares"] == first
+    square(db, -37.81, 144.96, "2026-12-02")
+    body = coverage(client, *view).get_json()
+    assert body["through"] == "2026-12-02" and len(body["squares"]) == 2
