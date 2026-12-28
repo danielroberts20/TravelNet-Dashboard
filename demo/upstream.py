@@ -561,6 +561,8 @@ class FakeRequests:
                 return _openai_budget()
             if path == "/compute/lease":
                 return _compute_lease()
+            if path == "/compute/logs":
+                return {"connected": False, "last_seen": None, "last_wake": None, "reset": False, "latest": 0, "lines": []}
             if path == "/compute/pc-status":
                 return {"active": True}
             if path == "/database/restore/list":
