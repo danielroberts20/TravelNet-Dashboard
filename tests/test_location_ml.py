@@ -198,3 +198,14 @@ def test_settling_lists_moves_newest_first(db, client):
     assert [(m["date"], m["day"], m["shift_hours"]) for m in out["moves"]] == [(day(30), 10, -3.0), (day(0), 40, 2.0)]
     assert out["measures"][0]["moves"][0]["points"] == [1, None]
     assert dashboard.app.test_client().get("/api/location/ml/settling").status_code != 200
+
+
+def test_destinations_lists_legs_oldest_first(db, client):
+    assert client.get("/api/location/ml/destinations").get_json() == {"status": None, "legs": []}
+    db.executemany("INSERT INTO ml_destination_profiles (country_code, leg_start_date, leg_end_date, features_json) "
+                   "VALUES ('aa', ?, ?, ?)", [(day(30), None, '{"kind": "road"}'), (day(0), day(29), '{"kind": "base"}')])
+    db.commit()
+    legs = client.get("/api/location/ml/destinations").get_json()["legs"]
+    assert [(leg["kind"], leg["start"], leg["end"], leg["group"]) for leg in legs] == [
+        ("base", day(0), day(29), None), ("road", day(30), None, None)]
+    assert dashboard.app.test_client().get("/api/location/ml/destinations").status_code != 200

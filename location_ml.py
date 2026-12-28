@@ -9,6 +9,7 @@ Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is calle
     GET /api/location/ml/place_types  what each place is, and hours at stops by that for each week and leg
     GET /api/location/ml/transport    answered journeys by type, and the transport model's score for each
     GET /api/location/ml/settling     each measure by day since a move, and how long it takes to be back to usual
+    GET /api/location/ml/destinations each leg's profile (ml_destination_profiles)
 
 A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
 """
@@ -311,6 +312,20 @@ def build_settling(conn, table_exists) -> dict:
     return out
 
 
+def build_destinations(conn, table_exists) -> dict:
+    """Each leg's profile, oldest first."""
+    out = {"status": None, "legs": []}
+    if not all(table_exists(conn, t) for t in ("ml_model_status", "ml_destination_profiles")):
+        return out
+    status = conn.execute(STATUS_SQL + " WHERE model = 'loc_destinations'").fetchone()
+    out["status"] = dict(status) if status else None
+    for r in conn.execute("SELECT country_code, leg_start_date, leg_end_date, features_json, cluster_label "
+                          "FROM ml_destination_profiles ORDER BY leg_start_date, country_code"):
+        out["legs"].append({**json.loads(r["features_json"]), "country_code": r["country_code"],
+                            "start": r["leg_start_date"], "end": r["leg_end_date"], "group": r["cluster_label"]})
+    return out
+
+
 def register(app, *, get_db, table_exists, login_required):
     """Add the model routes to ``app``."""
 
@@ -364,3 +379,8 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def location_ml_settling():
         return _db_json(build_settling)
+
+    @app.route("/api/location/ml/destinations")
+    @login_required
+    def location_ml_destinations():
+        return _db_json(build_destinations)
