@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-import app as dashboard
+import location_track
 
 START, END = "2026-12-01T00:00:00Z", "2026-12-03T00:00:00Z"
 
@@ -25,7 +25,7 @@ def conn():
 
 
 def points(conn):
-    return [(r[3], r[0]) for r in conn.execute(dashboard.LOCATION_POINTS_SQL, (START, END, START, END))]
+    return [(r[3], r[0]) for r in conn.execute(location_track.LOCATION_POINTS_SQL, (START, END, START, END))]
 
 
 def overland(conn, ts):
@@ -59,7 +59,7 @@ def test_an_early_overland_point_does_not_hide_the_rest_of_the_day(conn):
 
 
 def test_the_old_datetime_form_is_gone():
-    assert "datetime(s.timestamp" not in dashboard.LOCATION_POINTS_SQL
+    assert "datetime(s.timestamp" not in location_track.LOCATION_POINTS_SQL
 
 
 @pytest.mark.parametrize("tier", [1, 2, 3])
@@ -85,7 +85,7 @@ def test_the_line_uses_cleaned_positions_and_the_points_stay_as_recorded(conn):
         overland(conn, f"2026-12-01T10:0{m}:00Z")
     # 1: cleaned. 2: a spike. 3 and 4: not cleaned yet.
     conn.executemany("INSERT INTO location_track_clean VALUES (?, 5, 6, 0, ?, NULL)", [(1, 0), (2, 1)])
-    rows = [dict(r) for r in conn.execute(dashboard.LOCATION_POINTS_SQL, (START, END, START, END))]
+    rows = [dict(r) for r in conn.execute(location_track.LOCATION_POINTS_SQL, (START, END, START, END))]
     assert [(p["latitude"], p["longitude"]) for p in rows] == [(1, 2)] * 4
-    line = dashboard._clean_line(rows)
+    line = location_track.clean_line(rows)
     assert [(p["timestamp"][14:16], p["latitude"], p["longitude"]) for p in line] == [("00", 5, 6), ("02", 1, 2), ("03", 1, 2)]

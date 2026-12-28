@@ -478,6 +478,19 @@ CREATE TABLE location_clean_days (
                     computed_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
                 );
 
+CREATE TABLE location_hours (
+                    hour       TEXT PRIMARY KEY,   -- UTC, YYYY-MM-DDTHH
+                    points     INTEGER NOT NULL,   -- points the map counts, Shortcuts included; 0 = a silent hour
+                    path_m     REAL NOT NULL,      -- distance between this hour's own good fixes (the recorded track)
+                    first_ts   TEXT,               -- its first and last good fix, to join it to the hours around it
+                    first_lat  REAL,
+                    first_lon  REAL,
+                    last_ts    TEXT,
+                    last_lat   REAL,
+                    last_lon   REAL,
+                    track      TEXT NOT NULL       -- simplified cleaned line: [[seconds into the hour, lat, lon], ...]
+                );
+
 CREATE TABLE location_noise (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 overland_id INTEGER NOT NULL REFERENCES location_overland(id) ON DELETE CASCADE,
@@ -527,6 +540,17 @@ CREATE TABLE location_shortcuts (
                 created_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
                 UNIQUE(timestamp, device)
             );
+
+CREATE TABLE location_stay_shapes (
+                    visit_id     INTEGER PRIMARY KEY,   -- place_visits.id
+                    visit_key    TEXT NOT NULL,         -- the visit as it was when this was worked out; a mismatch means stale
+                    arrived_at   TEXT NOT NULL,
+                    departed_at  TEXT NOT NULL,
+                    point_count  INTEGER NOT NULL,
+                    latitude     REAL NOT NULL,         -- mean of the recorded points inside the place
+                    longitude    REAL NOT NULL,
+                    radius_m     INTEGER NOT NULL       -- holds 80% of them
+                );
 
 CREATE TABLE location_track_clean (
                     overland_id INTEGER PRIMARY KEY REFERENCES location_overland(id) ON DELETE CASCADE,
@@ -1585,6 +1609,10 @@ CREATE INDEX idx_places_locality
                     ON places(locality)
             ;
 
+CREATE INDEX idx_places_to_geocode
+                    ON places(lat_snap) WHERE (geocoded_at IS NULL OR raw_json IS NULL)
+            ;
+
 CREATE INDEX idx_power_daily_date
                 ON power_daily(date)
             ;
@@ -1605,6 +1633,8 @@ CREATE INDEX idx_som_valence
                     ON state_of_mind(valence);
 
 CREATE INDEX idx_spend_notes_status ON spend_notes(status, noted_at);
+
+CREATE INDEX idx_stay_shapes_departed ON location_stay_shapes(departed_at);
 
 CREATE INDEX idx_sub_places_known_place_id
                     ON sub_places(known_place_id);

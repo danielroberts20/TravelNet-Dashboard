@@ -17,13 +17,12 @@ from datetime import datetime, timedelta, timezone
 
 from flask import jsonify, request  # type: ignore
 
+from location_track import distances_km
+
 DISTANCE_DAYS = 7
 GAP_DAYS = 14
 GAP_HOURS = 3.0           # a silence longer than this is listed as a gap
 QUALITY_DAYS = 30
-MAX_ACCURACY_M = 100.0    # fixes less precise than this are left out of distances
-MAX_SPEED_MS = 300.0      # hops faster than a jet are bad fixes, left out of distances
-MIN_HOP_M = 10.0          # sub-10 m hops are GPS wobble while standing still
 LOW_BATTERY = 5
 # The grid of TravelNet's ml_cell_days (ml/location/novelty/model.py): about 100 m squares.
 CELL_DEG = 0.0009
@@ -40,39 +39,8 @@ def _parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
-def _haversine_m(lat1, lon1, lat2, lon2) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    return 2 * 6_371_000 * math.asin(math.sqrt(a))
-
-
 def _rows(conn, sql, args=()):
     return [dict(r) for r in conn.execute(sql, args).fetchall()]
-
-
-_TINY_DEG = MIN_HOP_M / 111_320 / 2     # a step this small in both axes cannot reach MIN_HOP_M, so skip the trig
-
-
-def distance_km(points, split_ts: str | None = None):
-    """Path length in km over (timestamp, lat, lon) points in time order, skipping wobble and impossible hops.
-
-    With ``split_ts`` it returns (whole path, path from the first point at or after split_ts), in one pass.
-    """
-    total = since = 0.0
-    prev = None
-    for ts, lat, lon in points:
-        t = datetime.fromisoformat(ts[:-1] if ts.endswith("Z") else ts).replace(tzinfo=None)   # all UTC, so naive is fine
-        if prev is not None and (abs(lat - prev[1]) > _TINY_DEG or abs(lon - prev[2]) > _TINY_DEG):
-            metres = _haversine_m(prev[1], prev[2], lat, lon)
-            seconds = (t - prev[0]).total_seconds()
-            if metres >= MIN_HOP_M and seconds > 0 and metres / seconds <= MAX_SPEED_MS:
-                total += metres
-                if split_ts is not None and ts >= split_ts and prev[3] >= split_ts:
-                    since += metres
-        prev = (t, lat, lon, ts)
-    if split_ts is None:
-        return round(total / 1000, 1)
-    return round(total / 1000, 1), round(since / 1000, 1)
 
 
 def _latest_fix(conn, has):
@@ -129,12 +97,7 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
 
     km_today = km_week = 0.0
     if has("location_overland"):
-        noise = "AND NOT EXISTS (SELECT 1 FROM location_noise n WHERE n.overland_id = o.id)" if has("location_noise") else ""
-        pts = [(r[0], r[1], r[2]) for r in conn.execute(
-            f"SELECT o.timestamp, o.latitude, o.longitude FROM location_overland o WHERE o.timestamp >= ? "
-            f"AND COALESCE(o.horizontal_accuracy, 0) <= ? {noise} ORDER BY o.timestamp",
-            (_iso(now - timedelta(days=DISTANCE_DAYS)), MAX_ACCURACY_M)).fetchall()]
-        km_week, km_today = distance_km(pts, today)
+        km_week, km_today = distances_km(conn, table_exists, _iso(now - timedelta(days=DISTANCE_DAYS)), today)
     out["distance_km"] = {"today": km_today, "week": km_week, "days": DISTANCE_DAYS}
 
     places = {"known": 0, "unnamed": 0, "visited_30d": 0, "current": None}

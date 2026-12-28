@@ -8,6 +8,7 @@
 !location_hub.py
 !health_hub.py
 !location_ml.py
+!location_track.py
 !templates/**
 !demo/**
 demo/Dockerfile*

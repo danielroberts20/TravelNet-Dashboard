@@ -20,7 +20,7 @@ from pathlib import Path
 OUT = Path(__file__).with_name("schema.sql")
 ORDER = {"table": 0, "index": 1, "view": 2}
 # Triggers left out on purpose: they only queue work for a background job the demo does not run.
-SKIPPED_TRIGGERS = ("trg_place_change_",)
+SKIPPED_TRIGGERS = ("trg_place_change_", "trg_location_hours_")
 
 
 def read_objects(db_path: str) -> list[tuple[str, str, str]]:
