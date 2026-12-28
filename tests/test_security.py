@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
+from conftest import signed_in
+
 import app as dashboard
 
 TOKEN = os.environ["DASHBOARD_TOKEN"]
@@ -20,7 +22,7 @@ def client():
     dashboard.app.config["TESTING"] = True
     with patch.object(dashboard, "_get_resettable_tables", return_value=[]):     # no upstream call
         c = dashboard.app.test_client()
-        c.set_cookie("tn_auth", TOKEN)
+        c.set_cookie("tn_session", signed_in())
         yield c
 
 
@@ -59,7 +61,7 @@ class TestCrossSiteWrites:
             pytest.skip("route does not accept this method")
 
     def test_reads_do_not_need_the_header(self, client):
-        assert client.get("/logout").status_code == 302
+        assert client.get("/healthz").status_code == 200
 
     def test_the_configured_dashboard_origin_is_allowed(self, client):
         with patch.object(dashboard, "_dashboard_origin", "https://dash.example"):
@@ -91,7 +93,7 @@ class TestAuthCookie:
         for cookie in (None, "", "wrong"):
             c = dashboard.app.test_client()
             if cookie is not None:
-                c.set_cookie("tn_auth", cookie)
+                c.set_cookie("tn_session", cookie)
             r = c.get("/api/db/meta")
             assert r.status_code == 401, cookie
 
@@ -100,7 +102,7 @@ class TestAuthCookie:
 
 
 def test_security_headers_are_on_every_response(client):
-    for resp in (client.get("/logout"), client.get("/api/db/meta"), post(client, data={"x": "1"})):
+    for resp in (client.get("/healthz"), client.get("/api/db/meta"), post(client, data={"x": "1"})):
         h = resp.headers
         assert h["X-Content-Type-Options"] == "nosniff"
         assert h["X-Frame-Options"] == "DENY"
@@ -130,7 +132,7 @@ class TestFailClosed:
 class TestContentSecurityPolicy:
     def _headers(self, client, mode):
         with patch.object(dashboard, "CSP_MODE", mode):
-            return client.get("/logout").headers
+            return client.get("/healthz").headers
 
     def test_default_is_report_only_with_frame_ancestors_enforced(self, client):
         h = self._headers(client, "report-only")

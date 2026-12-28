@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 import pytest
 
+from conftest import signed_in
+
 import app as dashboard
 import location_hub
 
@@ -41,7 +43,7 @@ def db(tmp_path):
 def client():
     dashboard.app.config["TESTING"] = True
     c = dashboard.app.test_client()
-    c.set_cookie("tn_auth", TOKEN)
+    c.set_cookie("tn_session", signed_in())
     return c
 
 

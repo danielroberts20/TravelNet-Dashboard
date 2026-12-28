@@ -46,7 +46,7 @@ os.environ.update({
     "FASTAPI_URL": "http://fastapi.invalid:8000", "TREVOR_URL": "http://trevor.invalid:8300",
     "PREFECT_API_URL": "http://prefect.invalid:4200/api", "PREFECT_UI_URL": "https://prefect.example.invalid",
     "WATCHDOG_IP": "192.0.2.10", "CSP_MODE": "enforce", "MAPTILER_API_KEY": "",
-    "DASHBOARD_ORIGIN": os.environ.get("DEMO_ORIGIN", ""),
+    "DASHBOARD_ORIGIN": os.environ.get("DEMO_ORIGIN", ""), "ACCESS_CHECK": "off",
 })
 for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_ADMIN_TOKEN", "PREFECT_API_AUTH_STRING"):
     os.environ.pop(k, None)                                              # a demo server never holds real credentials
@@ -103,7 +103,7 @@ dash.requests = upstream.FakeRequests(str(DEMO_DB), dash.FASTAPI_URL, dash.PREFE
 dash.psutil, dash.shutil, dash.subprocess = _FakePsutil, _FakeShutil, _NoSubprocess
 dash._get_resettable_tables = lambda: ["log_digest", "cron_results", "upload_log"]
 dash.DOCS_DIR = tempfile.mkdtemp(prefix="demo-docs-")                 # empty: no internal docs are ever served
-dash._token_ok = lambda candidate: bool(g.get("demo_ok"))             # login_required now means "has a live demo session"
+dash._signed_in = lambda: {"id": None} if g.get("demo_ok") else None   # login_required now means "has a live demo session"
 
 
 # ---- sessions and limits ----------------------------------------------------------------------------------------
@@ -176,7 +176,7 @@ ALLOWED_GET = {
     "journal_entries", "journal_export",
     "category_review_sample", "category_review_categories", "category_review_stats", "categoriser_report",
     "hub_finance_summary", "hub_location_summary", "hub_health_summary", "health_trends", "health_body", "health_sources", "health_gaps_list", "location_trips", "location_quality", "finance_transactions", "finance_spend_notes", "finance_aliases_list", "finance_unnamed_merchants", "finance_places",
-    "review_queue_list", "review_queue_detail", "review_queue_groups", "review_queue_rules", "review_queue_auto_handled", "review_queue_counts", "review_queue_recent", "finance_similar", "photo_file", "db_download", "openai_budget", "compute_state", "compute_logs", "timezones",
+    "review_queue_list", "review_queue_detail", "review_queue_groups", "review_queue_rules", "review_queue_auto_handled", "review_queue_counts", "review_queue_recent", "finance_similar", "photo_file", "db_download", "openai_budget", "compute_state", "compute_logs", "timezones", "devices_list",
 }
 # POSTs that do nothing but ask a canned question (the fake Trevor answers); they still count as requests.
 ALLOWED_POST = {"trevor_chat", "journal_interview", "journal_draft", "help_ask"}
@@ -251,9 +251,21 @@ def demo_logs_stream():
     return Response(generate(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+def demo_devices():
+    """Three invented devices."""
+    def at(days):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + days * 86400))
+
+    rows = [("Safari on Mac", -12, 0), ("Safari on iPhone", -30, -0.1), ("Chrome on Windows", -71, -9)]
+    return jsonify({"session_days": 90, "access_check": "enforce", "devices": [
+        {"id": i, "device": name, "signed_in": at(start), "last_used": at(used), "expires": at(start + 90),
+         "current": i == 1, "access": "ok"} for i, (name, start, used) in enumerate(rows, 1)]})
+
+
 app.view_functions["logs_stream"] = demo_logs_stream
 app.view_functions["restore_stream_proxy"] = lambda: _sse(["error|The restore preview is not available in the demo"])
 app.view_functions["db_download"] = lambda: _deny("read_only", 403, "Demo: downloading the database is disabled")
+app.view_functions["devices_list"] = demo_devices
 app.view_functions["restore_staged_proxy"] = lambda: jsonify({"staged": False})
 
 

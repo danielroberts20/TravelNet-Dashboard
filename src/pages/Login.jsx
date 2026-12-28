@@ -67,7 +67,7 @@ export default function Login() {
             type="password"
             value={token}
             onChange={e => setToken(e.target.value)}
-            autoComplete="off"
+            autoComplete="current-password"
             style={{ marginBottom: '16px' }}
           />
           <button
@@ -89,7 +89,7 @@ export default function Login() {
         <p style={{
           fontSize: '11px', color: 'var(--text-dim)',
           textAlign: 'center', marginTop: '16px',
-        }}>Tailscale-only access</p>
+        }}>This device stays signed in. See Config for the list.</p>
       </div>
     </div>
   )
