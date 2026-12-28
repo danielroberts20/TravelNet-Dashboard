@@ -24,6 +24,7 @@ const Codex         = lazyPage(() => import('./pages/Codex'))
 const ML            = lazyPage(() => import('./pages/ML'))
 const Journal       = lazyPage(() => import('./pages/Journal'))
 const Finance       = lazyPage(() => import('./pages/Finance'))
+const DesignSample  = lazyPage(() => import('./pages/DesignSample'))
 
 // The real build renders the routes directly; the demo build puts its start screen and session banner around them.
 const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
@@ -36,6 +37,7 @@ export default function App() {
       <Gate>
       <Routes>
         <Route path="/login" element={DEMO ? <Navigate to="/" replace /> : <PageBoundary><Login /></PageBoundary>} />
+        <Route path="/design" element={<PageBoundary><DesignSample /></PageBoundary>} />
         <Route element={<Layout />}>
           <Route path="/"                element={<Overview />} />
           <Route path="/db"              element={<Database />} />
