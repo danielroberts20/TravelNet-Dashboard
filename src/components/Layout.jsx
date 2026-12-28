@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useSidebarStats } from '../hooks/useSidebarStats'
 import { useRestartContainer } from '../hooks/useRestartContainer'
 import { API_BASE } from '../api'
@@ -10,6 +10,7 @@ import HelpBox from './HelpBox'
 import { TimeModeSwitch } from './Time'
 import { useTime } from '../contexts/TimeContext'
 import SystemBadge from './SystemBadge'
+import PageBoundary from './PageBoundary'
 
 // Grouped: the day-to-day pages first (Overview, then one hub each for Finance, Location and Health, and the Journal),
 // then the machine, then the assistants. A `heading` entry is a small label, not a link.
@@ -46,6 +47,7 @@ export function Layout() {
   const stats                        = useSidebarStats()
   const { restartContainer, Toast }  = useRestartContainer()
   const { offline, expired, detail, retry } = useBackend()
+  const { pathname } = useLocation()
 
   // Clock in the chosen time mode (trip time, UTC or both) — update every 30s
   useEffect(() => {
@@ -149,7 +151,7 @@ export function Layout() {
 
       {/* Main content — React Router fills this via <Outlet /> */}
       <main>
-        {expired ? <SessionExpired /> : offline ? <BackendOffline onRetry={retry} detail={detail} /> : <Outlet />}
+        {expired ? <SessionExpired /> : offline ? <BackendOffline onRetry={retry} detail={detail} /> : <PageBoundary path={pathname}><Outlet /></PageBoundary>}
       </main>
 
       {/* Right sidebar */}

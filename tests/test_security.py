@@ -155,7 +155,8 @@ class TestContentSecurityPolicy:
         assert "script-src 'self'" in policy and "'unsafe-eval'" not in policy
         assert "script-src 'self' 'unsafe-inline'" not in policy          # no inline script
         assert "object-src 'none'" in policy and "base-uri 'self'" in policy
-        for host in ("tiles.openfreemap.org", "api.maptiler.com", "tile.openstreetmap.org", "fonts.googleapis.com", "fonts.gstatic.com"):
+        for host in ("tiles.openfreemap.org", "api.maptiler.com", "tile.openstreetmap.org"):
             assert host in policy
+        assert "fonts.g" not in policy                                    # fonts are served by the Dashboard itself
         assert "worker-src 'self' blob:" in policy                         # MapLibre workers
         assert "*" not in policy.replace("'self'", "")                     # no wildcard sources

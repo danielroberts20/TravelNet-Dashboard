@@ -4,22 +4,26 @@ import DemoGate from './components/DemoGate'
 import { BackendProvider } from './contexts/BackendContext'
 import { TimeProvider } from './contexts/TimeContext'
 import { Layout }       from './components/Layout'
-import Login            from './pages/Login'
-import Overview         from './pages/Overview'
-import Database         from './pages/Database'
-import DatabaseTable    from './pages/DatabaseTable'
-import Schedule         from './pages/Schedule'
-import Logs             from './pages/Logs'
-import Backups          from './pages/Backups'
-import LocationHub      from './pages/LocationHub'
-import Health           from './pages/Health'
-import Tools            from './pages/Tools'
-import Config           from './pages/Config'
-import Trevor           from './pages/Trevor'
-import Codex           from './pages/Codex'
-import ML              from './pages/ML'
-import Journal         from './pages/Journal'
-import Finance         from './pages/Finance'
+import PageBoundary     from './components/PageBoundary'
+import { lazyPage }     from './lazyPage'
+
+// Each page is its own file, fetched when first opened.
+const Login         = lazyPage(() => import('./pages/Login'))
+const Overview      = lazyPage(() => import('./pages/Overview'))
+const Database      = lazyPage(() => import('./pages/Database'))
+const DatabaseTable = lazyPage(() => import('./pages/DatabaseTable'))
+const Schedule      = lazyPage(() => import('./pages/Schedule'))
+const Logs          = lazyPage(() => import('./pages/Logs'))
+const Backups       = lazyPage(() => import('./pages/Backups'))
+const LocationHub   = lazyPage(() => import('./pages/LocationHub'))
+const Health        = lazyPage(() => import('./pages/Health'))
+const Tools         = lazyPage(() => import('./pages/Tools'))
+const Config        = lazyPage(() => import('./pages/Config'))
+const Trevor        = lazyPage(() => import('./pages/Trevor'))
+const Codex         = lazyPage(() => import('./pages/Codex'))
+const ML            = lazyPage(() => import('./pages/ML'))
+const Journal       = lazyPage(() => import('./pages/Journal'))
+const Finance       = lazyPage(() => import('./pages/Finance'))
 
 // The real build renders the routes directly; the demo build puts its start screen and session banner around them.
 const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
@@ -31,7 +35,7 @@ export default function App() {
     <BrowserRouter>
       <Gate>
       <Routes>
-        <Route path="/login" element={DEMO ? <Navigate to="/" replace /> : <Login />} />
+        <Route path="/login" element={DEMO ? <Navigate to="/" replace /> : <PageBoundary><Login /></PageBoundary>} />
         <Route element={<Layout />}>
           <Route path="/"                element={<Overview />} />
           <Route path="/db"              element={<Database />} />
