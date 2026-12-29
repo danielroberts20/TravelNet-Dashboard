@@ -32,6 +32,8 @@ addresses:
   - /health/review
   - /finance
   - /finance/overview
+  - /finance/spending
+  - /finance/merchants
   - /finance/transactions
   - /finance/review
   - /finance/categories
@@ -86,6 +88,11 @@ not_called:
   - GET /api/v1/overview/cards
   # The inbox gets its counts inside /api/v1/review
   - GET /api/review-queue/counts
+  # The Finance pages get these inside /api/v1/finance
+  - GET /api/finance/transactions
+  - GET /api/finance/aliases
+  - GET /api/finance/unnamed-merchants
+  - GET /api/trevor/spend-story
 
 features:
   # Every page
@@ -99,7 +106,7 @@ features:
     name: One list of every card with filters, order, actions and forms, bulk apply, groups, rule offers, keys and swipes
     routes: [GET /api/v1/review, "GET /api/v1/review/items/<int:item_id>/history", POST /api/review-queue/bulk/preview,
              POST /api/review-queue/bulk/apply, POST /api/review-queue/rules]
-    marks: [ReviewCard, ActionSheet, BulkSheet, RuleOffer, onTouchStart, keyIntent, VisibleCardMap, NameModal, bulk_actions]
+    marks: [ReviewCard, ActionSheet, BulkSheet, RuleOffer, onTouchStart, keyIntent, VisibleCardMap, NameSheet, bulk_actions]
   - page: Review
     name: Groups, recent answers with undo, auto-handled and rules views
     routes: [GET /api/v1/review/groups, GET /api/v1/review/recent, GET /api/v1/review/rules, GET /api/v1/review/auto]
@@ -145,16 +152,20 @@ features:
     marks: [ComputePcCard]
 
   # Finance
-  - page: Finance, Overview
-    name: 30-day spend, received, daily line, top merchants, categories, spend story
-    routes: [GET /api/hub/finance, GET /api/trevor/spend-story]
-    marks: [OverviewTab, SpendStoryCard]
+  - page: Finance, Spending
+    name: 30-day spend, received, daily line, top merchants, categories, spend story, figures from the server
+    routes: [GET /api/v1/finance/spending]
+    marks: [SpendingPage]
+  - page: Finance, Spending
+    name: Add cost of living
+    routes: [POST /api/upload/cost_of_living]
+    marks: [CostSheet, "add=cost-of-living"]
   - page: Finance, Transactions
     name: Search, filters, paging, naming dialog, transaction notes, spend notes
-    routes: [GET /api/finance/transactions, GET /api/finance/places, PUT /api/finance/annotation,
-             POST /api/finance/annotation/clear, GET /api/finance/spend-notes, PUT /api/finance/spend-note,
-             "DELETE /api/finance/spend-note/<note_id>"]
-    marks: [TransactionsTab, NameModal, NoteEditor, SpendNotesCard]
+    routes: [GET /api/v1/finance/transactions, GET /api/finance/places, GET /api/finance/spend-notes,
+             POST /api/finance/aliases/preview, PUT /api/finance/annotation, POST /api/finance/annotation/clear,
+             PUT /api/finance/spend-note, "DELETE /api/finance/spend-note/<note_id>"]
+    marks: [TransactionsPage, NameSheet, NoteEditor]
   - page: Finance, Review
     name: Items, groups, snoozed, rules, auto-handled, bulk preview, undo, keys, swipes, category samples
     routes: [GET /api/review-queue, "GET /api/review-queue/<int:item_id>", "POST /api/review-queue/<int:item_id>/action",
@@ -169,16 +180,15 @@ features:
     routes: [GET /api/category-review/sample, GET /api/category-review/categories, GET /api/category-review/stats,
              POST /api/category-review]
     marks: [CategoryReview, "/insights/models?model=categoriser"]
-  - page: Finance, Names and places
-    name: Rules, remove, run now, unnamed merchants
-    routes: [GET /api/finance/aliases, POST /api/finance/aliases, POST /api/finance/aliases/preview,
-             "DELETE /api/finance/aliases/<int:rule_id>", POST /api/finance/aliases/apply,
-             GET /api/finance/unnamed-merchants, POST /api/trevor/propose-names]
-    marks: [NamesTab]
+  - page: Finance, Merchants
+    name: Name rules, remove, run now, unnamed merchants, Trevor's name suggestions
+    routes: [GET /api/v1/finance/merchants, POST /api/finance/aliases, "DELETE /api/finance/aliases/<int:rule_id>",
+             POST /api/finance/aliases/apply, POST /api/trevor/propose-names]
+    marks: [MerchantsPage]
   - page: Finance, Sources
-    name: Bank connections, consent, uploads and backup freshness
-    routes: [GET /api/hub/finance, GET /api/backups]
-    marks: [SourcesTab]
+    name: Status cards, bank connections, consent, uploads and backup freshness
+    routes: [GET /api/v1/finance/sources, GET /api/v1/finance/cards]
+    marks: [SourcesPage]
   - page: Finance, Location, Health
     name: Status cards along the top of each hub, worked out on the server
     routes: [GET /api/hub/finance, GET /api/hub/location, GET /api/hub/health,
@@ -336,9 +346,6 @@ features:
     name: Values, overrides, reset to default, categories editor, restart reminder
     routes: [GET /api/config, POST /api/config, "DELETE /api/config/<key>", POST /api/restart]
     marks: [TransactionCategoriesModal, needsRestart, RestartModal]
-  - page: System, Tools
-    name: Add cost of living
-    routes: [POST /api/upload/cost_of_living]
   - page: Watchdog link
     name: Opens the Watchdog's own page
     routes: [GET /api/links]

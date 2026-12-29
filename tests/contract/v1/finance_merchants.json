@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/finance/sources",
+    "status": "bad",
+    "text": "Backups: 1 of 5 stale, and 2 more"
+  },
+  "review_count": 2,
+  "rules": [
+    {
+      "applied": 1,
+      "applied_text": "1 named",
+      "confirm": "Remove this rule and the 1 name it applied?",
+      "id": 1,
+      "merchant": "invented hire",
+      "name": "Van hire",
+      "place": null,
+      "sub_place": null,
+      "usual": "£99.00"
+    }
+  ],
+  "unavailable": [],
+  "unnamed": [
+    {
+      "amount": -12.5,
+      "count": 2,
+      "currency": "GBP",
+      "name": "Invented Bakery",
+      "total": "£52.50",
+      "tx": {
+        "amount": -12.5,
+        "currency": "GBP",
+        "id": "t1",
+        "merchant": "Invented Bakery",
+        "source": "revolut"
+      }
+    }
+  ]
+}

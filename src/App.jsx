@@ -18,7 +18,6 @@ const Logs          = lazyPage(() => import('./pages/Logs'))
 const Backups       = lazyPage(() => import('./pages/Backups'))
 const LocationHub   = lazyPage(() => import('./pages/LocationHub'))
 const Health        = lazyPage(() => import('./pages/Health'))
-const Tools         = lazyPage(() => import('./pages/Tools'))
 const Config        = lazyPage(() => import('./pages/Config'))
 const Trevor        = lazyPage(() => import('./pages/Trevor'))
 const Codex         = lazyPage(() => import('./pages/Codex'))
@@ -66,7 +65,6 @@ export default function App() {
           <Route path="/system/db"              element={<Database />} />
           <Route path="/system/db/table/:table" element={<DatabaseTable />} />
           <Route path="/system/config"          element={<Config />} />
-          <Route path="/system/tools"           element={<Tools />} />
           <Route path="/system/codex"           element={<Codex />} />
           {/* Old addresses */}
           <Route path="/location/live"   element={<Moved to="/location/now" />} />
@@ -77,7 +75,8 @@ export default function App() {
           <Route path="/db"              element={<Moved to="/system/db" />} />
           <Route path="/db/table/:table" element={<Moved to="/system/db/table/:table" />} />
           <Route path="/config"          element={<Moved to="/system/config" />} />
-          <Route path="/tools"           element={<Moved to="/system/tools" />} />
+          <Route path="/tools"           element={<Navigate to="/finance/spending?add=cost-of-living" replace />} />
+          <Route path="/system/tools"    element={<Navigate to="/finance/spending?add=cost-of-living" replace />} />
           <Route path="/codex"           element={<Moved to="/system/codex" />} />
           <Route path="/places"          element={<Moved to="/location/places" />} />
           <Route path="/categories"      element={<Moved to="/finance/categories" />} />

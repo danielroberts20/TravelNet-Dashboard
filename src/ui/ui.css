@@ -395,3 +395,15 @@ a.tn-row { color: inherit; text-decoration: none; }
 /* Plain bulleted points, and words only a screen reader needs */
 .tn-bullets { margin: var(--tn-2) 0 0; padding-left: var(--tn-5); list-style: disc; color: var(--tn-text-2); font-size: var(--tn-subhead); }
 .tn-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Finance: one large figure and its line, money in a list row, the page turner */
+.tn-big { font-size: var(--tn-large-title); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tn-line { height: 96px; margin-top: var(--tn-3); }
+.tn-line polygon { fill: var(--tone); opacity: .16; }
+.tn-line polyline { fill: none; stroke: var(--tone); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tn-money { display: block; text-align: right; }
+.tn-money small { display: block; font-size: var(--tn-caption); color: var(--tn-text-2); }
+.tn-money.tn-tone-green, .tn-tone-text { color: var(--tone-text); }
+.tn-quote { display: block; color: var(--tn-text); }
+.tn-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); }
+.tn-suggest { padding-bottom: var(--tn-3); }

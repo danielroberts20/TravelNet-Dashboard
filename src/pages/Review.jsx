@@ -13,7 +13,7 @@ import ReviewCard from './review/ReviewCard'
 import { AutoHandled, Groups, Recent, RuleOffer, Rules } from './review/Views'
 
 // Old and rarely opened, so it loads on its own.
-const NameModal = lazyPage(() => import('./finance/NameModal'))
+const NameSheet = lazyPage(() => import('./finance/NameSheet'))
 
 // The pages the inbox replaces, kept for now as a way back.
 const OLD_TABS = {
@@ -340,8 +340,10 @@ export default function Review() {
         )}
       </Screen>
       {naming && (
-        <NameModal tx={naming.tx} places={naming.places} showToast={(m, c) => say(m, { warn: String(c).includes('red') })}
-          onClose={() => setNaming(null)} onSaved={() => { setNaming(null); changed() }} />
+        <div className="tn-ui" style={{ display: 'contents' }}>
+          <NameSheet tx={naming.tx} places={naming.places} onClose={() => setNaming(null)}
+            onSaved={(message) => { setNaming(null); say(message); changed() }} />
+        </div>
       )}
     </>
   )

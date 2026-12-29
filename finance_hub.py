@@ -225,6 +225,48 @@ def list_spend_notes(conn, table_exists, args) -> dict:
     return {"items": items}
 
 
+def list_aliases(conn, table_exists) -> list:
+    """The name rules, newest first, with how many transactions each has named."""
+    if not table_exists(conn, "transaction_aliases"):
+        return []
+    return _rows(
+        conn,
+        "SELECT a.*, kp.label AS place, sp.name AS sub_place, "
+        "(SELECT COUNT(*) FROM transaction_annotations n WHERE n.alias_id = a.id) AS applied_count "
+        "FROM transaction_aliases a LEFT JOIN known_places kp ON kp.id = a.known_place_id "
+        "LEFT JOIN sub_places sp ON sp.id = a.sub_place_id ORDER BY a.created_at DESC, a.id DESC")
+
+
+def list_unnamed(conn, table_exists) -> list:
+    """Merchants seen at least twice with no name yet, the most frequent first, each with its latest transaction."""
+    if not table_exists(conn, "transactions"):
+        return []
+    join = where = ""
+    if table_exists(conn, "transaction_annotations"):
+        join = ("LEFT JOIN transaction_annotations a ON a.id = t.id AND a.source = t.source "
+                "AND a.currency = t.currency")
+        where = "AND a.id IS NULL"
+    name = _merchant_expr("t")
+    return _rows(
+        conn,
+        f"SELECT name, n, gbp, id, source, currency, amount FROM ("
+        f"SELECT {name} AS name, t.id, t.source, t.currency, t.amount, "
+        f"COUNT(*) OVER (PARTITION BY {name}) AS n, "
+        f"ROUND(-SUM(COALESCE(t.amount_gbp, 0)) OVER (PARTITION BY {name}), 2) AS gbp, "
+        f"ROW_NUMBER() OVER (PARTITION BY {name} ORDER BY t.timestamp DESC) AS rn "
+        f"FROM transactions t {join} WHERE t.is_internal = 0 AND t.amount < 0 AND {NOT_SPENT} {where}) "
+        f"WHERE rn = 1 AND n >= 2 ORDER BY n DESC, gbp DESC LIMIT 30")
+
+
+def filter_values(conn, table_exists) -> dict:
+    """What the transaction list can be filtered by: only values that stored transactions hold."""
+    if not table_exists(conn, "transactions"):
+        return {"sources": [], "currencies": [], "categories": []}
+    one = lambda col: [r[0] for r in conn.execute(  # noqa: E731
+        f"SELECT DISTINCT {col} FROM transactions WHERE is_internal = 0 AND COALESCE({col}, '') != '' ORDER BY 1")]
+    return {"sources": one("source"), "currencies": one("currency"), "categories": one("category")}
+
+
 def register(app, *, get_db, table_exists, login_required, relay):
     """Add the Finance hub routes to ``app``. ``relay(method, path, params=None, json_body=None)`` forwards to TravelNet."""
 
@@ -256,38 +298,12 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @app.route("/api/finance/aliases", methods=["GET"])
     @login_required
     def finance_aliases_list():
-        def run(c):
-            if not table_exists(c, "transaction_aliases"):
-                return {"rules": []}
-            return {"rules": _rows(
-                c,
-                "SELECT a.*, kp.label AS place, sp.name AS sub_place, "
-                "(SELECT COUNT(*) FROM transaction_annotations n WHERE n.alias_id = a.id) AS applied_count "
-                "FROM transaction_aliases a LEFT JOIN known_places kp ON kp.id = a.known_place_id "
-                "LEFT JOIN sub_places sp ON sp.id = a.sub_place_id ORDER BY a.created_at DESC, a.id DESC")}
-        return _db_json(run)
+        return _db_json(lambda c: {"rules": list_aliases(c, table_exists)})
 
     @app.route("/api/finance/unnamed-merchants")
     @login_required
     def finance_unnamed_merchants():
-        def run(c):
-            join = ""
-            where = ""
-            if table_exists(c, "transaction_annotations"):
-                join = ("LEFT JOIN transaction_annotations a ON a.id = t.id AND a.source = t.source "
-                        "AND a.currency = t.currency")
-                where = "AND a.id IS NULL"
-            name = _merchant_expr("t")
-            return {"merchants": _rows(
-                c,
-                f"SELECT name, n, gbp, id, source, currency, amount FROM ("
-                f"SELECT {name} AS name, t.id, t.source, t.currency, t.amount, "
-                f"COUNT(*) OVER (PARTITION BY {name}) AS n, "
-                f"ROUND(-SUM(COALESCE(t.amount_gbp, 0)) OVER (PARTITION BY {name}), 2) AS gbp, "
-                f"ROW_NUMBER() OVER (PARTITION BY {name} ORDER BY t.timestamp DESC) AS rn "
-                f"FROM transactions t {join} WHERE t.is_internal = 0 AND t.amount < 0 AND {NOT_SPENT} {where}) "
-                f"WHERE rn = 1 AND n >= 2 ORDER BY n DESC, gbp DESC LIMIT 30")}
-        return _db_json(run)
+        return _db_json(lambda c: {"merchants": list_unnamed(c, table_exists)})
 
     @app.route("/api/finance/places")
     @login_required

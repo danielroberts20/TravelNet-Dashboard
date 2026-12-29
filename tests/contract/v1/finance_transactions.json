@@ -1,0 +1,194 @@
+{
+  "filters": [
+    {
+      "key": "source",
+      "label": "Source",
+      "options": [
+        {
+          "label": "All sources",
+          "value": ""
+        },
+        {
+          "label": "revolut",
+          "value": "revolut"
+        }
+      ]
+    },
+    {
+      "key": "currency",
+      "label": "Currency",
+      "options": [
+        {
+          "label": "All currencies",
+          "value": ""
+        },
+        {
+          "label": "AUD",
+          "value": "AUD"
+        },
+        {
+          "label": "GBP",
+          "value": "GBP"
+        }
+      ]
+    },
+    {
+      "key": "category",
+      "label": "Category",
+      "options": [
+        {
+          "label": "All categories",
+          "value": ""
+        },
+        {
+          "label": "Uncategorised",
+          "value": "__none__"
+        },
+        {
+          "label": "Food",
+          "value": "Food"
+        },
+        {
+          "label": "Travel",
+          "value": "Travel"
+        }
+      ]
+    },
+    {
+      "key": "named",
+      "label": "Named",
+      "options": [
+        {
+          "label": "Named or not",
+          "value": ""
+        },
+        {
+          "label": "Named",
+          "value": "yes"
+        },
+        {
+          "label": "Not named",
+          "value": "no"
+        }
+      ]
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "items": [
+    {
+      "amount": "-£12.50",
+      "by_rule": false,
+      "category": null,
+      "day": "2026-01-15",
+      "edit": {
+        "amount": -12.5,
+        "currency": "GBP",
+        "description": null,
+        "display_name": null,
+        "id": "t1",
+        "known_place_id": null,
+        "merchant": "Invented Bakery",
+        "note": null,
+        "note_id": null,
+        "source": "revolut",
+        "sub_place_id": null,
+        "timestamp": "2026-01-15T09:00:00Z"
+      },
+      "incoming": false,
+      "key": "revolut|GBP|t1",
+      "named": false,
+      "note": null,
+      "original": null,
+      "place": null,
+      "sterling": null,
+      "sub_category": null,
+      "sub_place": null,
+      "title": "Invented Bakery"
+    },
+    {
+      "amount": "-80.00 AUD",
+      "by_rule": false,
+      "category": "Food",
+      "day": "2026-01-12",
+      "edit": {
+        "amount": -80.0,
+        "currency": "AUD",
+        "description": null,
+        "display_name": null,
+        "id": "t2",
+        "known_place_id": null,
+        "merchant": "Invented Bakery",
+        "note": null,
+        "note_id": null,
+        "source": "revolut",
+        "sub_place_id": null,
+        "timestamp": "2026-01-12T09:00:00Z"
+      },
+      "incoming": false,
+      "key": "revolut|AUD|t2",
+      "named": false,
+      "note": null,
+      "original": null,
+      "place": null,
+      "sterling": "-£40.00",
+      "sub_category": null,
+      "sub_place": null,
+      "title": "Invented Bakery"
+    },
+    {
+      "amount": "-£99.00",
+      "by_rule": true,
+      "category": "Travel",
+      "day": "2025-12-01",
+      "edit": {
+        "amount": -99.0,
+        "currency": "GBP",
+        "description": null,
+        "display_name": "Van hire",
+        "id": "t3",
+        "known_place_id": null,
+        "merchant": "Invented Hire",
+        "note": null,
+        "note_id": null,
+        "source": "revolut",
+        "sub_place_id": null,
+        "timestamp": "2025-12-01T09:00:00Z"
+      },
+      "incoming": false,
+      "key": "revolut|GBP|t3",
+      "named": true,
+      "note": null,
+      "original": "Invented Hire",
+      "place": null,
+      "sterling": null,
+      "sub_category": null,
+      "sub_place": null,
+      "title": "Van hire"
+    }
+  ],
+  "line": {
+    "link": "/finance/sources",
+    "status": "bad",
+    "text": "Backups: 1 of 5 stale, and 2 more"
+  },
+  "newer_offset": null,
+  "notes": [
+    {
+      "amount": "-£12.50",
+      "bank": "revolut",
+      "hint": "To pair it yourself, open the transaction and pick this note in its note box.",
+      "id": "n1",
+      "merchant": "Invented Bakery",
+      "noted_at": "2026-01-15T09:01:00Z",
+      "status": "unknown",
+      "status_label": "Waiting",
+      "text": "Invented loaf",
+      "why": "Waiting for the bank feed or a statement to bring the transaction in"
+    }
+  ],
+  "older_offset": null,
+  "range_text": "1 to 3 of 3",
+  "review_count": 2,
+  "total": 3,
+  "unavailable": []
+}

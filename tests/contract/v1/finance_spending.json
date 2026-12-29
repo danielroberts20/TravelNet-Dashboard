@@ -1,0 +1,230 @@
+{
+  "categories": [
+    {
+      "count": 1,
+      "label": "Food",
+      "share": 1.0,
+      "value": "£40.00"
+    },
+    {
+      "count": 1,
+      "label": "Uncategorised",
+      "share": 0.3125,
+      "value": "£12.50"
+    }
+  ],
+  "daily": [
+    {
+      "day": "2025-12-16",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-17",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-18",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-19",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-20",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-21",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-22",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-23",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-24",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-25",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-26",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-27",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-28",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-29",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-30",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2025-12-31",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-01",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-02",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-03",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-04",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-05",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-06",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-07",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-08",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-09",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-10",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-11",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-12",
+      "gbp": 40.0,
+      "text": "£40.00"
+    },
+    {
+      "day": "2026-01-13",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-14",
+      "gbp": 0,
+      "text": "£0.00"
+    },
+    {
+      "day": "2026-01-15",
+      "gbp": 12.5,
+      "text": "£12.50"
+    }
+  ],
+  "days": 30,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/finance/sources",
+    "status": "bad",
+    "text": "Backups: 1 of 5 stale, and 2 more"
+  },
+  "merchants": [
+    {
+      "count": 2,
+      "name": "Invented Bakery",
+      "value": "£52.50"
+    }
+  ],
+  "peak": {
+    "day": "2026-01-12",
+    "text": "£40.00"
+  },
+  "review_count": 2,
+  "spent": {
+    "label": "Spent in 30 days",
+    "note": "About £1.75 a day",
+    "value": "£52.50"
+  },
+  "story": {
+    "made_ago": "1d ago",
+    "reasons": [
+      "A timeout."
+    ],
+    "summary": "The invented job failed. It will run again tonight.",
+    "uncertainty": null,
+    "week_to": "2026-01-11"
+  },
+  "tiles": [
+    {
+      "key": "received",
+      "label": "Received in 30 days",
+      "note": "Not counting your own transfers",
+      "since": null,
+      "value": "£120.00"
+    },
+    {
+      "key": "transactions",
+      "label": "Transactions",
+      "note": null,
+      "since": "2025-12-01",
+      "value": "3"
+    },
+    {
+      "key": "named",
+      "label": "Named",
+      "note": "1 name rule",
+      "since": null,
+      "value": "1"
+    }
+  ],
+  "unavailable": []
+}
