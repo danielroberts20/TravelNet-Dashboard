@@ -58,7 +58,7 @@ export default function MerchantsPage() {
             <p className="tn-foot">Seen at least twice, with no name yet. Most frequent first.</p>
             {unnamed.length > 0 && (
               <div className="tn-actions">
-                <Button kind="tinted" disabled={asking} onClick={suggest}>
+                <Button kind="tinted" tone="trevor" disabled={asking} onClick={suggest}>
                   {asking ? 'Asking Trevor…' : 'Suggest names with Trevor'}
                 </Button>
               </div>
@@ -69,8 +69,8 @@ export default function MerchantsPage() {
                 <div key={m.name}>
                   <Row title={m.name} sub={`${m.count} times`} value={m.total} onClick={() => setTx(m.tx)} />
                   {suggestions[m.name] && (
-                    <div className="tn-suggest">
-                      <Button kind="tinted" disabled={busy}
+                    <div className="tn-trevor-box tn-tone-trevor tn-suggest">
+                      <Button kind="tinted" tone="trevor" disabled={busy}
                         onClick={() => run('/api/finance/aliases', 'POST', { id: m.tx.id, source: m.tx.source,
                           currency: m.tx.currency, friendly_name: suggestions[m.name].friendly_name, apply: true },
                         (r) => `Rule saved: ${r.applied} named` + (r.flagged ? `, ${r.flagged} flagged for review` : ''))}>

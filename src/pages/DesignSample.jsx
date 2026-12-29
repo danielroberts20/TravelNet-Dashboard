@@ -108,6 +108,15 @@ export default function DesignSample() {
               <Pill>Off</Pill>
             </div>
           </Card>
+          <Card tone="trevor" title="Trevor’s brief">
+            <p>Purple marks what Trevor wrote, and buttons that ask Trevor.</p>
+            <div className="tn-actions">
+              <Button tone="trevor">Filled</Button>
+              <Button kind="tinted" tone="trevor">Ask Trevor</Button>
+              <Pill tone="trevor">Trevor</Pill>
+              <Pill tone="indigo">Indigo</Pill>
+            </div>
+          </Card>
           <Card title="Loading">
             <div className="tn-stack"><Skeleton /><Skeleton width="80%" /><Skeleton width="55%" /></div>
           </Card>
