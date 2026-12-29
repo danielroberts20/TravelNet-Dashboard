@@ -1,0 +1,48 @@
+{
+  "gap_count": 1,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/health/gaps",
+    "status": "warn",
+    "text": "1 data gap open"
+  },
+  "metrics": [
+    {
+      "ago": "1h ago",
+      "last_at": "2026-01-15T11:00:00Z",
+      "name": "Apple Exercise Time",
+      "rows": 6,
+      "status": "ok",
+      "unit": "min"
+    },
+    {
+      "ago": "1h ago",
+      "last_at": "2026-01-15T11:00:00Z",
+      "name": "Step Count",
+      "rows": 6,
+      "status": "ok",
+      "unit": "count"
+    },
+    {
+      "ago": "5h ago",
+      "last_at": "2026-01-15T07:00:00Z",
+      "name": "Resting Heart Rate",
+      "rows": 6,
+      "status": "ok",
+      "unit": "bpm"
+    }
+  ],
+  "review_count": 0,
+  "sources": [
+    {
+      "ago": "30m ago",
+      "last_at": "2026-01-15T11:30:00Z",
+      "name": "Invented Watch",
+      "rows": 42,
+      "status": "ok",
+      "streams": "measurements, heart rate, sleep"
+    }
+  ],
+  "timezone": "Atlantic/Reykjavik",
+  "unavailable": []
+}

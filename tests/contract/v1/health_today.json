@@ -1,0 +1,56 @@
+{
+  "date": "2026-01-15",
+  "gap_count": 1,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "heart_rate": {
+    "avg": 68,
+    "hi": 110,
+    "lo": 52
+  },
+  "line": {
+    "link": "/health/gaps",
+    "status": "warn",
+    "text": "1 data gap open"
+  },
+  "resting_heart_rate": {
+    "bpm": 58,
+    "day": "2026-01-14"
+  },
+  "review_count": 0,
+  "sleep": {
+    "comparison": null,
+    "ended_at": "2026-01-15T06:00:00Z",
+    "minutes": 330,
+    "night": "2026-01-15",
+    "note": null,
+    "stages": [
+      {
+        "minutes": 60,
+        "name": "Deep"
+      },
+      {
+        "minutes": 90,
+        "name": "REM"
+      },
+      {
+        "minutes": 180,
+        "name": "Core"
+      }
+    ],
+    "started_at": "2026-01-15T00:00:00Z",
+    "title": "Last night"
+  },
+  "steps": 2400,
+  "steps_average": 6100,
+  "timezone": "Atlantic/Reykjavik",
+  "unavailable": [],
+  "workouts": {
+    "last": {
+      "minutes": 40,
+      "name": "Invented walk",
+      "started_at": "2026-01-14T08:00:00Z"
+    },
+    "week_count": 2,
+    "week_minutes": 90
+  }
+}

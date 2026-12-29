@@ -1,0 +1,73 @@
+{
+  "filters": [
+    {
+      "count": 1,
+      "key": "attention",
+      "label": "Needs attention"
+    },
+    {
+      "count": 1,
+      "key": "resolved",
+      "label": "Resolved"
+    },
+    {
+      "count": 0,
+      "key": "lost",
+      "label": "Unrecoverable"
+    },
+    {
+      "count": 2,
+      "key": "all",
+      "label": "All"
+    }
+  ],
+  "gap_count": 1,
+  "gaps": [
+    {
+      "critical": true,
+      "dismiss": "/api/health/gaps/1/dismiss",
+      "ended_at": "2026-01-13T08:00:00Z",
+      "export_from": "2026-01-13T00:00:00Z",
+      "export_to": "2026-01-13T10:00:00Z",
+      "group": "attention",
+      "id": 1,
+      "mark_exported": "/api/health/gaps/1/exported",
+      "metrics": "Heart Rate Variability, heart_rate",
+      "notes": [
+        "1 phone pull"
+      ],
+      "started_at": "2026-01-13T02:00:00Z",
+      "status": "open",
+      "status_label": "Open",
+      "tone": "orange"
+    },
+    {
+      "critical": false,
+      "dismiss": null,
+      "ended_at": null,
+      "export_from": null,
+      "export_to": null,
+      "group": "resolved",
+      "id": 2,
+      "mark_exported": null,
+      "metrics": "Step Count",
+      "notes": [
+        "Marked exported"
+      ],
+      "started_at": "2026-01-10T02:00:00Z",
+      "status": "resolved",
+      "status_label": "Resolved",
+      "tone": "green"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "help": "A gap is a stretch where a measurement stopped arriving. Run a manual Health Auto Export for the range shown, then choose Mark exported: the next daily check looks again and marks it resolved, or unrecoverable if the data is not there.",
+  "line": {
+    "link": "/health/gaps",
+    "status": "warn",
+    "text": "1 data gap open"
+  },
+  "review_count": 0,
+  "timezone": "Atlantic/Reykjavik",
+  "unavailable": []
+}

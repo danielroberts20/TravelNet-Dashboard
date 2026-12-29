@@ -27,7 +27,8 @@ CONTRACT = Path(__file__).parent / "contract" / "v1"
 ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places", "location_trips",
           "location_patterns", "insights_findings", "insights_connections", "insights_models", "review", "review_groups",
           "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief",
-          "finance_spending", "finance_transactions", "finance_merchants", "finance_sources")
+          "finance_spending", "finance_transactions", "finance_merchants", "finance_sources", "health_today",
+          "health_trends", "health_body", "health_gaps", "health_recover", "health_sources")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -71,6 +72,16 @@ HEALTH = {
     "mood": {"last": {"start_ts": "2026-01-14T20:00:00Z", "classification": "slightly_pleasant"}, "avg_14d": 0.25},
     "queue": {"total": 0, "kinds": {}},
 }
+# The Health pages read more of the summary than the cards do.
+HEALTH_PAGE = {
+    **HEALTH, "timezone": "Atlantic/Reykjavik",
+    "today": {"steps": 2400, "steps_avg_7d": 6100, "heart_rate": {"lo": 52, "avg": 68.0, "hi": 110, "n": 4},
+              "resting_hr": {"value": 58.4, "timestamp": "2026-01-14T06:00:00Z"},
+              "sleep": {"hours": 5.5, "stages": {"Core": 3.0, "Deep": 1.0, "REM": 1.5},
+                        "started": "2026-01-15T00:00:00Z", "ended": "2026-01-15T06:00:00Z"}},
+    "workouts": {"week_count": 2, "week_minutes": 90,
+                 "last": {"name": "Invented walk", "start_ts": "2026-01-14T08:00:00Z", "duration_s": 2400}},
+}
 BACKUPS = {"local": {"db": {"modified": "2026-01-15 03:00 UTC", "stale": False}, "revolut": {"stale": False},
                      "wise": {"stale": True}, "fx": {"stale": False}},
            "remote": {"stale": False}, "stale_days_by_source": {"revolut": 35, "wise": 35, "commbank": 35, "fx": 4}}
@@ -84,6 +95,12 @@ TRAVELNET = {
 }
 WATCHDOG = {"checks": {"internet": {"ok": True}, "api": {"ok": False}}}
 SERVER = {"disks": {"SSD": 41.0, "HDD": 91.4}, "smart": {"ssd": {"health": "PASSED"}}, "temps": {"cpu": 52.0}}
+TRAVELNET["/metadata/health-gaps"] = [
+    {"id": 1, "status": "open", "critical": 1, "metrics": ["Heart Rate Variability", "heart_rate"],
+     "window_start": "2026-01-13T02:00:00Z", "window_end": "2026-01-13T08:00:00Z", "exported_at": None, "pull_attempts": 1,
+     "export_range": ["2026-01-13T00:00:00Z", "2026-01-13T10:00:00Z"]},
+    {"id": 2, "status": "resolved", "critical": 0, "metrics": ["Step Count"], "window_start": "2026-01-10T02:00:00Z",
+     "window_end": None, "exported_at": "2026-01-11T00:00:00Z", "pull_attempts": 0, "export_range": None}]
 TRAVELNET["/metadata/openai-budget"] = {"configured": True, "low": True, "remaining": 1.5}
 TREVOR = {
     "/insights/brief/latest": {"paused": False, "insight": {"subject": "2026-01-14", "created_at": "2026-01-15T07:00:00Z",
@@ -141,6 +158,34 @@ REVIEW = {
         {"id": 3, "created_at": "2026-01-14T10:00:00Z", "actor": "owner", "action": "snooze", "note": None, "undone_at": None}]},
 }
 TRAVELNET.update(REVIEW)
+
+
+def _health_rows(db):
+    """Six invented days with one night flagged and one day missing."""
+    db.execute("CREATE TABLE health_quantity (timestamp TEXT, metric TEXT, value REAL, unit TEXT, source TEXT)")
+    db.execute("CREATE TABLE health_heart_rate (timestamp TEXT, min_bpm REAL, avg_bpm REAL, max_bpm REAL, source TEXT)")
+    db.execute("CREATE TABLE health_sleep (start_ts TEXT, end_ts TEXT, stage TEXT, duration_hr REAL, source TEXT)")
+    db.execute("CREATE TABLE workouts (id TEXT, name TEXT, start_ts TEXT, duration_s INTEGER, is_indoor INTEGER, "
+               "distance_m REAL, active_energy_kcal REAL, hr_avg REAL, hr_max REAL)")
+    db.execute("CREATE TABLE state_of_mind (id TEXT, kind TEXT, start_ts TEXT, valence REAL, classification TEXT)")
+    db.execute("CREATE TABLE mood_labels (som_id TEXT, label TEXT)")
+    db.execute("CREATE VIEW sleep_night_labels AS SELECT '2026-01-12' AS night, 'watch_died' AS issue")
+    for i, day in enumerate((9, 10, 12, 13, 14, 15)):
+        stamp = f"2026-01-{day:02d}"
+        db.execute("INSERT INTO health_quantity VALUES (?, 'Step Count', ?, 'count', 'Invented Watch')",
+                   (f"{stamp}T11:00:00Z", 5000 + 500 * i))
+        db.execute("INSERT INTO health_quantity VALUES (?, 'Apple Exercise Time', ?, 'min', 'Invented Watch')",
+                   (f"{stamp}T11:00:00Z", 20 + i))
+        db.execute("INSERT INTO health_quantity VALUES (?, 'Resting Heart Rate', ?, 'bpm', 'Invented Watch')",
+                   (f"{stamp}T07:00:00Z", 57 + i % 2))
+        db.execute("INSERT INTO health_heart_rate VALUES (?, 50, ?, 120, 'Invented Watch')", (f"{stamp}T11:30:00Z", 70 + i))
+        for stage, hours in (("Deep", 1.0), ("REM", 1.5), ("Core", 4.0 + 0.25 * i)):
+            db.execute("INSERT INTO health_sleep VALUES (?, ?, ?, ?, 'Invented Watch')",
+                       (f"{stamp}T00:00:00Z", f"{stamp}T07:00:00Z", stage, hours))
+    db.execute("INSERT INTO workouts VALUES ('w1', 'Invented walk', '2026-01-14T08:00:00Z', 2400, 0, 3200, 200, 101.4, 130)")
+    db.executemany("INSERT INTO state_of_mind VALUES (?, 'daily_mood', ?, ?, ?)",
+                   [("m1", "2026-01-13T20:00:00Z", 0.1, "neutral"), ("m2", "2026-01-14T20:00:00Z", 0.4, "slightly_pleasant")])
+    db.execute("INSERT INTO mood_labels VALUES ('m2', 'Calm')")
 
 
 class _Answer:
@@ -215,9 +260,11 @@ def ask(tmp_path, monkeypatch):
     db.execute("INSERT INTO ml_runs VALUES (1, 'feature_correlations', 'v1', '2026-01-15T02:00:00Z', "
                "'2026-01-15T02:01:00Z', 'success', 90, '{}', ?)", (json.dumps({"features": features}),))
     db.execute("INSERT INTO ml_feature_correlations VALUES (1, 'day_to_day', 0, 'sleep', 'steps', 90, 0.4, 0.2, 0.55, 1, 0)")
+    _health_rows(db)
     db.commit()
     db.close()
     monkeypatch.setattr(dashboard, "DB_PATH", str(path))
+    monkeypatch.setattr(dashboard, "_prefect_deployment_list", lambda: [])
     monkeypatch.setattr(dashboard, "WATCHDOG_IP", "watchdog.test")
     monkeypatch.setattr(api_v1, "datetime", _Fixed)
     monkeypatch.setattr(api_v1, "BACKUPS_KEPT_SECONDS", 0)
@@ -231,7 +278,10 @@ def ask(tmp_path, monkeypatch):
     client = dashboard.app.test_client()
     client.set_cookie(dashboard.COOKIE_NAME, signed_in())
 
-    def run(route, travelnet=TRAVELNET, summaries=(FINANCE, LOCATION, HEALTH), watchdog=WATCHDOG, trevor=TREVOR):
+    def run(route, travelnet=TRAVELNET, summaries=None, watchdog=WATCHDOG, trevor=TREVOR):
+        if summaries is None:
+            page = route.startswith("health_") and route != "health_cards"
+            summaries = (FINANCE, LOCATION, HEALTH_PAGE if page else HEALTH)
         for module, summary in zip((finance_hub, location_hub, health_hub), summaries):
             monkeypatch.setattr(module, "build_summary", lambda *a, _s=summary: _s)
 
@@ -354,6 +404,22 @@ def _check_shape(route, answer):
             "finance_sources": {"accounts", "sources"},
         }[route]
         assert set(answer) == {"generated_at", "unavailable", "line", "review_count"} | own
+        return
+    if route == "health_recover":
+        assert set(answer) == {"generated_at", "unavailable", "post"}
+        return
+    if route.startswith("health_") and route != "health_cards":
+        line = answer["line"]
+        assert line["status"] in STATUSES and line["text"]
+        assert isinstance(answer["review_count"], int) and isinstance(answer["gap_count"], int)
+        own = {
+            "health_today": {"date", "sleep", "steps", "steps_average", "heart_rate", "resting_heart_rate", "workouts"},
+            "health_trends": {"days", "ranges", "from", "to", "charts"},
+            "health_body": {"types", "workouts", "mood"},
+            "health_gaps": {"help", "filters", "gaps"},
+            "health_sources": {"sources", "metrics"},
+        }[route]
+        assert set(answer) == {"generated_at", "unavailable", "timezone", "line", "review_count", "gap_count"} | own
         return
     if route != "overview_cards":
         assert set(answer) == {"generated_at", "unavailable", "cards"}
