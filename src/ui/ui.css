@@ -416,3 +416,16 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-days polyline { fill: none; stroke: var(--tone); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .tn-parts { display: flex; gap: 2px; height: 14px; margin-top: var(--tn-3); border-radius: 4px; overflow: hidden; }
 .tn-parts span { flex-basis: 0; min-width: 2px; background: var(--tone); }
+
+/* Watchdog: one block per stretch of time. A failure is taller as well as red, so it does not depend on colour. */
+.tn-uptime { display: flex; align-items: flex-end; gap: 1px; height: 20px; margin: var(--tn-1) 0; }
+.tn-uptime > span { flex: 1; min-width: 0; height: 12px; border-radius: 2px; background: var(--tn-surface-2); }
+.tn-uptime > .tn-uptime-ok { background: var(--tn-green); }
+.tn-uptime > .tn-uptime-bad { height: 20px; background: var(--tn-red); }
+.tn-saved { filter: grayscale(1); }
+.tn-log { height: 360px; overflow: auto; margin-top: var(--tn-3); padding: var(--tn-3); border-radius: var(--tn-radius-control); background: var(--tn-surface-2); font: var(--tn-footnote)/1.5 ui-monospace, Menlo, monospace; white-space: pre; }
+.tn-log-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tn-log-time { color: var(--tn-text-2); margin-right: var(--tn-2); }
+.tn-check-now { display: flex; align-items: center; gap: var(--tn-2); }
+.tn-check-now small { font-size: var(--tn-footnote); color: var(--tn-text-2); }
+.tn-foot + .tn-bars, .tn-foot + .tn-chips { margin-top: var(--tn-3); }

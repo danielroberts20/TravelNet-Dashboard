@@ -8,7 +8,7 @@ import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
 import { useTime } from '../contexts/TimeContext'
 import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
-import WatchdogCard from '../components/overview/WatchdogCard'
+import WatchdogLine from '../components/overview/WatchdogLine'
 import Collapsible from '../components/overview/Collapsible'
 
 const API_LIMITS = { 'exchangerate.host': 100, 'open-meteo': 300000 }
@@ -163,7 +163,6 @@ export default function SystemStatus() {
   const { fmt } = useTime()
   const [status,     setStatus]     = useState(null)
   const [backups,    setBackups]    = useState(null)
-  const [watchdog,   setWatchdog]   = useState(null)
   const [sysHealth,  setSysHealth]  = useState(null)
   const [fetchError, setFetchError] = useState(null)
   const [openaiBudget, setOpenaiBudget] = useState(null)
@@ -172,16 +171,12 @@ export default function SystemStatus() {
     apiJson('/api/overview').then(setOverview).catch(() => setFetchError('Failed to load overview data'))
     apiJson('/api/status').then(setStatus).catch(() => setFetchError('Failed to load status data'))
     apiJson('/api/backups').then(setBackups).catch(() => setFetchError('Failed to load backup data'))
-    apiJson('/api/watchdog/status').then(setWatchdog).catch(() => {})
     apiJson('/api/system-health').then(setSysHealth).catch(() => {})
     apiJson('/api/openai/budget').then(setOpenaiBudget).catch(() => {})
-    const wdInterval = setInterval(() => {
-      apiJson('/api/watchdog/status').then(setWatchdog).catch(() => {})
-    }, 60000)
     const healthInterval = setInterval(() => {
       apiJson('/api/system-health').then(setSysHealth).catch(() => {})
     }, 5000)
-    return () => { clearInterval(wdInterval); clearInterval(healthInterval) }
+    return () => clearInterval(healthInterval)
   }, [])
 
   const h  = sysHealth || overview?.health || {}
@@ -208,7 +203,7 @@ export default function SystemStatus() {
       <div className="grid grid-2" style={{ marginBottom: '24px', alignItems: 'start' }}>
         <div id="watchdog">
           <div style={{ marginBottom: '8px' }}><span className="card-title">Watchdog</span></div>
-          <WatchdogCard watchdog={watchdog} />
+          <WatchdogLine />
         </div>
         <div>
           <div style={{ marginBottom:'8px', display:'flex', alignItems:'center', gap:'12px' }}>

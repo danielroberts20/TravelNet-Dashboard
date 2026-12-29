@@ -37,6 +37,7 @@ import health_hub
 import location_hub
 import location_ml
 import location_track
+import watchdog_page
 import write_log
 from device_sessions import StoreUnavailable
 from plain_errors import plain, upstream_message
@@ -3157,6 +3158,17 @@ def _watchdog_json():
     return requests.get(f"http://{WATCHDOG_IP}:9001/status", timeout=5).json()
 
 
+def _watchdog_read(path):
+    """One of the Watchdog's own pages of facts, read with the read-only key; raises when it cannot be read."""
+    if not WATCHDOG_IP:
+        raise RuntimeError("no Watchdog is set up")
+    resp = requests.get(f"http://{WATCHDOG_IP}:9001{path}", timeout=3,
+                        headers={"Authorization": f"Bearer {WATCHDOG_READ_TOKEN}"} if WATCHDOG_READ_TOKEN else {})
+    if not resp.ok:
+        raise RuntimeError(f"the Watchdog answered {resp.status_code}")
+    return resp.json()
+
+
 def _trevor_json(path, params):
     """Trevor's parsed answer; raises when it cannot be reached or refuses."""
     resp = requests.get(f"{TREVOR_URL}{path}", headers=trevor_headers(), params=params, timeout=8)
@@ -3188,7 +3200,8 @@ def _disk_pct(path):
 # The versioned routes, in api_v1.py (its docstring holds their rules).
 api_v1.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required,
                 travelnet=_travelnet_json, watchdog=_watchdog_json, server_checks=_server_checks, trevor=_trevor_json,
-                deployments=_prefect_deployment_list)
+                deployments=_prefect_deployment_list, watchdog_source=watchdog_page.Source(
+                    _watchdog_read, os.path.join(os.environ.get("DASHBOARD_STATE_DIR", "/state"), "watchdog.json")))
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")

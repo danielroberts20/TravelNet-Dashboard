@@ -54,6 +54,7 @@ addresses:
   - /insights/models
   - /system
   - /system/status
+  - /system/watchdog
   - /system/schedule
   - /system/logs
   - /system/backups
@@ -70,6 +71,7 @@ not_called:
   - GET /<path:path>
   - GET /assets/<path:filename>
   - GET /healthz
+  - GET /api/watchdog/status       # the pages use /api/v1/system/watchdog; kept for older clients
   - GET /manifest.json
   - GET /sw.js
   # Built at run time (.../thumb and .../full); the Journal photos marks cover it
@@ -147,8 +149,8 @@ features:
     marks: [Attention, AreaCard, BriefCard, FailuresCard, Explain]
   - page: System, Status
     name: Watchdog, server status, CPU, memory, disks, temperatures, OpenAI credit with balance updates
-    routes: [GET /api/overview, GET /api/backups, GET /api/watchdog/status, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
-    marks: [WatchdogCard, temperature]
+    routes: [GET /api/overview, GET /api/backups, GET /api/v1/system/watchdog, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
+    marks: [WatchdogLine, temperature]
   - page: System, Status
     name: Database tables and recent log events
     routes: [GET /api/overview]
@@ -354,6 +356,14 @@ features:
     name: Values, overrides, reset to default, categories editor, restart reminder
     routes: [GET /api/config, POST /api/config, "DELETE /api/config/<key>", POST /api/restart]
     marks: [TransactionCategoriesModal, needsRestart, RestartModal]
+  - page: System, Watchdog
+    name: Verdict, checks with uptime, incidents, recovery, the Pi from outside, new data, certificates, own health, action history, settings, last saved answer
+    routes: [GET /api/v1/system/watchdog]
+    marks: [tn-uptime, incidents, saved_at, recovery, certificates]
+  - page: System, Watchdog
+    name: Log with level and text filters, follow, wrap and download
+    routes: [GET /api/v1/system/watchdog/log]
+    marks: [LogCard, filterLog, watchdog-log.txt]
   - page: Watchdog link
     name: Opens the Watchdog's own page
     routes: [GET /api/links]

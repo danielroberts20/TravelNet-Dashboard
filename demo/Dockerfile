@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py access_check.py device_sessions.py explain_why.py finance_hub.py finance_pages.py location_hub.py health_hub.py health_pages.py location_ml.py insights.py insights_page.py correlations.py location_track.py status_cards.py today_page.py api_v1.py review_inbox.py plain_errors.py write_log.py ./
+COPY app.py access_check.py device_sessions.py explain_why.py finance_hub.py finance_pages.py location_hub.py health_hub.py health_pages.py location_ml.py insights.py insights_page.py correlations.py location_track.py status_cards.py today_page.py api_v1.py review_inbox.py plain_errors.py watchdog_page.py write_log.py ./
 COPY templates/ ./templates/
 # app.py reads the offline page at start, to allow its script in the content policy.
 COPY static/fallback.html ./static/
