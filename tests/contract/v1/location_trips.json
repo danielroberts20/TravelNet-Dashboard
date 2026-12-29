@@ -130,7 +130,7 @@
     }
   ],
   "line": {
-    "link": "/location/quality",
+    "link": "/system/data?area=location",
     "status": "warn",
     "text": "5 places waiting for an address"
   },

@@ -6,7 +6,6 @@ const tabs = (reviewCount) => [
   { to: '/finance/spending', label: 'Spending' },
   { to: '/finance/transactions', label: 'Transactions' },
   { to: '/finance/merchants', label: 'Merchants' },
-  { to: '/finance/sources', label: 'Sources' },
   { to: '/review?area=finance', label: 'Review', badge: reviewCount },
 ]
 

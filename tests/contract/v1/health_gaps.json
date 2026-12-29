@@ -63,7 +63,7 @@
   "generated_at": "2026-01-15T12:00:00Z",
   "help": "A gap is a stretch where a measurement stopped arriving. Run a manual Health Auto Export for the range shown, then choose Mark exported: the next daily check looks again and marks it resolved, or unrecoverable if the data is not there.",
   "line": {
-    "link": "/health/gaps",
+    "link": "/system/data?area=health&open=gaps",
     "status": "warn",
     "text": "1 data gap open"
   },

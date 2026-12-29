@@ -5,12 +5,13 @@ no database, no network. api_v1.py serves them; its docstring lists the shapes.
 """
 
 from datetime import timedelta
+import re
 
 from status_cards import (BAD, OK, UNKNOWN, WARN, _ago, _backup_info, _days_until, _freshness, _is_stale, _moment,
                           _plural, backups_card, bank_api, fx, manual_uploads)
 
 _RANK = {BAD: 3, WARN: 2, UNKNOWN: 1, OK: 0}
-SOURCES_PAGE = "/finance/sources"
+SOURCES_PAGE = "/system/data?area=finance"
 
 
 def money(n, currency="GBP"):
@@ -257,6 +258,14 @@ def merchants(s, rules, unnamed, backups, now):
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
+_SECRET = re.compile(r"https?://\S+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{13,}\b"
+                     r"|\b(?=[A-Za-z_]*\d)(?=\d*[A-Za-z_])[A-Za-z0-9_]{12,}\b|\b\d{6,}\b")
+
+
+def _clean_error(text):
+    return _SECRET.sub("…", str(text)) if text else None
+
+
 def _account(a, now):
     mode = a.get("mode") or "off"
     days = _days_until(a.get("consent_renewal_due"), now)
@@ -277,7 +286,7 @@ def _account(a, now):
         consent = (WARN if days <= 14 else OK, f"Consent renews in {_plural(days, 'day')}")
     return {
         "id": str(a["id"]), "title": name, "kind": kind, "sandbox": bool(a.get("sandbox")), "mode": mode,
-        "status": state[0], "status_label": state[1], "error": a.get("last_error") or None,
+        "status": state[0], "status_label": state[1], "error": _clean_error(a.get("last_error")),
         "synced": None if mode == "off" else _ago(a.get("last_sync_at"), now),
         "newest_day": _day(a.get("shadow_last_txn")), "shadow_rows": a.get("shadow_rows") or 0,
         "consent": consent[1], "consent_status": consent[0],

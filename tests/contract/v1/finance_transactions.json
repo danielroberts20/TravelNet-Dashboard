@@ -167,7 +167,7 @@
     }
   ],
   "line": {
-    "link": "/finance/sources",
+    "link": "/system/data?area=finance",
     "status": "bad",
     "text": "Backups: 1 of 5 stale, and 2 more"
   },

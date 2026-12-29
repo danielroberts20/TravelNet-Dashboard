@@ -27,6 +27,7 @@ const DesignSample  = lazyPage(() => import('./pages/DesignSample'))
 const Review        = lazyPage(() => import('./pages/Review'))
 const System        = lazyPage(() => import('./pages/System'))
 const Watchdog      = lazyPage(() => import('./pages/Watchdog'))
+const DataHealth    = lazyPage(() => import('./pages/system/DataHealth'))
 
 // The real build renders the routes directly; the demo build puts its start screen and session banner around them.
 const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="/system"                 element={<System />} />
           <Route path="/system/status"          element={<Status />} />
           <Route path="/system/watchdog"        element={<Watchdog />} />
+          <Route path="/system/data"            element={<DataHealth />} />
           <Route path="/system/automation/:tab?" element={<Automation />} />
           <Route path="/system/backups"         element={<Backups />} />
           <Route path="/system/db"              element={<Database />} />
@@ -68,6 +70,10 @@ export default function App() {
           <Route path="/system/codex"           element={<Codex />} />
           {/* Old addresses */}
           <Route path="/location/live"   element={<Moved to="/location/now" />} />
+          <Route path="/location/quality" element={<Navigate to="/system/data?area=location&open=gps" replace />} />
+          <Route path="/health/gaps"     element={<Navigate to="/system/data?area=health&open=gaps" replace />} />
+          <Route path="/health/sources"  element={<Navigate to="/system/data?area=health&open=health" replace />} />
+          <Route path="/finance/sources" element={<Navigate to="/system/data?area=finance" replace />} />
           <Route path="/ml"              element={<Moved to="/insights" />} />
           <Route path="/system/schedule" element={<Moved to="/system/automation" />} />
           <Route path="/system/logs"     element={<Moved to="/system/automation/logs" />} />

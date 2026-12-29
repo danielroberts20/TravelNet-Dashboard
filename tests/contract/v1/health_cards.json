@@ -5,7 +5,7 @@
       "headline": "30m ago",
       "key": "sync",
       "label": "Last data",
-      "link": "/health/sources",
+      "link": "/system/data?area=health&open=health",
       "status": "ok"
     },
     {
@@ -21,7 +21,7 @@
       "headline": "1 open",
       "key": "gaps",
       "label": "Data gaps",
-      "link": "/health/gaps",
+      "link": "/system/data?area=health&open=gaps",
       "status": "warn"
     },
     {

@@ -95,6 +95,15 @@ System pages (built in system_pages.py). The buttons post to the older routes (/
       ui_url}|null}
 - GET /api/v1/system/digest    {line, empty_text, rows: [{id, at, level, status|null, logger, message}]}
 
+System, Data health (built in data_health.py). The gap buttons post to the older /api/health/gaps routes:
+
+- GET /api/v1/data-health          {rows: [{key, area, name, status, status_label, arrived_at, arrived, problem, note,
+                                    todo: {text, link|null}|null, detail}], worst first;
+                                    areas: [{key, label, verdict: {status, text}}], waiting: [{key, area, text, link}]}
+- GET /api/v1/data-health/location {gaps_title, gaps_summary, gaps: [{at, length, reason, tone}], days_title,
+                                    days: [{day, values, text}], noise_title, noise_summary, noise: [{label, value}],
+                                    backlog, unnamed: [{id, near, detail}]}
+
 Location pages:
 
 - GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
@@ -177,6 +186,7 @@ from urllib.parse import urlencode
 
 from flask import jsonify, request  # type: ignore
 
+import data_health
 import finance_hub
 import finance_pages
 import health_hub
@@ -320,6 +330,42 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
     @login_required
     def v1_finance_sources():
         return finance_page(lambda _conn, s, backup, now, _: finance_pages.sources(s, backup, now))
+
+    @app.route("/api/v1/data-health")
+    @login_required
+    def v1_data_health():
+        try:
+            now = now_utc()
+            unavailable = []
+            got = fetch({"status": lambda: travelnet("/metadata/status", 5), "backups": backups, "watchdog": watchdog},
+                        unavailable)
+            for name, build in (("location", location_hub.build_summary), ("health", health_hub.build_summary),
+                                ("finance", finance_hub.build_summary)):
+                try:
+                    got[name] = (summary(build, now) if name != "finance" else finance_summary())
+                except Exception:
+                    app.logger.warning("Data health: %s could not be read", name, exc_info=True)
+                    got[name] = None
+                    unavailable.append(name)
+            return answer(now, unavailable, **data_health.page(now=now, unavailable=unavailable, **got))
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    def finance_summary():
+        conn = get_db()
+        try:
+            return finance_hub.build_summary(conn, table_exists)
+        finally:
+            conn.close()
+
+    @app.route("/api/v1/data-health/location")
+    @login_required
+    def v1_data_health_location():
+        try:
+            now = now_utc()
+            return answer(now, [], **data_health.location_detail(summary(location_hub.build_quality, now)))
+        except Exception as e:
+            return jsonify({"error": plain(e)}), 500
 
     def location_page(build):
         try:

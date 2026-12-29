@@ -14,7 +14,6 @@ const TABS = [
   { key: 'spending', label: 'Spending' },
   { key: 'transactions', label: 'Transactions' },
   { key: 'merchants', label: 'Merchants' },
-  { key: 'sources', label: 'Sources' },
   { key: 'review', label: 'Review', to: '/review?area=finance' },
 ]
 

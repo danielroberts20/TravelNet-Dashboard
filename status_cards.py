@@ -162,6 +162,15 @@ def manual_uploads(sources, backups, now):
     return _card(OK if known else UNKNOWN, "Up to date", f"last upload {_ago(newest, now)}")
 
 
+def _day_month(value):
+    """"6 Dec" for a stored date or moment."""
+    t = _epoch(value)
+    if t is None:
+        return str(value or "")
+    d = datetime.fromtimestamp(t, timezone.utc)
+    return f"{d.day} {d:%b}"
+
+
 def backups_card(backups):
     """Every database and upload backup the Backups answer lists. None means it could not be read."""
     if backups is None:
@@ -267,7 +276,7 @@ def location_line(s, now):
     status, text = problems[0]
     if len(problems) > 1:
         text += f", and {len(problems) - 1} more"
-    return {"status": status, "text": text, "link": "/location/quality"}
+    return {"status": status, "text": text, "link": "/system/data?area=location"}
 
 
 def _moment(ts):
@@ -429,8 +438,8 @@ def mood(m, now):
 
 def finance_cards(s, backups, now):
     return [
-        _place("bank", "Bank API", bank_api(s.get("accounts"), now), "/finance/sources"),
-        _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/finance/sources"),
+        _place("bank", "Bank API", bank_api(s.get("accounts"), now), "/system/data?area=finance&open=bank"),
+        _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/system/data?area=finance&open=uploads"),
         _place("backups", "Backups", backups_card(backups), "/system/backups"),
         _place("fx", "FX rates", fx(s.get("fx_latest"), backups)),
         _place("cat", "Categoriser", categoriser(s.get("categoriser")), "/review?area=finance&kind=category_check"),
@@ -442,19 +451,19 @@ def location_cards(s, now):
     return [
         _place("fix", "Last fix", last_fix(s.get("latest"), now), "/location/now"),
         _place("points", "Fixes today", fixes_today(s.get("points_today"), s.get("source_mix_7d"), now),
-               "/location/quality"),
+               "/system/data?area=location&open=gps"),
         _place("where", "Where", where(s.get("country"), s.get("timezone"), s.get("places")), "/location/trips"),
-        _place("geo", "Address lookups", geocode(s.get("geocode_backlog")), "/location/quality"),
-        _place("unnamed", "Places", unnamed_places(s.get("places")), "/location/quality"),
+        _place("geo", "Address lookups", geocode(s.get("geocode_backlog")), "/system/data?area=location&open=geo"),
+        _place("unnamed", "Places", unnamed_places(s.get("places")), "/system/data?area=location&open=places"),
         _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=location"),
     ]
 
 
 def health_cards(s, now):
     return [
-        _place("sync", "Last data", health_sync(s.get("latest"), now), "/health/sources"),
+        _place("sync", "Last data", health_sync(s.get("latest"), now), "/system/data?area=health&open=health"),
         _place("sleep", "Sleep last night", sleep((s.get("today") or {}).get("sleep")), "/health/trends"),
-        _place("gaps", "Data gaps", data_gaps(s.get("gaps")), "/health/gaps"),
+        _place("gaps", "Data gaps", data_gaps(s.get("gaps")), "/system/data?area=health&open=gaps"),
         _place("workouts", "Workouts", workouts(s.get("workouts"), now), "/health/body"),
         _place("mood", "Mood", mood(s.get("mood"), now), "/health/body"),
         _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=health"),
@@ -493,22 +502,37 @@ _UPLOAD_LABELS = (
 )
 
 
-def _upload_limit_days(key, backups):
-    """Transactions come from manual monthly exports, so they use the longest of those limits."""
+def upload_limit_hours(key, backups):
+    """How long a stream may go without an upload. Transactions come from manual monthly exports, so they use the
+    longest of those limits; a stream with no limit of its own gets 48 hours."""
     by = (backups or {}).get("stale_days_by_source") or {}
+    days = None
     if key == "fx_rates":
-        return by.get("fx")
-    if key == "transactions":
-        return max(by.get("revolut") or 0, by.get("wise") or 0, by.get("commbank") or 0) or 35
-    return None
+        days = by.get("fx")
+    elif key == "transactions":
+        days = max(by.get("revolut") or 0, by.get("wise") or 0, by.get("commbank") or 0) or 35
+    return days * 24 if days else 48
 
 
-def _upload_overdue(ts, limit_days, now):
-    """Past the source's own limit, or past 48 hours without one. No upload at all counts."""
+def upload_overdue(ts, limit_hours, now):
+    """No upload at all counts."""
     t = _epoch(ts)
     if t is None:
         return True
-    return now.timestamp() - t > (limit_days * _DAY if limit_days else 48 * _HOUR)
+    return now.timestamp() - t > limit_hours * _HOUR
+
+
+def stale_backups(backups):
+    """The names of the backups TravelNet says are stale, in the words Today uses."""
+    if backups is None:
+        return []
+    local = backups.get("local") or {}
+    location = local.get("location") or {}
+    rows = (("database", local.get("db")), ("remote database", backups.get("remote")), ("health", local.get("health")),
+            ("workouts", local.get("workouts")), ("Shortcuts location", location.get("shortcut")),
+            ("Overland location", location.get("overland")), ("Revolut", local.get("revolut")),
+            ("Wise", local.get("wise")), ("FX", local.get("fx")))
+    return [name for name, info in rows if info is not None and _is_stale(info)]
 
 
 def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=None, now):
@@ -523,23 +547,16 @@ def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=Non
     if watchdog:
         add("watchdog", watchdog["severity"], watchdog["text"], "/system/watchdog")
 
-    if backups is not None:
-        local = backups.get("local") or {}
-        location = local.get("location") or {}
-        rows = (("database", local.get("db")), ("remote database", backups.get("remote")), ("health", local.get("health")),
-                ("workouts", local.get("workouts")), ("Shortcuts location", location.get("shortcut")),
-                ("Overland location", location.get("overland")), ("Revolut", local.get("revolut")),
-                ("Wise", local.get("wise")), ("FX", local.get("fx")))
-        stale = [name for name, info in rows if info is not None and _is_stale(info)]
-        if stale:
-            add("backups", BAD, f"Stale backups: {', '.join(stale)}", "/system/backups")
+    stale = stale_backups(backups)
+    if stale:
+        add("backups", BAD, f"Stale backups: {', '.join(stale)}", "/system/backups")
 
     last = (status or {}).get("last_upload")
     if last:
         stale = [label for key, label in _UPLOAD_LABELS
-                 if key in last and _upload_overdue(last[key], _upload_limit_days(key, backups), now)]
+                 if key in last and upload_overdue(last[key], upload_limit_hours(key, backups), now)]
         if stale:
-            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/system/backups")
+            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/system/data")
 
     def recent_error(row):
         if (row.get("levelname") or row.get("level") or "") not in ("ERROR", "CRITICAL"):

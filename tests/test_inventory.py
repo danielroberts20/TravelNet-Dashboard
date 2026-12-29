@@ -99,6 +99,9 @@ def test_every_web_address_still_opens():
     assert not missing, f"web addresses that no longer open: {missing}"
 
     # A hub tab is one route with a variable part, so its tab keys are checked on their own.
-    tabs = {a.split("/")[2] for a in INVENTORY["addresses"] if a.count("/") == 2 and not a.startswith(("/db/", "/system/"))}
+    # An address with a route of its own (a redirect from a tab that moved) is not a tab any more.
+    own = set(re.findall(r"""<Route\s+path=["']([^"']+)["']""", WEB))
+    tabs = {a.split("/")[2] for a in INVENTORY["addresses"]
+            if a.count("/") == 2 and a not in own and not a.startswith(("/db/", "/system/"))}
     gone = [t for t in sorted(tabs) if not re.search(rf"""['"]{t}['"]""", WEB)]
     assert not gone, f"hub tabs gone: {gone}"

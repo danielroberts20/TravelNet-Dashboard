@@ -32,7 +32,7 @@
           "headline": "1 live · 1 shadow",
           "key": "bank",
           "label": "Bank API",
-          "link": "/finance/sources",
+          "link": "/system/data?area=finance&open=bank",
           "status": "warn"
         },
         {
@@ -40,7 +40,7 @@
           "headline": "1 stale",
           "key": "uploads",
           "label": "Manual uploads",
-          "link": "/finance/sources",
+          "link": "/system/data?area=finance&open=uploads",
           "status": "warn"
         },
         {
@@ -112,7 +112,7 @@
           "headline": "5 waiting",
           "key": "geo",
           "label": "Address lookups",
-          "link": "/location/quality",
+          "link": "/system/data?area=location&open=geo",
           "status": "warn"
         },
         {
@@ -160,7 +160,7 @@
           "headline": "30m ago",
           "key": "sync",
           "label": "Last data",
-          "link": "/health/sources",
+          "link": "/system/data?area=health&open=health",
           "status": "ok"
         },
         {
@@ -176,7 +176,7 @@
           "headline": "1 open",
           "key": "gaps",
           "label": "Data gaps",
-          "link": "/health/gaps",
+          "link": "/system/data?area=health&open=gaps",
           "status": "warn"
         },
         {
@@ -208,7 +208,7 @@
     },
     {
       "key": "uploads",
-      "link": "/system/backups",
+      "link": "/system/data",
       "severity": "warn",
       "text": "No recent upload: Location (Overland), Workouts"
     },

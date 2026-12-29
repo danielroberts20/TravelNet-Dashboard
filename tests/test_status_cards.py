@@ -164,7 +164,7 @@ def test_the_location_line_is_quiet_when_all_is_well():
 def test_the_location_line_names_the_worst_problem_and_counts_the_rest():
     s = {"latest": {"timestamp": ago(30), "source": "overland"}, "points_today": {"total": 0}, "geocode_backlog": 3}
     line = sc.location_line(s, NOW)
-    assert line["status"] == "bad" and line["link"] == "/location/quality"
+    assert line["status"] == "bad" and line["link"] == "/system/data?area=location"
     assert line["text"] == "No location since 1d ago, and 1 more"
 
 

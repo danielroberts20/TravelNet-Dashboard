@@ -1,11 +1,10 @@
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import MerchantsPage from './finance/MerchantsPage'
 import OldTabs from './finance/OldTabs'
-import SourcesPage from './finance/SourcesPage'
 import SpendingPage from './finance/SpendingPage'
 import TransactionsPage from './finance/TransactionsPage'
 
-const PAGES = { spending: SpendingPage, transactions: TransactionsPage, merchants: MerchantsPage, sources: SourcesPage }
+const PAGES = { spending: SpendingPage, transactions: TransactionsPage, merchants: MerchantsPage }
 // The old addresses of two sections.
 const RENAMED = Object.fromEntries([['overview', 'spending'], ['names', 'merchants']])
 // Review and the category check moved into the Review inbox. The old tabs stay behind ?old=1 for now.
@@ -13,7 +12,7 @@ const IN_REVIEW = { review: '/review?area=finance', categories: '/review?area=fi
 
 /**
  * Finance: where the money is going (Spending), every transaction (Transactions), the names given to merchants
- * (Merchants) and where the data comes from (Sources).
+ * (Merchants). Where the data comes from is in System, Data health.
  */
 export default function Finance() {
   const { tab } = useParams()

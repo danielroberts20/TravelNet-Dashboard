@@ -570,7 +570,7 @@ def _check_shape(route, answer):
     if route.startswith("finance_") and route != "finance_cards":
         line = answer["line"]
         assert line["status"] in STATUSES and line["text"] and isinstance(answer["review_count"], int)
-        assert line["link"] is None or line["link"] == "/finance/sources"
+        assert line["link"] is None or line["link"] == "/system/data?area=finance"
         own = {
             "finance_spending": {"days", "spent", "overall", "tiles", "daily", "peak", "categories", "merchants", "story"},
             "finance_transactions": {"filters", "items", "total", "range_text", "newer_offset", "older_offset", "notes"},

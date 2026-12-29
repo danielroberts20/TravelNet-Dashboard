@@ -4,8 +4,6 @@ const tabs = (data) => [
   { to: '/health/today', label: 'Today' },
   { to: '/health/trends', label: 'Trends' },
   { to: '/health/body', label: 'Workouts and mood' },
-  { to: '/health/gaps', label: 'Coverage and gaps', badge: data?.gap_count },
-  { to: '/health/sources', label: 'Sources' },
   { to: '/review?area=health', label: 'Review', badge: data?.review_count },
 ]
 

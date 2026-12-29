@@ -167,9 +167,9 @@ a.tn-row { color: inherit; text-decoration: none; }
 /* Insight: one sentence, one picture, then how sure */
 .tn-insight-sentence { font-size: var(--tn-title-3); font-weight: 600; margin-bottom: var(--tn-4); }
 .tn-how { margin-top: var(--tn-3); border-top: 1px solid var(--tn-separator); font-size: var(--tn-subhead); }
-.tn-how summary { min-height: var(--tn-touch); display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: var(--tn-blue-text); list-style: none; }
-.tn-how summary::-webkit-details-marker { display: none; }
-.tn-how[open] summary .tn-chevron { rotate: 90deg; }
+.tn-how > summary { min-height: var(--tn-touch); display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: var(--tn-blue-text); list-style: none; }
+.tn-how > summary::-webkit-details-marker { display: none; }
+.tn-how[open] > summary .tn-chevron { rotate: 90deg; }
 .tn-how p { color: var(--tn-text-2); }
 .tn-how-note { margin-left: var(--tn-2); color: var(--tn-text-2); }
 .tn-how > :last-child { padding-bottom: var(--tn-2); }
@@ -471,3 +471,12 @@ a.tn-row { color: inherit; text-decoration: none; }
 /* Automation: a job is a block that opens its last run, beside its Run button */
 .tn-job { display: flex; align-items: center; gap: var(--tn-3); }
 .tn-job-main { flex: 1; min-width: 0; min-height: var(--tn-touch); display: flex; flex-direction: column; align-items: flex-start; gap: var(--tn-1); padding: 0; background: none; border: 0; text-align: left; overflow-wrap: anywhere; }
+
+/* A source on System, Data health: a row that opens to its detail. */
+.tn-sources > * + * { border-top: 1px solid var(--tn-separator); }
+.tn-source > summary { display: flex; align-items: center; gap: var(--tn-3); min-height: 60px; padding: var(--tn-2) 0; cursor: pointer; list-style: none; }
+.tn-source > summary::-webkit-details-marker { display: none; }
+.tn-source[open] > summary > .tn-chevron { rotate: 90deg; }
+.tn-source-name { display: block; font-weight: 600; }
+.tn-source-body { display: flex; flex-direction: column; gap: var(--tn-3); padding-bottom: var(--tn-4); }
+.tn-card > .tn-how:only-child { border-top: 0; margin-top: 0; padding-top: 0; }
