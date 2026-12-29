@@ -184,12 +184,19 @@
       "value": "£52.50"
     }
   ],
+  "overall": {
+    "after": "£750.00",
+    "paid_back": "£150.00",
+    "since": "2025-12-01",
+    "spent": "£900.00"
+  },
   "peak": {
     "day": "2026-01-12",
     "text": "£40.00"
   },
   "review_count": 2,
   "spent": {
+    "after": "£40.50 after paybacks",
     "label": "Spent in 30 days",
     "note": "About £1.75 a day",
     "value": "£52.50"

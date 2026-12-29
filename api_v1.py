@@ -57,7 +57,8 @@ Location pages:
 Finance pages (built in finance_pages.py). Each also answers {line, review_count}. Money is sent as text ready to
 show; a ``day`` is a plain date; ``status`` words are those of rule 5.
 
-- GET /api/v1/finance/spending      {days, spent: {label, value, note}, tiles: [{key, label, value, note, since}],
+- GET /api/v1/finance/spending      {days, spent: {label, value, note, after: text|null},
+                                     overall: {since, spent, paid_back, after}|null, tiles: [{key, label, value, note, since}],
                                      daily: [{day, gbp, text}], peak: {day, text}|null,
                                      categories: [{label, count, value, share}], merchants: [{name, count, value}],
                                      story: {week_to, made_ago, summary, reasons: [text], uncertainty}|null}

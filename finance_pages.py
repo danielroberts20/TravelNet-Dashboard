@@ -105,10 +105,20 @@ def _daily(s, days, now):
     return [{"day": day, "gbp": spent.get(day, 0), "text": money(spent.get(day, 0))} for day in sorted(every)]
 
 
+def _overall(s):
+    """Spending since the first transaction, before and after what friends and shops paid back. None without any."""
+    o = s.get("overall") or {}
+    if not o.get("spent"):
+        return None
+    back = o.get("paid_back") or 0
+    return {"since": _day(o.get("first")), "spent": money(o["spent"]), "paid_back": money(back),
+            "after": money(o["spent"] - back)}
+
+
 def spending(s, trevor_story, backups, now):
     days = s.get("spend_days") or 30
     window, totals, names = s.get("window") or {}, s.get("totals") or {}, s.get("names") or {}
-    spent = window.get("spent") or 0
+    spent, back = window.get("spent") or 0, window.get("paid_back") or 0
     daily = _daily(s, days, now)
     peak = max(daily, key=lambda d: d["gbp"], default=None)
     categories = s.get("spend_by_category") or []
@@ -116,7 +126,9 @@ def spending(s, trevor_story, backups, now):
     return {
         **_head(s, backups, now),
         "days": days,
-        "spent": {"label": f"Spent in {days} days", "value": money(spent), "note": f"About {money(spent / days)} a day"},
+        "spent": {"label": f"Spent in {days} days", "value": money(spent), "note": f"About {money(spent / days)} a day",
+                  "after": f"{money(spent - back)} after paybacks" if back else None},
+        "overall": _overall(s),
         "tiles": [
             {"key": "received", "label": f"Received in {days} days", "value": money(window.get("received") or 0),
              "note": "Not counting your own transfers", "since": None},

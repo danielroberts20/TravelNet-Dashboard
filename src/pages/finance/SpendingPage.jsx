@@ -26,6 +26,7 @@ export default function SpendingPage() {
             <div className="tn-stat-label">{data.spent.label}</div>
             <div className="tn-big">{data.spent.value}</div>
             <div className="tn-foot">{data.spent.note}</div>
+            {data.spent.after && <div className="tn-foot">{data.spent.after}</div>}
             <Line tone="green" values={data.daily.map((d) => d.gbp)} label="Spending on each day" />
             <div className="tn-ends">
               <span>{dayLabel(data.daily[0]?.day)}</span>
@@ -33,6 +34,16 @@ export default function SpendingPage() {
             </div>
             {data.peak && <p className="tn-foot">Most in one day: {data.peak.text} on {dayLabel(data.peak.day)}</p>}
           </Card>
+
+          {data.overall && (
+            <Card title={`Since ${dayLabel(data.overall.since)}`}>
+              <div className="tn-rows">
+                <Row title="Spent" value={data.overall.spent} />
+                <Row title="Paid back" sub="By friends, and refunds" value={data.overall.paid_back} />
+                <Row title="After paybacks" value={data.overall.after} />
+              </div>
+            </Card>
+          )}
 
           {data.story && (
             <Card title="Trevor’s weekly story">

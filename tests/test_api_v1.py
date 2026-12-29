@@ -44,7 +44,8 @@ FINANCE = {
     "sources": [{"source": "revolut", "rows": 3, "last_txn": "2026-01-15T09:00:00Z", "uploads": 2, "last_upload": "2026-01-10T00:00:00Z"},
                 {"source": "wise_usd", "uploads": 1, "last_upload": "2026-01-01T00:00:00Z"}],
     "fx_latest": "2026-01-14",
-    "spend_days": 30, "window": {"spent": 52.5, "received": 120.0},
+    "spend_days": 30, "window": {"spent": 52.5, "received": 120.0, "paid_back": 12.0},
+    "overall": {"spent": 900.0, "paid_back": 150.0, "first": "2025-12-01T09:00:00Z"},
     "totals": {"n": 3, "first": "2025-12-01T09:00:00Z", "last": "2026-01-15T09:00:00Z"},
     "daily_spend": [{"day": "2026-01-12", "gbp": 40.0}, {"day": "2026-01-15", "gbp": 12.5}],
     "spend_by_category": [{"category": "Food", "gbp": 40.0, "n": 1}, {"category": "Uncategorised", "gbp": 12.5, "n": 1}],
@@ -398,7 +399,7 @@ def _check_shape(route, answer):
         assert line["status"] in STATUSES and line["text"] and isinstance(answer["review_count"], int)
         assert line["link"] is None or line["link"] == "/finance/sources"
         own = {
-            "finance_spending": {"days", "spent", "tiles", "daily", "peak", "categories", "merchants", "story"},
+            "finance_spending": {"days", "spent", "overall", "tiles", "daily", "peak", "categories", "merchants", "story"},
             "finance_transactions": {"filters", "items", "total", "range_text", "newer_offset", "older_offset", "notes"},
             "finance_merchants": {"rules", "unnamed"},
             "finance_sources": {"accounts", "sources"},

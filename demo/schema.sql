@@ -32,6 +32,20 @@ CREATE TABLE bank_accounts (
         UNIQUE(provider, external_id)
     );
 
+CREATE TABLE bank_balance_checks (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        bank_account_id  INTEGER NOT NULL REFERENCES bank_accounts(id),
+        checked_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        mode             TEXT NOT NULL,              -- shadow (staging rows) or live (ledger rows)
+        balance          REAL NOT NULL,              -- what the bank shows
+        pending          REAL NOT NULL,              -- payments not booked yet, already in the balance
+        rows_total       REAL NOT NULL,              -- the sum of our rows for the account
+        opening          REAL NOT NULL,              -- balance - pending - rows_total: constant while the rows are right
+        difference       REAL NOT NULL,              -- opening, less the opening of the baseline check
+        status           TEXT NOT NULL CHECK (status IN ('baseline', 'ok', 'waiting', 'wrong')),
+        alerted          INTEGER NOT NULL DEFAULT 0
+    );
+
 CREATE TABLE category_decisions (
         run_at                 TEXT NOT NULL,
         id                     TEXT NOT NULL,
