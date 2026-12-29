@@ -1,0 +1,68 @@
+{
+  "accounts": [
+    {
+      "consent": "Consent renews in 10 days",
+      "consent_status": "warn",
+      "error": null,
+      "id": "a1",
+      "kind": "GBP current",
+      "mode": "live",
+      "newest_day": "2026-01-14",
+      "sandbox": false,
+      "shadow_rows": 4,
+      "status": "ok",
+      "status_label": "Syncing",
+      "synced": "1h ago",
+      "title": "Invented Bank · Everyday"
+    },
+    {
+      "consent": null,
+      "consent_status": "unknown",
+      "error": null,
+      "id": "a2",
+      "kind": "AUD",
+      "mode": "shadow",
+      "newest_day": null,
+      "sandbox": false,
+      "shadow_rows": 0,
+      "status": "ok",
+      "status_label": "Syncing",
+      "synced": "3h ago",
+      "title": "invented"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/finance/sources",
+    "status": "bad",
+    "text": "Backups: 1 of 5 stale, and 2 more"
+  },
+  "review_count": 2,
+  "sources": [
+    {
+      "backup": {
+        "label": "Backup fresh",
+        "status": "ok"
+      },
+      "covered_to": null,
+      "newest_day": "2026-01-15",
+      "rows": 3,
+      "rows_text": "3 rows",
+      "source": "revolut",
+      "uploaded": "5d ago"
+    },
+    {
+      "backup": {
+        "label": "Backup stale",
+        "status": "warn"
+      },
+      "covered_to": null,
+      "newest_day": null,
+      "rows": 0,
+      "rows_text": "0 rows",
+      "source": "wise_usd",
+      "uploaded": "14d ago"
+    }
+  ],
+  "unavailable": []
+}

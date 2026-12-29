@@ -34,6 +34,25 @@ Location pages:
 - GET /api/v1/location/trips    {line, countries, flights, flight_summary, timezones, insights, review_count}
 - GET /api/v1/location/patterns {line, insights, review_count}
 
+Finance pages (built in finance_pages.py). Each also answers {line, review_count}. Money is sent as text ready to
+show; a ``day`` is a plain date; ``status`` words are those of rule 5.
+
+- GET /api/v1/finance/spending      {days, spent: {label, value, note}, tiles: [{key, label, value, note, since}],
+                                     daily: [{day, gbp, text}], peak: {day, text}|null,
+                                     categories: [{label, count, value, share}], merchants: [{name, count, value}],
+                                     story: {week_to, made_ago, summary, reasons: [text], uncertainty}|null}
+- GET /api/v1/finance/transactions?q=&source=&currency=&category=&named=&offset=&limit=
+      {filters: [{key, label, options: [{value, label}]}], total, range_text, newer_offset, older_offset,
+       items: [{key, day, title, original, amount, sterling, incoming, category, sub_category, place, sub_place,
+                by_rule, note, named, edit: {...the fields the name and note routes take}}],
+       notes: [{id, text, merchant, bank, noted_at, amount, status, status_label, why, hint}]}
+- GET /api/v1/finance/merchants     {rules: [{id, merchant, name, usual, place, sub_place, applied, applied_text,
+                                     confirm}], unnamed: [{name, count, total, amount, currency, tx}]}
+- GET /api/v1/finance/sources       {accounts: [{id, title, kind, sandbox, mode, status, status_label, error, synced,
+                                     newest_day, shadow_rows, consent, consent_status}],
+                                     sources: [{source, rows, rows_text, newest_day, uploaded, covered_to,
+                                     backup: {status, label}|null}]}
+
 Insights page:
 
 - GET /api/v1/insights/findings    {line, findings: [{key, title, sentence, date, mode, mode_label, page: {text, link},
@@ -89,6 +108,7 @@ from datetime import datetime, timezone
 from flask import jsonify, request  # type: ignore
 
 import finance_hub
+import finance_pages
 import health_hub
 import insights
 import insights_page
@@ -172,6 +192,56 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
     @login_required
     def v1_location_cards():
         return hub(location_hub.build_summary, lambda s, now, _: status_cards.location_cards(s, now))
+
+    def finance_page(build):
+        """``build(conn, summary, backups, now, unavailable)`` gives the body of one Finance page."""
+        try:
+            now = now_utc()
+            unavailable = []
+            backup = fetch({"backups": backups}, unavailable)["backups"]
+            conn = get_db()
+            try:
+                body = build(conn, finance_hub.build_summary(conn, table_exists), backup, now, unavailable)
+            finally:
+                conn.close()
+            return answer(now, unavailable, **body)
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    @app.route("/api/v1/finance/spending")
+    @login_required
+    def v1_finance_spending():
+        def build(_conn, s, backup, now, unavailable):
+            told = fetch({"story": lambda: trevor(
+                "/insights/explain/recent",
+                {"feature": "finance", "subject_prefix": "weekly:", "limit": 1, "hours": 720})}, unavailable)["story"]
+            return finance_pages.spending(s, told, backup, now)
+        return finance_page(build)
+
+    @app.route("/api/v1/finance/transactions")
+    @login_required
+    def v1_finance_transactions():
+        if len(request.args.get("q", "")) > 200:
+            return jsonify({"error": "The search is too long"}), 400
+
+        def build(conn, s, backup, now, _unavailable):
+            has = table_exists(conn, "transactions")
+            data = (finance_hub.list_transactions(conn, table_exists, request.args) if has
+                    else {"items": [], "total": 0, "limit": 50, "offset": 0})
+            notes = finance_hub.list_spend_notes(conn, table_exists, {"limit": 10})["items"]
+            return finance_pages.transactions(s, data, finance_hub.filter_values(conn, table_exists), notes, backup, now)
+        return finance_page(build)
+
+    @app.route("/api/v1/finance/merchants")
+    @login_required
+    def v1_finance_merchants():
+        return finance_page(lambda conn, s, backup, now, _: finance_pages.merchants(
+            s, finance_hub.list_aliases(conn, table_exists), finance_hub.list_unnamed(conn, table_exists), backup, now))
+
+    @app.route("/api/v1/finance/sources")
+    @login_required
+    def v1_finance_sources():
+        return finance_page(lambda _conn, s, backup, now, _: finance_pages.sources(s, backup, now))
 
     def location_page(build):
         try:

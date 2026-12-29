@@ -104,16 +104,25 @@ export const Toggles = ({ label, options, on, onToggle }) => (
 )
 
 // The sections of one destination: links, so each has its own address.
-export const SectionTabs = ({ label, tabs }) => (
-  <nav className="tn-chips tn-tabs" aria-label={label}>
-    {tabs.map((t) => (
-      <NavLink key={t.to} to={t.to} end>
-        {t.label}
-        {t.badge > 0 && <span className="tn-badge">{t.badge}</span>}
-      </NavLink>
-    ))}
-  </nav>
-)
+export const SectionTabs = ({ label, tabs }) => {
+  const row = useRef(null)
+  // On a phone the row is wider than the screen, so bring the open section's tab into view (the row only, not the page).
+  useEffect(() => {
+    const nav = row.current
+    const open = nav.querySelector('[aria-current="page"]')
+    if (open) nav.scrollLeft += open.getBoundingClientRect().right - nav.getBoundingClientRect().right
+  }, [])
+  return (
+    <nav ref={row} className="tn-chips tn-tabs" aria-label={label}>
+      {tabs.map((t) => (
+        <NavLink key={t.to} to={t.to} end>
+          {t.label}
+          {t.badge > 0 && <span className="tn-badge">{t.badge}</span>}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
 
 // A dialog over the page: from the bottom on a phone, in the middle on a desktop. Escape or a tap outside closes it.
 export const Sheet = ({ title, onClose, wide, children }) => {
@@ -164,6 +173,19 @@ export const Columns = ({ items, tone = 'blue', label }) => {
         </div>
       ))}
     </div>
+  )
+}
+
+// A figure for each day (or other even step) as a filled line.
+export const Line = ({ values, label, tone = 'blue' }) => {
+  const max = Math.max(...values, 1)
+  const step = values.length > 1 ? 300 / (values.length - 1) : 0
+  const points = values.map((v, i) => `${(i * step).toFixed(1)},${(78 - (Math.max(v, 0) / max) * 74).toFixed(1)}`).join(' ')
+  return (
+    <svg className={`tn-chart tn-line tn-tone-${tone}`} viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label={label}>
+      <polygon points={`0,80 ${points} 300,80`} />
+      <polyline points={points} />
+    </svg>
   )
 }
 

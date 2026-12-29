@@ -41,7 +41,6 @@ export default function System() {
             <Row icon="save" tone="green" title="Backups" sub="Status and restore" to="/system/backups" />
             <Row icon="database" tone="teal" title="Database" to="/system/db" />
             <Row icon="gear" tone="gray" title="Config" to="/system/config" />
-            <Row icon="wrench" tone="orange" title="Tools" sub="Cost of living" to="/system/tools" />
             {DOCS_URL
               ? <Row icon="book" tone="pink" title="Docs" href={DOCS_URL} />
               : <Row icon="book" tone="pink" title="Codex" sub="Runbooks" to="/system/codex" />}

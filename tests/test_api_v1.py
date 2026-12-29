@@ -26,20 +26,28 @@ from conftest import signed_in
 CONTRACT = Path(__file__).parent / "contract" / "v1"
 ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places", "location_trips",
           "location_patterns", "insights_findings", "insights_connections", "insights_models", "review", "review_groups",
-          "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief")
+          "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief",
+          "finance_spending", "finance_transactions", "finance_merchants", "finance_sources")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
 FINANCE = {
     "accounts": [
-        {"mode": "live", "sandbox": 0, "last_sync_at": "2026-01-15T11:00:00Z", "last_error": None,
+        {"id": "a1", "institution": "Invented Bank", "name": "Everyday", "currency": "GBP", "account_type": "current",
+         "shadow_rows": 4, "shadow_last_txn": "2026-01-14T10:00:00Z",
+         "mode": "live", "sandbox": 0, "last_sync_at": "2026-01-15T11:00:00Z", "last_error": None,
          "consent_renewal_due": "2026-01-25T00:00:00Z"},
-        {"mode": "shadow", "sandbox": 0, "last_sync_at": "2026-01-15T09:00:00Z", "last_error": None,
+        {"id": "a2", "provider": "invented", "currency": "AUD", "mode": "shadow", "sandbox": 0, "last_sync_at": "2026-01-15T09:00:00Z", "last_error": None,
          "consent_renewal_due": None},
     ],
-    "sources": [{"source": "revolut", "uploads": 2, "last_upload": "2026-01-10T00:00:00Z"},
+    "sources": [{"source": "revolut", "rows": 3, "last_txn": "2026-01-15T09:00:00Z", "uploads": 2, "last_upload": "2026-01-10T00:00:00Z"},
                 {"source": "wise_usd", "uploads": 1, "last_upload": "2026-01-01T00:00:00Z"}],
     "fx_latest": "2026-01-14",
+    "spend_days": 30, "window": {"spent": 52.5, "received": 120.0},
+    "totals": {"n": 3, "first": "2025-12-01T09:00:00Z", "last": "2026-01-15T09:00:00Z"},
+    "daily_spend": [{"day": "2026-01-12", "gbp": 40.0}, {"day": "2026-01-15", "gbp": 12.5}],
+    "spend_by_category": [{"category": "Food", "gbp": 40.0, "n": 1}, {"category": "Uncategorised", "gbp": 12.5, "n": 1}],
+    "top_merchants": [{"name": "Invented Bakery", "gbp": 52.5, "n": 2}], "names": {"named": 1, "rules": 1},
     "categoriser": {"uncategorised": 3, "low_confidence": 1, "reviewed": 20},
     "queue": {"total": 2, "kinds": {"unique_amount": 1, "txn_mismatch": 1}},
 }
@@ -81,7 +89,7 @@ TREVOR = {
     "/insights/brief/latest": {"paused": False, "insight": {"subject": "2026-01-14", "created_at": "2026-01-15T07:00:00Z",
         "brief": {"headline": "An invented quiet day.", "highlight": "A long walk.", "items": [
             {"text": "Slept 5h 30m.", "fact": "sleep_hours"}, {"text": "One item needs you.", "fact": "needs_you"}]}}},
-    "/insights/explain/recent": {"items": [{"id": 4, "created_at": "2026-01-14T06:00:00Z", "explanation": {
+    "/insights/explain/recent": {"items": [{"id": 4, "subject": "weekly:2026-01-11", "created_at": "2026-01-14T06:00:00Z", "explanation": {
         "summary": "The invented job failed. It will run again tonight.", "reasons": [{"text": "A timeout."}]}}]},
 }
 
@@ -159,9 +167,27 @@ def ask(tmp_path, monkeypatch):
     db.execute("CREATE TABLE log_digest (ts TEXT, level TEXT, message TEXT)")
     db.execute("INSERT INTO log_digest VALUES ('2026-01-15T08:00:00Z', 'ERROR', 'invented')")
     db.execute("CREATE TABLE known_places (id INTEGER, label TEXT, merged_into INTEGER, deleted_at TEXT)")
-    db.execute("CREATE TABLE transactions (timestamp TEXT, amount_gbp REAL, is_internal INTEGER, state TEXT)")
-    db.executemany("INSERT INTO transactions VALUES (?, ?, 0, NULL)",
-                   [("2026-01-15T09:00:00Z", -12.5), ("2026-01-12T09:00:00Z", -40.0), ("2025-12-01T09:00:00Z", -99.0)])
+    db.execute("CREATE TABLE transactions (timestamp TEXT, amount_gbp REAL, is_internal INTEGER, state TEXT, id TEXT, "
+               "source TEXT, currency TEXT, amount REAL, merchant TEXT, description TEXT, payee TEXT, category TEXT, "
+               "sub_category TEXT, confidence REAL)")
+    db.executemany(
+        "INSERT INTO transactions (timestamp, amount_gbp, is_internal, id, source, currency, amount, merchant, category) "
+        "VALUES (?, ?, 0, ?, 'revolut', ?, ?, ?, ?)",
+        [("2026-01-15T09:00:00Z", -12.5, "t1", "GBP", -12.5, "Invented Bakery", None),
+         ("2026-01-12T09:00:00Z", -40.0, "t2", "AUD", -80.0, "Invented Bakery", "Food"),
+         ("2025-12-01T09:00:00Z", -99.0, "t3", "GBP", -99.0, "Invented Hire", "Travel")])
+    db.execute("CREATE TABLE transaction_annotations (id TEXT, source TEXT, currency TEXT, display_name TEXT, "
+               "known_place_id INTEGER, sub_place_id INTEGER, alias_id INTEGER, origin TEXT)")
+    db.execute("INSERT INTO transaction_annotations VALUES ('t3', 'revolut', 'GBP', 'Van hire', NULL, NULL, 1, 'rule')")
+    db.execute("CREATE TABLE transaction_aliases (id INTEGER, merchant_key TEXT, currency TEXT, amount_centre REAL, "
+               "friendly_name TEXT, known_place_id INTEGER, sub_place_id INTEGER, created_at TEXT)")
+    db.execute("INSERT INTO transaction_aliases VALUES (1, 'invented hire', 'GBP', 99.0, 'Van hire', NULL, NULL, "
+               "'2025-12-02T09:00:00Z')")
+    db.execute("CREATE TABLE sub_places (id INTEGER, known_place_id INTEGER, name TEXT)")
+    db.execute("CREATE TABLE spend_notes (id TEXT, bank TEXT, noted_at TEXT, description TEXT, amount REAL, currency TEXT, "
+               "merchant TEXT, status TEXT, parse_status TEXT, matched_tx_id TEXT, matched_table TEXT, deleted_at TEXT)")
+    db.execute("INSERT INTO spend_notes VALUES ('n1', 'revolut', '2026-01-15T09:01:00Z', 'Invented loaf', 12.5, 'GBP', "
+               "'Invented Bakery', 'pending', 'parsed', NULL, NULL, NULL)")
     db.execute("CREATE TABLE api_usage (service TEXT, count INTEGER, month TEXT)")
     db.execute("INSERT INTO api_usage VALUES ('exchangerate.host', 90, '2026-01')")
     db.execute("CREATE TABLE ml_place_types (known_place_id INTEGER, family TEXT, confidence REAL, source TEXT, valid_to TEXT)")
@@ -316,6 +342,18 @@ def _check_shape(route, answer):
         return
     if route == "today_brief":
         assert set(answer) == {"generated_at", "unavailable", "brief", "brief_note", "failures"}
+        return
+    if route.startswith("finance_") and route != "finance_cards":
+        line = answer["line"]
+        assert line["status"] in STATUSES and line["text"] and isinstance(answer["review_count"], int)
+        assert line["link"] is None or line["link"] == "/finance/sources"
+        own = {
+            "finance_spending": {"days", "spent", "tiles", "daily", "peak", "categories", "merchants", "story"},
+            "finance_transactions": {"filters", "items", "total", "range_text", "newer_offset", "older_offset", "notes"},
+            "finance_merchants": {"rules", "unnamed"},
+            "finance_sources": {"accounts", "sources"},
+        }[route]
+        assert set(answer) == {"generated_at", "unavailable", "line", "review_count"} | own
         return
     if route != "overview_cards":
         assert set(answer) == {"generated_at", "unavailable", "cards"}
