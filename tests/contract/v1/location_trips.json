@@ -1,0 +1,147 @@
+{
+  "countries": [
+    {
+      "country": "Iceland",
+      "current": true,
+      "days": 3,
+      "departed_at": null,
+      "entered_at": "2026-01-12T08:00:00Z",
+      "id": 1
+    }
+  ],
+  "flight_summary": "1 flight · about 1,887 km",
+  "flights": [
+    {
+      "airline": "Invented Air",
+      "cities": "Here → There",
+      "departed_at": "2026-01-12T05:00:00Z",
+      "distance": "1,887 km",
+      "duration": "3h",
+      "id": 1,
+      "route": "AAA → BBB"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "insights": [
+    {
+      "data": {
+        "baselines": [],
+        "runs": []
+      },
+      "how": {
+        "data_needed": "Settled means the same base 9 of the last 14 nights.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": "rule",
+        "score": "Not scored: it is a rule, not a model."
+      },
+      "key": "loc_phase_rule",
+      "review": null,
+      "sentence": "Nothing marked yet.",
+      "title": "Trip phases"
+    },
+    {
+      "data": {
+        "full": [],
+        "past": [],
+        "scores": null,
+        "states": []
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored yet."
+      },
+      "key": "loc_phases",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "Types of day, learned"
+    },
+    {
+      "data": {
+        "answers": [],
+        "scores": null
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored yet."
+      },
+      "key": "loc_transport",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "How you travel"
+    },
+    {
+      "data": {
+        "measures": [],
+        "moves": []
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored yet."
+      },
+      "key": "loc_settling",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "Settling in and jet lag"
+    },
+    {
+      "data": {
+        "countries": {},
+        "legs": []
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored yet."
+      },
+      "key": "loc_destinations",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "Destination profiles"
+    },
+    {
+      "data": {
+        "comparison": null,
+        "days": [],
+        "groups": []
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored yet."
+      },
+      "key": "loc_embeddings",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "Day types"
+    }
+  ],
+  "line": {
+    "link": "/location/quality",
+    "status": "warn",
+    "text": "5 places waiting for an address"
+  },
+  "review_count": 0,
+  "timezones": [
+    {
+      "at": "2026-01-12T08:00:00Z",
+      "from_tz": "Europe/London",
+      "offset": "+00:00",
+      "to_tz": "Atlantic/Reykjavik"
+    }
+  ],
+  "unavailable": []
+}

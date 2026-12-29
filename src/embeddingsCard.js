@@ -1,8 +1,8 @@
 // The day types card: colours, number formats and where each day sits on the map.
 
-// Three colours at most on a scatter (checked for colour blindness on the card's surface); the rest are grey.
+// Three colours at most on a scatter (checked for colour blindness on a dark card); the rest are grey.
 export const COLOURS = ['#3987e5', '#199e70', '#c98500']
-export const OTHER = 'var(--text-dim)'
+export const OTHER = 'var(--tn-gray)'
 
 const SHARES = /^(away_|novelty$|base_changed$|transit$)/
 

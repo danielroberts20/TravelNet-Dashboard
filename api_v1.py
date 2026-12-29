@@ -22,7 +22,13 @@ Card routes (each answers {generated_at, unavailable, ...}; ``unavailable`` name
 Location pages:
 
 - GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
-- GET /api/v1/location/places   {line, summary, types: [{place_id, label, sure, confirmed}], review_count}
+- GET /api/v1/location/places   {line, summary, types: [{place_id, label, sure, confirmed}], insights, review_count}
+- GET /api/v1/location/trips    {line, countries, flights, flight_summary, timezones, insights, review_count}
+- GET /api/v1/location/patterns {line, insights, review_count}
+
+``insights`` is one entry per model registered for that page, in order; insights.py says what each holds. ``data`` in an
+entry is that model's picture: it follows the same rules, and is null when it could not be read (the entry's key is then
+also in ``unavailable``).
 
 ``line`` is {status, text, link}; ``link`` is null when there is nothing wrong. A tile's ``note`` and ``since`` (a moment)
 can be null.
@@ -39,6 +45,7 @@ from flask import jsonify  # type: ignore
 
 import finance_hub
 import health_hub
+import insights
 import location_hub
 import location_ml
 import status_cards
@@ -134,7 +141,35 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
                 app.logger.warning("Location places: place types could not be read", exc_info=True)
                 types = []
                 unavailable.append("place_types")
-            return status_cards.location_places(s, types, now)
+            body = status_cards.location_places(s, types, now)
+            body["insights"] = model_insights("location/places", now, unavailable)
+            return body
+        return location_page(build)
+
+    def model_insights(section, now, unavailable):
+        conn = get_db()
+        try:
+            found, failed = insights.section(section, conn, table_exists, now)
+        finally:
+            conn.close()
+        unavailable.extend(failed)
+        return found
+
+    @app.route("/api/v1/location/trips")
+    @login_required
+    def v1_location_trips():
+        def build(s, now, unavailable):
+            trips = summary(location_hub.build_trips, now)
+            return {**status_cards.location_trips(s, trips, now),
+                    "insights": model_insights("location/trips", now, unavailable)}
+        return location_page(build)
+
+    @app.route("/api/v1/location/patterns")
+    @login_required
+    def v1_location_patterns():
+        def build(s, now, unavailable):
+            return {**status_cards.location_patterns(s, now),
+                    "insights": model_insights("location/patterns", now, unavailable)}
         return location_page(build)
 
     @app.route("/api/v1/health/cards")

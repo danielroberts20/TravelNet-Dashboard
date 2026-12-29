@@ -188,16 +188,22 @@ features:
              "GET /api/places/<int:place_id>/visits", "PATCH /api/places/visits/<int:visit_id>"]
     marks: [PlacesMap, MergeModal, DeletePlaceModal, VisitSubPlaces, parentRadius, unlabelledOnly]
   - page: Location, Trips
-    name: Countries, flights, time zone changes
-    routes: [GET /api/location/trips]
-    marks: [TripsTab]
+    name: Countries, flights, time zone changes, add flight, edit travel file and restart services
+    routes: [GET /api/v1/location/trips, POST /api/upload/flight, GET /api/travel-yml, POST /api/travel-yml]
+    marks: [TripsPage, FlightSheet, TravelFileSheet, restartContainer]
+  - page: Location, Trips
+    name: Models of the trip (phases, types of day, transport, settling in, destinations, day types)
+    routes: [GET /api/v1/location/trips]
+    marks: [InsightList, loc_phase_rule, loc_phases, loc_transport, loc_settling, loc_destinations, loc_embeddings,
+            "Timeline and baselines", "Hide places"]
   - page: Location, Patterns
-    name: Nine model cards
-    routes: [GET /api/location/ml/novelty, GET /api/location/ml/phases, GET /api/location/ml/learned_phases,
-             GET /api/location/ml/routine, GET /api/location/ml/place_types, GET /api/location/ml/transport,
-             GET /api/location/ml/settling, GET /api/location/ml/destinations, GET /api/location/ml/embeddings]
-    marks: [NoveltyCard, PhasesCard, LearnedPhasesCard, RoutineCard, PlaceTypesCard, TransportCard, SettlingCard,
-            DestinationsCard, EmbeddingsCard]
+    name: Movement novelty, routine and surprise
+    routes: [GET /api/v1/location/patterns]
+    marks: [PatternsPage, loc_novelty, loc_routine, DayStrip]
+  - page: Location, Places
+    name: Where the time goes (place types by week and leg)
+    routes: [GET /api/v1/location/places]
+    marks: [loc_place_types, "Include sleep"]
   - page: Location, Data quality
     name: Gaps with reasons, fixes per day, noise flags, unnamed places, address backlog
     routes: [GET /api/location/quality]
@@ -309,9 +315,6 @@ features:
     name: Values, overrides, reset to default, categories editor, restart reminder
     routes: [GET /api/config, POST /api/config, "DELETE /api/config/<key>", POST /api/restart]
     marks: [TransactionCategoriesModal, needsRestart, RestartModal]
-  - page: System, Tools
-    name: Add flight, edit travel file
-    routes: [POST /api/upload/flight, GET /api/travel-yml, POST /api/travel-yml]
   - page: System, Tools
     name: Add cost of living
     routes: [POST /api/upload/cost_of_living]

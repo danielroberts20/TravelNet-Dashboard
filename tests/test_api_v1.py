@@ -24,7 +24,8 @@ import location_ml
 from conftest import signed_in
 
 CONTRACT = Path(__file__).parent / "contract" / "v1"
-ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places")
+ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places", "location_trips",
+          "location_patterns")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -102,6 +103,19 @@ def ask(tmp_path, monkeypatch):
     db.execute("CREATE TABLE ml_place_types (known_place_id INTEGER, family TEXT, confidence REAL, source TEXT, valid_to TEXT)")
     db.execute("INSERT INTO known_places VALUES (7, 'Invented Bakery', NULL, NULL)")
     db.execute("INSERT INTO ml_place_types VALUES (7, 'food', 0.6, 'model', NULL)")
+    db.execute("CREATE TABLE country_transitions (id INTEGER, country_code TEXT, country TEXT, entered_at TEXT, departed_at TEXT)")
+    db.execute("INSERT INTO country_transitions VALUES (1, 'is', 'Iceland', '2026-01-12T08:00:00Z', NULL)")
+    db.execute("CREATE TABLE flights (id INTEGER, origin_iata TEXT, destination_iata TEXT, origin_city TEXT, "
+               "destination_city TEXT, departed_at TEXT, arrived_at TEXT, duration_mins INTEGER, distance_km REAL, airline TEXT)")
+    db.execute("INSERT INTO flights VALUES (1, 'AAA', 'BBB', 'Here', 'There', '2026-01-12T05:00:00Z', "
+               "'2026-01-12T08:00:00Z', 180, 1887.4, 'Invented Air')")
+    db.execute("CREATE TABLE transition_timezone (transitioned_at TEXT, from_tz TEXT, to_tz TEXT, to_offset TEXT)")
+    db.execute("INSERT INTO transition_timezone VALUES ('2026-01-12T08:00:00Z', 'Europe/London', 'Atlantic/Reykjavik', '+00:00')")
+    db.execute("CREATE TABLE ml_model_status (model TEXT, mode TEXT, can_train INTEGER, can_show INTEGER, reason TEXT, "
+               "metric TEXT, model_score REAL, simple_score REAL, last_run_at TEXT, last_error TEXT)")
+    db.execute("INSERT INTO ml_model_status VALUES ('loc_routine', 'shadow', 1, 1, 'Invented reason.', 'log_loss', 0.5, "
+               "0.625, '2026-01-15T02:00:00Z', NULL)")
+    db.execute("CREATE TABLE ml_predictions (model TEXT, ts_key TEXT, key TEXT, value REAL, source TEXT, actual REAL, surprise REAL)")
     db.commit()
     db.close()
     monkeypatch.setattr(dashboard, "DB_PATH", str(path))
@@ -142,7 +156,7 @@ def _check_card(card, extra=()):
 def _check_shape(route, answer):
     datetime.strptime(answer["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
     assert all(isinstance(name, str) for name in answer["unavailable"])
-    if route in ("location_now", "location_places"):
+    if route.startswith("location_") and route != "location_cards":
         line = answer["line"]
         assert line["status"] in STATUSES and line["text"] and (line["link"] is None) == (line["status"] == "ok")
         assert isinstance(answer["review_count"], int)
@@ -152,8 +166,17 @@ def _check_shape(route, answer):
             for tile in answer["tiles"]:
                 assert set(tile) == {"key", "label", "value", "note", "since"} and tile["value"]
                 assert tile["since"] is None or datetime.strptime(tile["since"], "%Y-%m-%dT%H:%M:%SZ")
+        elif route == "location_patterns":
+            assert set(answer) == {"generated_at", "unavailable", "line", "insights", "review_count"}
+        elif route == "location_trips":
+            assert set(answer) == {"generated_at", "unavailable", "line", "countries", "flights", "flight_summary",
+                                   "timezones", "insights", "review_count"}
         else:
-            assert set(answer) == {"generated_at", "unavailable", "line", "summary", "types", "review_count"}
+            assert set(answer) == {"generated_at", "unavailable", "line", "summary", "types", "insights", "review_count"}
+        for insight in answer.get("insights", []):
+            assert set(insight) == {"key", "title", "sentence", "data", "how", "review"} and insight["sentence"]
+            assert set(insight["how"]) == {"mode", "score", "data_needed", "last_run_at", "last_error"}
+        if route == "location_places":
             for kind in answer["types"]:
                 assert set(kind) == {"place_id", "label", "sure", "confirmed"} and isinstance(kind["confirmed"], bool)
         return

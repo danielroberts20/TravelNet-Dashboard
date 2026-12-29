@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../../api'
 import { useToast } from '../../components/Toast'
 import { usePolling } from '../../hooks/usePolling'
+import InsightList from '../../insights/InsightList'
 import { AddHereModal } from '../../components/map/AddHereModal'
 import { listPlaces } from '../../places'
 import { Button, Card, Empty } from '../../ui'
@@ -55,6 +56,14 @@ export default function PlacesPage() {
   }
 
   useEffect(() => { loadPlaces().then(() => { if (wantedPlace) selectPlace(wantedPlace) }) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A link to a place from further down this page opens it and goes back up.
+  const { key: visit } = useLocation()
+  useEffect(() => {
+    if (!wantedPlace || !places) return
+    selectPlace(wantedPlace)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [visit])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // `?merge=3,9` (from a review card) ticks those places and opens the merge dialog once they have loaded.
   const wantedMerge = params.get('merge')
@@ -159,6 +168,8 @@ export default function PlacesPage() {
             : <Card><Empty title="No place picked">Pick a place from the list or the map.</Empty></Card>}
         </div>
       </div>
+
+      <InsightList insights={page.data?.insights} />
 
       <AddHereModal target={addTarget} onClose={() => setAddTarget(null)} onDone={handleAdded} showToast={showToast} />
       <MergeModal open={mergeOpen} places={(places ?? []).filter(p => checkedIds.includes(p.id))}

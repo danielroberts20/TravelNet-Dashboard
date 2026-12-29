@@ -1,8 +1,8 @@
 // The words and widths behind the trip phase card.
 export const PHASES = {
-  settled: { label: 'Settled', colour: 'var(--green)' },
-  moving: { label: 'Moving', colour: 'var(--yellow)' },
-  transit: { label: 'Transit', colour: 'var(--accent)' },
+  settled: { label: 'Settled', colour: 'var(--tn-green)' },
+  moving: { label: 'Moving', colour: 'var(--tn-orange)' },
+  transit: { label: 'Transit', colour: 'var(--tn-blue)' },
 }
 
 export const SHOWN = 12

@@ -9,27 +9,29 @@ import { usePolling } from '../hooks/usePolling'
 import { stripCards } from '../v1Cards'
 import { locationTabs } from './location/LocationScreen'
 import NowPage from './location/NowPage'
+import PatternsPage from './location/PatternsPage'
 import PlacesPage from './location/PlacesPage'
-import PatternsTab from './location/PatternsTab'
 import QualityTab from './location/QualityTab'
-import TripsTab from './location/TripsTab'
+import TripsPage from './location/TripsPage'
 
 const TAB_KEYS = ['now', 'places', 'trips', 'patterns', 'quality', 'review']
 
 /**
- * Location: where you are (Now), the places you have been (Places), and the sections still to be moved: countries,
- * flights and timezones (Trips), what the models see (Patterns), gaps and noise (Data quality) and things to check
- * (Review).
+ * Location: where you are (Now), the places you have been (Places), how the trip has unfolded (Trips), what is
+ * unusual or typical (Patterns), and the two sections still to be moved: gaps and noise (Data quality) and things to
+ * check (Review).
  */
 export default function LocationHub() {
   const { tab } = useParams()
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/location/now" replace />
   if (tab === 'now') return <NowPage />
   if (tab === 'places') return <PlacesPage />
+  if (tab === 'trips') return <TripsPage />
+  if (tab === 'patterns') return <PatternsPage />
   return <OldSections tab={tab} />
 }
 
-/** Trips, Patterns, Data quality and Review, under the status cards, until they move. */
+/** Data quality and Review, under the status cards, until they move. */
 function OldSections({ tab }) {
   const summary = usePolling('/api/hub/location', 30000)
   const status = usePolling('/api/v1/location/cards', 30000)
@@ -66,8 +68,6 @@ function OldSections({ tab }) {
       {summary.error && !s && <Card><span style={{ color: 'var(--red)' }}>Could not load the Location summary: {summary.error}</span></Card>}
       {s && <ReadinessStrip cards={cards} />}
 
-      {tab === 'trips' && <TripsTab />}
-      {tab === 'patterns' && <PatternsTab />}
       {tab === 'quality' && <QualityTab />}
       {tab === 'review' && (
         <>

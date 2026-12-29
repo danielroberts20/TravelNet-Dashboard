@@ -195,7 +195,7 @@ def test_quality_counts_noise_daily_points_unnamed_places_and_backlog(db):
 
 def test_routes_need_a_login(db):
     anon = dashboard.app.test_client()
-    for path in ("/api/hub/location", "/api/location/trips", "/api/location/quality"):
+    for path in ("/api/hub/location", "/api/v1/location/trips", "/api/location/quality"):
         assert anon.get(path).status_code == 401
     assert anon.post("/api/location/scan", headers=XHR).status_code == 401
 
@@ -203,7 +203,7 @@ def test_routes_need_a_login(db):
 def test_routes_return_json(client, db):
     fix(db, 1)
     db.commit()
-    for path in ("/api/hub/location", "/api/location/trips", "/api/location/quality"):
+    for path in ("/api/hub/location", "/api/v1/location/trips", "/api/location/quality"):
         r = client.get(path)
         assert r.status_code == 200, path
         assert isinstance(r.get_json(), dict)

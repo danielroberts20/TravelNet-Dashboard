@@ -330,6 +330,41 @@ def location_places(s, types, now):
     }
 
 
+def _duration(mins):
+    if mins is None:
+        return "—"
+    if mins < 60:
+        return f"{round(mins)}m"
+    h, m = int(mins // 60), round(mins % 60)
+    return f"{h}h {m}m" if m else f"{h}h"
+
+
+def location_trips(s, trips, now):
+    """The line, then the countries, flights and time zone changes as the Trips page shows them."""
+    flights = trips.get("flights") or []
+    count = len(flights)
+    return {
+        "line": location_line(s, now),
+        "countries": [{"id": c["id"], "country": c["country"] or c["country_code"] or "Unknown country",
+                       "current": bool(c["current"]), "entered_at": _moment(c["entered_at"]),
+                       "departed_at": _moment(c["departed_at"]), "days": c["days"]} for c in trips.get("countries") or []],
+        "flights": [{"id": f["id"], "route": f"{f['origin_iata']} → {f['destination_iata']}",
+                     "cities": " → ".join(x for x in (f["origin_city"], f["destination_city"]) if x) or None,
+                     "departed_at": _moment(f["departed_at"]), "duration": _duration(f["duration_mins"]),
+                     "distance": f"{round(f['distance_km']):,} km" if f["distance_km"] else "—",
+                     "airline": f["airline"] or None} for f in flights],
+        "flight_summary": f"{_plural(count, 'flight')} · about {trips.get('flight_km') or 0:,} km" if count else None,
+        "timezones": [{"at": _moment(t["transitioned_at"]), "from_tz": t["from_tz"] or None, "to_tz": t["to_tz"],
+                       "offset": str(t["to_offset"]) if t["to_offset"] is not None else None}
+                      for t in trips.get("timezones") or []],
+        "review_count": (s.get("queue") or {}).get("total") or 0,
+    }
+
+
+def location_patterns(s, now):
+    return {"line": location_line(s, now), "review_count": (s.get("queue") or {}).get("total") or 0}
+
+
 # ── Health ───────────────────────────────────────────────────────────────────
 
 def health_sync(latest, now):

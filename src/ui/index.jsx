@@ -164,15 +164,23 @@ export const Columns = ({ items, tone = 'blue', label }) => {
   )
 }
 
+// A part of a card that opens on demand. `note` sits beside the heading, so it shows while the part is closed.
+export const Fold = ({ label, note, children }) => (
+  <details className="tn-how">
+    <summary>
+      <span>{label}{note && <span className="tn-how-note">{note}</span>}</span>
+      <Icon name="chevron" size={16} className="tn-chevron" />
+    </summary>
+    {children}
+  </details>
+)
+
 // Every insight has this shape: one plain sentence, one picture, then how sure it is, folded away.
-export const Insight = ({ sentence, picture, sure, howSure }) => (
-  <Card title="Finding" aside={<Pill tone={sure.tone}>{sure.label}</Pill>}>
+export const Insight = ({ title = 'Finding', sentence, picture, sure, note, howSure }) => (
+  <Card title={title} aside={sure && <Pill tone={sure.tone}>{sure.label}</Pill>}>
     <p className="tn-insight-sentence">{sentence}</p>
     {picture}
-    <details className="tn-how">
-      <summary>How sure is this? <Icon name="chevron" size={16} className="tn-chevron" /></summary>
-      <p>{howSure}</p>
-    </details>
+    <Fold label="How sure is this?" note={note}>{typeof howSure === 'string' ? <p>{howSure}</p> : howSure}</Fold>
   </Card>
 )
 

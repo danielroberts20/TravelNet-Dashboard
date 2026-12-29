@@ -5,7 +5,6 @@ Reads come straight from the database (mounted read-only). The one write, "Scan 
 import time. The shared review queue routes live in finance_hub.py and already take ``?domain=location``.
 
     GET  /api/hub/location          readiness cards and stats in one call
-    GET  /api/location/trips        countries, flights and timezone changes
     GET  /api/location/quality      gaps with a likely reason, daily counts, source mix, noise flags, geocode backlog
     POST /api/location/scan         run TravelNet's Location review finders now (relay)
     GET  /api/location/coverage     grid squares ever visited inside the map's bounds, coarser when zoomed out
@@ -298,11 +297,6 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @login_required
     def hub_location_summary():
         return _db_json(lambda c: build_summary(c, table_exists))
-
-    @app.route("/api/location/trips")
-    @login_required
-    def location_trips():
-        return _db_json(lambda c: build_trips(c, table_exists))
 
     @app.route("/api/location/quality")
     @login_required

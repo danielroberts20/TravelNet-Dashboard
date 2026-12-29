@@ -12,6 +12,7 @@
 !location_hub.py
 !health_hub.py
 !location_ml.py
+!insights.py
 !location_track.py
 !status_cards.py
 !api_v1.py
