@@ -443,3 +443,27 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-check-now { display: flex; align-items: center; gap: var(--tn-2); }
 .tn-check-now small { font-size: var(--tn-footnote); color: var(--tn-text-2); }
 .tn-foot + .tn-bars, .tn-foot + .tn-chips { margin-top: var(--tn-3); }
+/* Journal: day rows with their photos, entry text, the interview and the photo viewer */
+.tn-flash { outline: 3px solid var(--tn-blue); outline-offset: -3px; border-radius: var(--tn-radius-control); }
+.tn-thumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tn-1); margin-top: var(--tn-2); }
+.tn-thumbs img { display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+.tn-thumbs small { font-size: var(--tn-caption); color: var(--tn-text-2); }
+.tn-ui .tn-thumbs button, .tn-ui .tn-gallery button { padding: 0; border: 0; background: none; }
+.tn-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--tn-1); }
+.tn-gallery img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.tn-dim-img { opacity: .4; }
+.tn-entry-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--tn-2); }
+.tn-daynav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tn-2); margin-bottom: var(--tn-2); }
+.tn-pad-x { padding: 0 var(--tn-3) var(--tn-2); }
+.tn-chat { display: flex; flex-direction: column; gap: var(--tn-2); min-height: 140px; max-height: 36dvh; overflow-y: auto; margin-top: var(--tn-3); }
+.tn-bubble { align-self: flex-start; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--tn-2) var(--tn-3); border-radius: var(--tn-radius-card); background: var(--tn-surface-2); }
+.tn-bubble-me { align-self: flex-end; background: color-mix(in srgb, var(--tn-blue) 18%, transparent); }
+.tn-proposal { border: 1px dashed var(--tn-orange); border-radius: var(--tn-radius-control); padding: var(--tn-3); font-size: var(--tn-subhead); }
+.tn-ui.tn-lightbox { width: 100%; max-width: 100%; height: 100%; max-height: 100%; min-height: 0; margin: 0; padding: var(--tn-3) var(--tn-4) 96px; border: 0; overflow-y: auto; background: #000; color: var(--tn-text); }
+.tn-lightbox-body { display: flex; flex-direction: column; align-items: center; gap: var(--tn-3); max-width: 560px; margin: 0 auto; }
+.tn-lightbox-body > img { max-width: 100%; max-height: 54dvh; object-fit: contain; }
+.tn-lightbox-body > .tn-actions { justify-content: center; margin: 0; }
+.tn-lightbox-top { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); width: 100%; }
+.tn-lightbox-part { width: 100%; }
+.tn-trevor-box > .tn-how { margin-top: 0; border-top: 0; }
+.tn-trevor-box .tn-how summary { color: var(--tn-trevor-text, var(--tn-blue-text)); }

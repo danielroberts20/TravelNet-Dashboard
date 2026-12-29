@@ -81,6 +81,7 @@ def test_captcha_fails_closed_without_secret(client, monkeypatch):
 
 
 def test_every_allowed_read_works_without_touching_the_network(client, demo, monkeypatch):
+    monkeypatch.setattr(demo, "IP_PER_MINUTE", 1000)        # one walk of every read is more than a visitor makes in a minute
     def no_socket(*a, **k):
         raise AssertionError("the demo tried to open a network connection")
     monkeypatch.setattr(socket.socket, "connect", no_socket)

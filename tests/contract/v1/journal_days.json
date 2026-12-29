@@ -1,0 +1,74 @@
+{
+  "count_label": "2 days with no entry",
+  "days": [
+    {
+      "badges": [
+        {
+          "label": "Weak entry",
+          "tone": "orange"
+        },
+        {
+          "label": "Mood 0.40",
+          "tone": "blue"
+        }
+      ],
+      "completed": true,
+      "date": "2026-01-10",
+      "facts": [
+        "6,200 steps",
+        "4.2 km",
+        "A$80.00 (£40.00)",
+        "1 photo",
+        "3°C overcast",
+        "7.2 h sleep"
+      ],
+      "facts_text": "Date: Sat 10 Jan 2026\nPlace: Reykjavik, Iceland\nSteps: 6,200, distance 4.2 km\nSpend: A$80.00 (£40.00) across 1 transactions\nPhotos taken: 1\nWeather: max 3°C, overcast\nSleep: 7.2 h\nMood check-in average: 0.4 (-1 to 1)",
+      "locked": false,
+      "month": "January 2026",
+      "photo_ids": [
+        1
+      ],
+      "photos_more": 0,
+      "photos_total": 1,
+      "place": "Reykjavik, Iceland",
+      "title": "Sat 10 Jan 2026",
+      "weak_text": "An invented line."
+    },
+    {
+      "badges": [
+        {
+          "label": "Locked",
+          "tone": "gray"
+        }
+      ],
+      "completed": false,
+      "date": "2025-12-31",
+      "facts": [],
+      "facts_text": "Date: Wed 31 Dec 2025",
+      "locked": true,
+      "month": "December 2025",
+      "photo_ids": [],
+      "photos_more": 0,
+      "photos_total": 0,
+      "place": "No location summary yet",
+      "title": "Wed 31 Dec 2025",
+      "weak_text": null
+    }
+  ],
+  "empty_text": "Nothing missing. Every day has an entry that counts.",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "max_entry_days": 14,
+  "mode": "gaps",
+  "modes": [
+    {
+      "key": "gaps",
+      "label": "Missing"
+    },
+    {
+      "key": "all",
+      "label": "Every day"
+    }
+  ],
+  "rule": "A day counts once an entry covers it. A single day written more than 3 days later does not.",
+  "unavailable": []
+}
