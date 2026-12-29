@@ -71,7 +71,7 @@ def test_failed_and_reversed_payments_are_not_spend(client, db):
     db.commit()
     body = client.get("/api/hub/finance").get_json()
     assert [(c["category"], c["gbp"], c["n"]) for c in body["spend_by_category"]] == [("Transportation", 5.0, 1)]
-    assert body["window"] == {"spent": 5.0, "received": 0}
+    assert body["window"] == {"spent": 5.0, "received": 0, "paid_back": 0}
 
 
 def test_summary_numbers(client, db):
@@ -93,7 +93,7 @@ def test_summary_numbers(client, db):
     with patch.object(dashboard.finance_hub, "datetime", wraps=datetime) as d:
         d.now.return_value = NOW
         body = client.get("/api/hub/finance").get_json()
-    assert body["window"] == {"spent": 35.0, "received": 50.0}                  # 10+20+5 spent in GBP; internal and old excluded
+    assert body["window"] == {"spent": 35.0, "received": 50.0, "paid_back": 0}                  # 10+20+5 spent in GBP; internal and old excluded
     assert body["categoriser"] == {"uncategorised": 1, "low_confidence": 1, "reviewed": 0}
     assert [c["category"] for c in body["spend_by_category"]][0] == "Food & Dining"
     assert body["top_merchants"][0]["name"] == "Veludo"
@@ -392,3 +392,30 @@ def test_note_edits_are_relayed_with_every_field(client, monkeypatch):
     client.delete("/api/finance/spend-note/n1", headers=ajax)
     assert sent[0][0] == "PUT" and sent[0][2] == body
     assert sent[1][0] == "DELETE" and sent[1][1].endswith("/upload/transaction/spend-notes/n1")
+
+
+def test_paybacks_are_shares_and_refunds_only(client, db):
+    tx(db, "old", "Hotel", -400.0, days_ago=90, category="Travel & Leisure")
+    tx(db, "s", "Tickets", -100.0, category="Entertainment")
+    tx(db, "f", "Transfer from Sam", 40.0, category="Friends & Family", sub_category="Reimbursement Received")
+    tx(db, "r", "Shop", 6.0, category="Income", sub_category="Refund")
+    tx(db, "b", "Shop", 4.0, category="Shopping")
+    tx(db, "p", "Job", 900.0, category="Income", sub_category="Salary")
+    tx(db, "g", "Gran", 50.0, category="Gifts & Donations", sub_category="Gifts")
+    tx(db, "o", "Top-up", 70.0, category="Transfers", sub_category="Internal Transfer")
+    tx(db, "u", "Unknown", 30.0)
+    tx(db, "v", "Transfer from Sam", 20.0, category="Friends & Family", state="REVERTED")
+    body = client.get("/api/hub/finance").get_json()
+    assert body["window"]["paid_back"] == 25.0                                  # (40 + 6 + 4) at 0.5
+    assert (body["overall"]["spent"], body["overall"]["paid_back"]) == (250.0, 25.0)
+
+
+def test_a_live_accounts_newest_day_comes_from_the_ledger(client, db):
+    db.execute("INSERT INTO bank_accounts (provider, external_id, name, currency, mode, source_label) "
+               "VALUES ('endute', 'x1', 'Main', 'AUD', 'live', 'revolut')")
+    tx(db, "stmt", "Cafe", -5.0, days_ago=1)
+    tx(db, "feed", "Cafe", -5.0, days_ago=3)
+    db.execute("UPDATE transactions SET provider = 'endute' WHERE id = 'feed'")
+    db.commit()
+    [a] = client.get("/api/hub/finance").get_json()["accounts"]
+    assert a["shadow_last_txn"] == ts(3) and "source_label" not in a

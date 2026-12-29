@@ -49,6 +49,20 @@ REVIEW_PARAM_KEYS = ("reason", "note", "until", "amount", "timestamp", "descript
                      "origin_iata", "destination_iata", "departed_at", "arrived_at", "airline", "flight_number")
 
 
+# Money that came back for something already counted as spending: friends paying their share, and refunds. Pay, gifts and
+# the owner's own transfers are not. An uncategorised credit is left out until it has a category.
+PAID_BACK = ("amount_gbp > 0 AND (sub_category = 'Refund' OR category NOT IN "
+             "('Income', 'Transfers', 'Savings & Investments', 'Gifts & Donations', 'Debt Repayment'))")
+
+
+def _spent_and_back(conn, since=""):
+    """{spent, paid_back, first} since a moment, or over the whole ledger."""
+    return dict(conn.execute(
+        "SELECT ROUND(COALESCE(-SUM(CASE WHEN amount_gbp < 0 THEN amount_gbp END), 0), 2) AS spent, "
+        f"ROUND(COALESCE(SUM(CASE WHEN {PAID_BACK} THEN amount_gbp END), 0), 2) AS paid_back, MIN(timestamp) AS first "
+        f"FROM transactions WHERE is_internal = 0 AND is_interest = 0 AND {NOT_SPENT} AND timestamp >= ?", (since,)).fetchone())
+
+
 def _rows(conn, sql, args=()):
     return [dict(r) for r in conn.execute(sql, args).fetchall()]
 
@@ -96,13 +110,14 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
             "SELECT ROUND(COALESCE(-SUM(CASE WHEN amount_gbp < 0 THEN amount_gbp END), 0), 2) AS spent, "
             "ROUND(COALESCE(SUM(CASE WHEN amount_gbp > 0 THEN amount_gbp END), 0), 2) AS received "
             f"FROM transactions WHERE is_internal = 0 AND {NOT_SPENT} AND timestamp >= ?", (since,)).fetchone()
-        out["window"] = dict(row)
+        out["window"] = {**dict(row), "paid_back": _spent_and_back(conn, since)["paid_back"]}
+        out["overall"] = _spent_and_back(conn)
         sources = {r["source"]: r for r in _rows(
             conn, "SELECT source, COUNT(*) AS rows, MAX(timestamp) AS last_txn FROM transactions GROUP BY source")}
     else:
         out.update(totals={"n": 0, "first": None, "last": None}, categoriser={"uncategorised": 0, "low_confidence": 0,
                    "reviewed": 0}, spend_by_category=[], daily_spend=[], top_merchants=[],
-                   window={"spent": 0, "received": 0})
+                   window={"spent": 0, "received": 0, "paid_back": 0}, overall={"spent": 0, "paid_back": 0, "first": None})
         sources = {}
 
     if has("upload_log"):
@@ -121,12 +136,17 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
         accounts = _rows(
             conn,
             "SELECT id, provider, institution, name, account_type, currency, sandbox, provider_status, mode, "
-            "consent_renewal_due, data_received_at, synced_through, last_sync_at, last_error "
+            "consent_renewal_due, data_received_at, synced_through, last_sync_at, last_error, source_label "
             "FROM bank_accounts ORDER BY sandbox, CASE mode WHEN 'live' THEN 0 WHEN 'shadow' THEN 1 ELSE 2 END, id")
         for a in accounts:
             s = shadow.get(a["id"], {})
             a["shadow_rows"] = s.get("rows", 0)
             a["shadow_last_txn"] = s.get("last_txn")
+            label = a.pop("source_label")
+            if a["mode"] == "live" and has("transactions"):     # a live account writes to the ledger, not to staging
+                a["shadow_last_txn"] = conn.execute(
+                    "SELECT MAX(timestamp) FROM transactions WHERE provider = ? AND source = ? AND currency = ?",
+                    (a["provider"], label, a["currency"])).fetchone()[0] or a["shadow_last_txn"]
     out["accounts"] = accounts
 
     out["fx_latest"] = (
