@@ -7,7 +7,7 @@ export const DESTINATIONS = [
   { to: '/health',   label: 'Health',   icon: 'heart',  tone: 'pink' },
   { to: '/journal',  label: 'Journal',  icon: 'book',   tone: 'indigo' },
   { to: '/insights', label: 'Insights', icon: 'bulb',   tone: 'orange' },
-  { to: '/trevor',   label: 'Trevor',   icon: 'chat',   tone: 'indigo' },
+  { to: '/trevor',   label: 'Trevor',   icon: 'chat',   tone: 'trevor' },
   { to: '/system',   label: 'System',   icon: 'gear',   tone: 'gray' },
 ]
 

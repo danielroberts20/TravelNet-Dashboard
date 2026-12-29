@@ -46,7 +46,7 @@ export default function SpendingPage() {
           )}
 
           {data.story && (
-            <Card title="Trevor’s weekly story">
+            <Card tone="trevor" title="Trevor’s weekly story">
               <p className="tn-foot">
                 {data.story.week_to && `Week to ${dayLabel(data.story.week_to)} · `}written {data.story.made_ago}
               </p>

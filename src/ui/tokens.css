@@ -23,6 +23,7 @@
   --tn-indigo: light-dark(#6155f5, #6d7cff);
   --tn-pink:   light-dark(#ff2d55, #ff375f);
   --tn-gray:   #8e8e93;
+  --tn-trevor: #a878e6; /* Trevor's own purple: washes, borders and icons; too pale for words */
 
   /* The same colours as text: dark or pale enough to read (at least 4.5 to 1) */
   --tn-blue-text:   light-dark(#0057bd, #5cb4ff);
@@ -33,10 +34,12 @@
   --tn-indigo-text: light-dark(#4439c0, #a5adff);
   --tn-pink-text:   light-dark(#b30f3b, #ff8aa0);
   --tn-gray-text:   var(--tn-text-2);
+  --tn-trevor-text: light-dark(#7438b8, #caa8f5);
 
   /* Filled buttons carry white text */
   --tn-action: #0a66d6;
   --tn-danger: #c4001d;
+  --tn-trevor-action: #7438b8;
 
   /* Type: the iOS text styles. Nothing smaller than 12px. */
   --tn-font:    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

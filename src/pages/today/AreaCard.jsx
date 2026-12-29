@@ -31,23 +31,28 @@ function Explain({ area, date }) {
   return (
     <>
       <div className="tn-actions">
-        <Button kind="tinted" disabled={state?.busy} onClick={ask}>{state?.busy ? 'Thinking…' : 'Ask Trevor to explain'}</Button>
+        <Button kind="tinted" tone="trevor" disabled={state?.busy} onClick={ask}>{state?.busy ? 'Thinking…' : 'Ask Trevor to explain'}</Button>
       </div>
       {state && !state.busy && (
         <div role="status">
-          <p>{state.msg || state.e.summary}</p>
+          {state.msg && <p>{state.msg}</p>}
+          {state.e && (
+            <div className="tn-trevor-box tn-tone-trevor">
+              <p>{state.e.summary}</p>
+              {!state.why?.length && (
+                <ul className="tn-bullets">
+                  {state.e.reasons.map((r, i) => <li key={i}>{r.text}</li>)}
+                  {state.e.uncertainty && <li>{state.e.uncertainty}</li>}
+                </ul>
+              )}
+            </div>
+          )}
           {(state.why || []).map((w) => (
             <div key={w.label}>
               <Link className="tn-more-link" to={w.link}>{w.label} →</Link>
               <ul className="tn-bullets">{w.lines.map((t) => <li key={t}>{t}</li>)}</ul>
             </div>
           ))}
-          {state.e && !state.why?.length && (
-            <ul className="tn-bullets">
-              {state.e.reasons.map((r, i) => <li key={i}>{r.text}</li>)}
-              {state.e.uncertainty && <li>{state.e.uncertainty}</li>}
-            </ul>
-          )}
         </div>
       )}
     </>

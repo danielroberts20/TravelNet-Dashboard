@@ -68,8 +68,9 @@ export const Row = ({ icon, tone, title, sub, value, to, href, onClick }) => {
 }
 
 // kind: filled (the main action), tinted, plain, danger
-export const Button = ({ kind = 'filled', children, ...rest }) => (
-  <button type="button" className={`tn-btn tn-btn-${kind}`} {...rest}>{children}</button>
+// `tone="trevor"` for a button that asks Trevor, or acts on what Trevor suggested.
+export const Button = ({ kind = 'filled', tone, children, ...rest }) => (
+  <button type="button" className={`tn-btn tn-btn-${kind}${tone ? ` tn-tone-${tone}` : ''}`} {...rest}>{children}</button>
 )
 
 const Choice = ({ className, label, options, value, onChange }) => (

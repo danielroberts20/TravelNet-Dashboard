@@ -57,6 +57,17 @@ main:has(> .tn-ui) { padding: 0; max-width: none; }
 .tn-tone-indigo { --tone: var(--tn-indigo); --tone-text: var(--tn-indigo-text); }
 .tn-tone-pink   { --tone: var(--tn-pink);   --tone-text: var(--tn-pink-text); }
 .tn-tone-gray   { --tone: var(--tn-gray);   --tone-text: var(--tn-gray-text); }
+.tn-tone-trevor { --tone: var(--tn-trevor); --tone-text: var(--tn-trevor-text); }
+
+/* Trevor: only for things Trevor wrote, or that ask Trevor. A card (<Card tone="trevor">) or a box inside one
+   gets the same flat wash and border; its headings and links take the purple too. */
+.tn-card.tn-tone-trevor, .tn-trevor-box {
+  background: color-mix(in srgb, var(--tn-trevor) 14%, var(--tn-surface));
+  border: 1px solid color-mix(in srgb, var(--tn-trevor) 55%, transparent);
+}
+.tn-trevor-box { border-radius: var(--tn-radius-control); padding: var(--tn-3); margin-top: var(--tn-3); }
+.tn-trevor-box .tn-foot { margin-top: var(--tn-2); }
+.tn-card.tn-tone-trevor > .tn-card-head .tn-headline, .tn-card.tn-tone-trevor .tn-how summary { color: var(--tn-trevor-text); }
 
 /* Icon tile: a soft wash of its colour, with the icon in the darker shade */
 .tn-tile {
@@ -106,6 +117,9 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-ui .tn-btn-tinted { background: color-mix(in srgb, var(--tn-blue) 14%, transparent); color: var(--tn-blue-text); }
 .tn-ui .tn-btn-plain  { color: var(--tn-blue-text); }
 .tn-ui .tn-btn-danger { color: var(--tn-red-text); }
+.tn-ui .tn-btn-filled.tn-tone-trevor { background: var(--tn-trevor-action); color: #fff; }
+.tn-ui .tn-btn-tinted.tn-tone-trevor { background: color-mix(in srgb, var(--tn-trevor) 22%, transparent); color: var(--tn-trevor-text); }
+.tn-ui .tn-btn-plain.tn-tone-trevor  { color: var(--tn-trevor-text); }
 .tn-ui .tn-btn:active { opacity: .7; }
 .tn-ui .tn-btn:disabled { opacity: .4; cursor: default; }
 
@@ -406,7 +420,7 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-money.tn-tone-green, .tn-tone-text { color: var(--tone-text); }
 .tn-quote { display: block; color: var(--tn-text); }
 .tn-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); }
-.tn-suggest { padding-bottom: var(--tn-3); }
+.tn-suggest { margin: 0 0 var(--tn-3); }
 
 /* Health: a chart with one place per day, and one bar split into parts */
 .tn-days { height: 120px; margin-top: var(--tn-3); touch-action: pan-y; cursor: crosshair; }

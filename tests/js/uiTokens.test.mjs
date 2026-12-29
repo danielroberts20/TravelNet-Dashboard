@@ -44,3 +44,14 @@ test('no text token is under 12px', () => {
   assert.equal(sizes.length, 8)
   assert.ok(Math.min(...sizes) >= 12)
 })
+
+// Trevor's purple: words on the Trevor card wash, on a tinted button inside that card, and white on the filled button.
+for (const dark of [false, true]) {
+  test(`Trevor's purple is readable in ${dark ? 'dark' : 'light'}`, () => {
+    const card = mix(token('trevor', dark), token('surface', dark), 0.14)
+    for (const fg of ['text', 'text-2', 'trevor-text']) readable(`${fg} on the Trevor card`, token(fg, dark), card)
+    readable('a tinted Trevor button on the card', token('trevor-text', dark), mix(token('trevor', dark), card, 0.22))
+    readable('a tinted Trevor button on a plain card', token('trevor-text', dark), mix(token('trevor', dark), token('surface', dark), 0.22))
+    readable('white on the filled Trevor button', [255, 255, 255], token('trevor-action', dark))
+  })
+}
