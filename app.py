@@ -1603,6 +1603,19 @@ def _refresh_prefect_cache() -> None:
         _prefect_refreshing.release()
 
 
+def _prefect_deployment_list():
+    """The deployments, from the cache when it is fresh enough; raises when Prefect cannot be asked."""
+    data, age = _prefect_cache["data"], time.time() - _prefect_cache["at"]
+    if data is not None and age < _PREFECT_CACHE_TTL:
+        return data
+    if data is not None and age < _PREFECT_STALE_MAX:
+        _spawn(_refresh_prefect_cache)
+        return data
+    result = _build_prefect_deployments()
+    _prefect_cache["data"], _prefect_cache["at"] = result, time.time()
+    return result
+
+
 @app.route("/api/prefect/deployments")
 @login_required
 def prefect_deployments():
@@ -1611,16 +1624,8 @@ def prefect_deployments():
     Served from a cache: fresh for 30 s, and for up to 10 minutes after that it is returned at once while a
     background refresh runs, so the page is not held up by Prefect's 1 to 3 s list call. Only a cold start
     (or data older than 10 minutes) waits for Prefect."""
-    data, age = _prefect_cache["data"], time.time() - _prefect_cache["at"]
-    if data is not None and age < _PREFECT_CACHE_TTL:
-        return jsonify(data)
-    if data is not None and age < _PREFECT_STALE_MAX:
-        _spawn(_refresh_prefect_cache)
-        return jsonify(data)
     try:
-        result = _build_prefect_deployments()
-        _prefect_cache["data"], _prefect_cache["at"] = result, time.time()
-        return jsonify(result)
+        return jsonify(_prefect_deployment_list())
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect API error {e.response.status_code}"}), 502
     except requests.RequestException as e:
@@ -3181,7 +3186,8 @@ def _disk_pct(path):
 
 # The versioned routes, in api_v1.py (its docstring holds their rules).
 api_v1.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required,
-                travelnet=_travelnet_json, watchdog=_watchdog_json, server_checks=_server_checks, trevor=_trevor_json)
+                travelnet=_travelnet_json, watchdog=_watchdog_json, server_checks=_server_checks, trevor=_trevor_json,
+                deployments=_prefect_deployment_list)
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")

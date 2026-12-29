@@ -93,6 +93,14 @@ not_called:
   - GET /api/finance/aliases
   - GET /api/finance/unnamed-merchants
   - GET /api/trevor/spend-story
+  # The Health pages get these inside /api/v1/health
+  - GET /api/health/trends
+  - GET /api/health/body
+  - GET /api/health/sources
+  - GET /api/health/gaps
+  # The server hands the Health gaps page these two addresses, one for each gap
+  - POST /api/health/gaps/<int:event_id>/exported
+  - POST /api/health/gaps/<int:event_id>/dismiss
 
 features:
   # Every page
@@ -242,26 +250,26 @@ features:
 
   # Health
   - page: Health, Today
-    name: Steps, heart rate, workouts, last night's sleep
-    routes: [GET /api/hub/health]
-    marks: [TodayTab]
-  - page: Health, Sleep and activity
-    name: 14, 30 or 60 day trends
-    routes: [GET /api/health/trends]
-    marks: [TrendsTab]
+    name: Last night's sleep, steps, heart rate, resting heart rate, workouts
+    routes: [GET /api/v1/health/today]
+    marks: [TodayPage]
+  - page: Health, Trends
+    name: 14, 30 or 60 day sleep, steps, exercise and heart rate, with a sentence each and gaps for missing days
+    routes: [GET /api/v1/health/trends]
+    marks: [TrendsPage, DayChart]
   - page: Health, Workouts and mood
     name: Totals, workouts, mood trend and entries
-    routes: [GET /api/health/body]
-    marks: [BodyTab]
+    routes: [GET /api/v1/health/body]
+    marks: [BodyPage]
   - page: Health, Coverage and gaps
     name: Gap list, mark exported, can't recover, recover from phone
-    routes: [GET /api/health/gaps, "POST /api/health/gaps/<int:event_id>/exported",
+    routes: [GET /api/v1/health/gaps, GET /api/v1/health/recover, "POST /api/health/gaps/<int:event_id>/exported",
              "POST /api/health/gaps/<int:event_id>/dismiss"]
-    marks: [GapsTab, "'exported'", "'dismiss'", recoverId]
+    marks: [GapsPage, mark_exported, g.dismiss, recoverPost]
   - page: Health, Sources
     name: Rows and last report for each device and measurement
-    routes: [GET /api/health/sources]
-    marks: [SourcesTab]
+    routes: [GET /api/v1/health/sources]
+    marks: ["/api/v1/health/sources"]
   - page: Health, Review
     name: Queue, scan now, remove duplicate sleep records
     routes: [POST /api/health/scan]

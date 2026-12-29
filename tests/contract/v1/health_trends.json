@@ -1,0 +1,448 @@
+{
+  "charts": [
+    {
+      "key": "sleep",
+      "kind": "bars",
+      "max_label": "7h 45m",
+      "min_label": null,
+      "points": [
+        {
+          "day": "2026-01-02",
+          "text": "Fri 2 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-03",
+          "text": "Sat 3 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-04",
+          "text": "Sun 4 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-05",
+          "text": "Mon 5 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-06",
+          "text": "Tue 6 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-07",
+          "text": "Wed 7 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-08",
+          "text": "Thu 8 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-09",
+          "text": "Fri 9 Jan: 6h 30m (Deep 1h, REM 1h 30m, Core 4h)",
+          "values": [
+            60,
+            90,
+            240
+          ]
+        },
+        {
+          "day": "2026-01-10",
+          "text": "Sat 10 Jan: 6h 45m (Deep 1h, REM 1h 30m, Core 4h 15m)",
+          "values": [
+            60,
+            90,
+            255
+          ]
+        },
+        {
+          "day": "2026-01-11",
+          "text": "Sun 11 Jan: no sleep recorded",
+          "values": null
+        },
+        {
+          "day": "2026-01-12",
+          "flagged": true,
+          "text": "Mon 12 Jan: Watch died mid-sleep, left out",
+          "values": null
+        },
+        {
+          "day": "2026-01-13",
+          "text": "Tue 13 Jan: 7h 15m (Deep 1h, REM 1h 30m, Core 4h 45m)",
+          "values": [
+            60,
+            90,
+            285
+          ]
+        },
+        {
+          "day": "2026-01-14",
+          "text": "Wed 14 Jan: 7h 30m (Deep 1h, REM 1h 30m, Core 5h)",
+          "values": [
+            60,
+            90,
+            300
+          ]
+        },
+        {
+          "day": "2026-01-15",
+          "text": "Thu 15 Jan: 7h 45m (Deep 1h, REM 1h 30m, Core 5h 15m)",
+          "values": [
+            60,
+            90,
+            315
+          ]
+        }
+      ],
+      "sentence": "7h 9m of sleep a night on average, over 5 recorded nights. The last 7 days were about the same, at 7h 9m. 1 partly recorded night is left out.",
+      "series": [
+        {
+          "key": "deep",
+          "label": "Deep",
+          "tone": "indigo"
+        },
+        {
+          "key": "rem",
+          "label": "REM",
+          "tone": "teal"
+        },
+        {
+          "key": "core",
+          "label": "Core",
+          "tone": "blue"
+        }
+      ],
+      "title": "Sleep per night"
+    },
+    {
+      "key": "steps",
+      "kind": "bars",
+      "max_label": "7,500",
+      "min_label": null,
+      "points": [
+        {
+          "day": "2026-01-02",
+          "text": "Fri 2 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-03",
+          "text": "Sat 3 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-04",
+          "text": "Sun 4 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-05",
+          "text": "Mon 5 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-06",
+          "text": "Tue 6 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-07",
+          "text": "Wed 7 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-08",
+          "text": "Thu 8 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-09",
+          "text": "Fri 9 Jan: 5,000",
+          "values": [
+            5000
+          ]
+        },
+        {
+          "day": "2026-01-10",
+          "text": "Sat 10 Jan: 5,500",
+          "values": [
+            5500
+          ]
+        },
+        {
+          "day": "2026-01-11",
+          "text": "Sun 11 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-12",
+          "text": "Mon 12 Jan: 6,000",
+          "values": [
+            6000
+          ]
+        },
+        {
+          "day": "2026-01-13",
+          "text": "Tue 13 Jan: 6,500",
+          "values": [
+            6500
+          ]
+        },
+        {
+          "day": "2026-01-14",
+          "text": "Wed 14 Jan: 7,000",
+          "values": [
+            7000
+          ]
+        },
+        {
+          "day": "2026-01-15",
+          "text": "Thu 15 Jan: 7,500 so far",
+          "values": [
+            7500
+          ]
+        }
+      ],
+      "sentence": "6,000 steps a day on average, over 5 finished days with data. The last 7 days were about the same, at 6,000.",
+      "series": [
+        {
+          "key": "steps",
+          "label": "Steps per day",
+          "tone": "teal"
+        }
+      ],
+      "title": "Steps per day"
+    },
+    {
+      "key": "exercise_min",
+      "kind": "bars",
+      "max_label": "25 min",
+      "min_label": null,
+      "points": [
+        {
+          "day": "2026-01-02",
+          "text": "Fri 2 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-03",
+          "text": "Sat 3 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-04",
+          "text": "Sun 4 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-05",
+          "text": "Mon 5 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-06",
+          "text": "Tue 6 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-07",
+          "text": "Wed 7 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-08",
+          "text": "Thu 8 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-09",
+          "text": "Fri 9 Jan: 20 min",
+          "values": [
+            20
+          ]
+        },
+        {
+          "day": "2026-01-10",
+          "text": "Sat 10 Jan: 21 min",
+          "values": [
+            21
+          ]
+        },
+        {
+          "day": "2026-01-11",
+          "text": "Sun 11 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-12",
+          "text": "Mon 12 Jan: 22 min",
+          "values": [
+            22
+          ]
+        },
+        {
+          "day": "2026-01-13",
+          "text": "Tue 13 Jan: 23 min",
+          "values": [
+            23
+          ]
+        },
+        {
+          "day": "2026-01-14",
+          "text": "Wed 14 Jan: 24 min",
+          "values": [
+            24
+          ]
+        },
+        {
+          "day": "2026-01-15",
+          "text": "Thu 15 Jan: 25 min so far",
+          "values": [
+            25
+          ]
+        }
+      ],
+      "sentence": "22 min of exercise a day on average, over 5 finished days that recorded any. The last 7 days were about the same, at 22 min.",
+      "series": [
+        {
+          "key": "exercise_min",
+          "label": "Exercise minutes per day",
+          "tone": "green"
+        }
+      ],
+      "title": "Exercise minutes per day"
+    },
+    {
+      "key": "heart",
+      "kind": "lines",
+      "max_label": "75 bpm",
+      "min_label": "57 bpm",
+      "points": [
+        {
+          "day": "2026-01-02",
+          "text": "Fri 2 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-03",
+          "text": "Sat 3 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-04",
+          "text": "Sun 4 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-05",
+          "text": "Mon 5 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-06",
+          "text": "Tue 6 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-07",
+          "text": "Wed 7 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-08",
+          "text": "Thu 8 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-09",
+          "text": "Fri 9 Jan: average 70 bpm, resting 57 bpm",
+          "values": [
+            70.0,
+            57.0
+          ]
+        },
+        {
+          "day": "2026-01-10",
+          "text": "Sat 10 Jan: average 71 bpm, resting 58 bpm",
+          "values": [
+            71.0,
+            58.0
+          ]
+        },
+        {
+          "day": "2026-01-11",
+          "text": "Sun 11 Jan: no data",
+          "values": null
+        },
+        {
+          "day": "2026-01-12",
+          "text": "Mon 12 Jan: average 72 bpm, resting 57 bpm",
+          "values": [
+            72.0,
+            57.0
+          ]
+        },
+        {
+          "day": "2026-01-13",
+          "text": "Tue 13 Jan: average 73 bpm, resting 58 bpm",
+          "values": [
+            73.0,
+            58.0
+          ]
+        },
+        {
+          "day": "2026-01-14",
+          "text": "Wed 14 Jan: average 74 bpm, resting 57 bpm",
+          "values": [
+            74.0,
+            57.0
+          ]
+        },
+        {
+          "day": "2026-01-15",
+          "text": "Thu 15 Jan: average 75 bpm, resting 58 bpm",
+          "values": [
+            75.0,
+            58.0
+          ]
+        }
+      ],
+      "sentence": "Over the days with readings, your heart rate averaged 73 bpm and your resting heart rate 58 bpm.",
+      "series": [
+        {
+          "key": "avg",
+          "label": "Average",
+          "tone": "pink"
+        },
+        {
+          "key": "resting",
+          "label": "Resting",
+          "tone": "indigo"
+        }
+      ],
+      "title": "Heart rate per day"
+    }
+  ],
+  "days": 14,
+  "from": "2026-01-02",
+  "gap_count": 1,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/health/gaps",
+    "status": "warn",
+    "text": "1 data gap open"
+  },
+  "ranges": [
+    14,
+    30,
+    60
+  ],
+  "review_count": 0,
+  "timezone": "Atlantic/Reykjavik",
+  "to": "2026-01-15",
+  "unavailable": []
+}

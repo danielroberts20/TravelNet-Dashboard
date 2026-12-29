@@ -1,5 +1,5 @@
 // Shared parts of the new design. Pages import from here and keep no styles of their own.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import Icon from './icons'
 import './ui.css'
@@ -107,11 +107,13 @@ export const Toggles = ({ label, options, on, onToggle }) => (
 export const SectionTabs = ({ label, tabs }) => {
   const row = useRef(null)
   // On a phone the row is wider than the screen, so bring the open section's tab into view (the row only, not the page).
+  // Again when a count arrives, which makes its tab wider.
+  const counts = tabs.map((t) => t.badge || 0).join()
   useEffect(() => {
     const nav = row.current
     const open = nav.querySelector('[aria-current="page"]')
     if (open) nav.scrollLeft += open.getBoundingClientRect().right - nav.getBoundingClientRect().right
-  }, [])
+  }, [counts])
   return (
     <nav ref={row} className="tn-chips tn-tabs" aria-label={label}>
       {tabs.map((t) => (
@@ -162,6 +164,19 @@ export const Bar = ({ label, value, share, tone = 'blue' }) => (
   </div>
 )
 
+// One whole split into parts, e.g. a night by sleep stage. `parts` are [{ name, value, tone }].
+export const Parts = ({ parts, label }) => (
+  <div className="tn-parts" role="img" aria-label={label}>
+    {parts.map((p) => <span key={p.name} className={`tn-tone-${p.tone}`} style={{ flexGrow: p.value }} />)}
+  </div>
+)
+
+export const Legend = ({ items }) => (
+  <div className="tn-legend">
+    {items.map((i) => <span key={i.label} className={`tn-tone-${i.tone}`}><i />{i.label}</span>)}
+  </div>
+)
+
 export const Columns = ({ items, tone = 'blue', label }) => {
   const max = Math.max(...items.map((i) => i.value), 1)
   return (
@@ -186,6 +201,61 @@ export const Line = ({ values, label, tone = 'blue' }) => {
       <polygon points={`0,80 ${points} 300,80`} />
       <polyline points={points} />
     </svg>
+  )
+}
+
+// One place per day: `kind` 'bars' (a day's values stacked from zero) or 'lines'. A day with no values is left
+// empty, never drawn as zero, and a `flagged` day gets a mark at the foot. Tapping or dragging over the chart (or the
+// arrow keys) shows that day's `text`; to start with it shows the last day that has something.
+export const DayChart = ({ kind, series, points, label }) => {
+  const [picked, setPicked] = useState(null)
+  const last = points.reduce((found, p, i) => (p.values || p.flagged ? i : found), points.length - 1)
+  const at = Math.min(picked ?? last, points.length - 1)
+  const step = 300 / points.length
+  const all = points.flatMap((p) => (p.values ? (kind === 'bars' ? [p.values.reduce((a, b) => a + (b || 0), 0)] : p.values) : []))
+    .filter((v) => v != null)
+  const top = Math.max(...all, 1)
+  const low = all.length ? Math.min(...all) : 0
+  const pad = (top - low) * 0.1 + 1
+  const y = (v) => 96 - ((v - (low - pad)) / (top + pad - (low - pad))) * 92
+  // A line breaks at a gap: each run of days with a value is drawn on its own (one day alone as a short dash).
+  const runs = (n) => points.reduce((found, p, i) => {
+    const v = p.values?.[n]
+    if (v == null) found.push([])
+    else found[found.length - 1].push([i * step + step / 2, y(v)])
+    return found
+  }, [[]]).filter((r) => r.length)
+  const move = (e) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    setPicked(Math.max(0, Math.min(points.length - 1, Math.floor(((e.clientX - box.left) / box.width) * points.length))))
+  }
+  const key = (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+    if (!by) return
+    e.preventDefault()
+    setPicked(Math.max(0, Math.min(points.length - 1, at + by)))
+  }
+  return (
+    <div>
+      <svg className="tn-chart tn-days" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={label}
+        tabIndex={0} onPointerDown={move} onPointerMove={(e) => { if (e.pointerType === 'mouse' || e.buttons) move(e) }} onKeyDown={key}>
+        <rect className="tn-days-at" x={at * step} y="0" width={step} height="100" />
+        {kind === 'bars' && points.map((p, i) => {
+          let foot = 100
+          return (p.values || []).map((v, n) => {
+            const h = ((v || 0) / top) * 96
+            foot -= h
+            return h > 0 && <rect key={`${p.day}-${n}`} className={`tn-tone-${series[n].tone}`} x={i * step + step * 0.12} y={foot} width={step * 0.76} height={h} />
+          })
+        })}
+        {kind === 'lines' && series.map((one, n) => runs(n).map((r, i) => (
+          <polyline key={`${one.key}-${i}`} className={`tn-tone-${one.tone}`}
+            points={(r.length > 1 ? r : [[r[0][0] - step * 0.3, r[0][1]], [r[0][0] + step * 0.3, r[0][1]]]).map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')} />
+        )))}
+        {points.map((p, i) => p.flagged && <rect key={p.day} className="tn-tone-orange" x={i * step + step * 0.12} y="94" width={step * 0.76} height="6" />)}
+      </svg>
+      <p className="tn-foot" aria-live="polite">{points[at]?.text}</p>
+    </div>
   )
 }
 

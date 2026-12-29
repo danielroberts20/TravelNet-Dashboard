@@ -27,6 +27,26 @@ Today page (built in today_page.py):
                               items: [{text, icon, tone}]}|null, brief_note,
                               failures: [{id, title, summary, reasons: [text], at, ago}]}
 
+Health pages (built in health_pages.py; each also answers {timezone, line: {status, text, link}, review_count,
+gap_count}; a null value means nothing was recorded):
+
+- GET /api/v1/health/today          {date, sleep: {title, night, started_at, ended_at, minutes, stages: [{name, minutes}],
+                                     note, comparison}|null, steps, steps_average, heart_rate: {avg, lo, hi}|null,
+                                     resting_heart_rate: {bpm, day}|null,
+                                     workouts: {week_count, week_minutes, last: {name, started_at, minutes}|null}}
+- GET /api/v1/health/trends?days=   {days, ranges, from, to, charts: [{key, title, kind: bars|lines, sentence,
+                                     series: [{key, label, tone}], points: [{day, values: [number|null]|null, text,
+                                     flagged?}], max_label, min_label}]}   (days: 14, 30 or 60)
+- GET /api/v1/health/body           {types: [{name, count, minutes, km}], workouts: [{id, name, started_at, indoor,
+                                     minutes, km, avg_hr, max_hr}], mood: {average_14d, sentence,
+                                     entries: [{id, at, kind, feeling, valence, score, tone, labels}]}}
+- GET /api/v1/health/gaps           {help, filters: [{key, label, count}], gaps: [{id, group, metrics, started_at,
+                                     ended_at, status, status_label, tone, critical, notes, export_from, export_to,
+                                     mark_exported: path|null, dismiss: path|null}]}
+- GET /api/v1/health/recover        {post: path|null}
+- GET /api/v1/health/sources        {sources: [{name, streams, rows, last_at, ago, status}],
+                                     metrics: [{name, unit, rows, last_at, ago, status}]}
+
 Location pages:
 
 - GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
@@ -110,6 +130,7 @@ from flask import jsonify, request  # type: ignore
 import finance_hub
 import finance_pages
 import health_hub
+import health_pages
 import insights
 import insights_page
 import location_hub
@@ -125,10 +146,11 @@ BACKUPS_KEPT_SECONDS = 60
 BUDGET_KEPT_SECONDS = 600
 
 
-def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, server_checks, trevor):
+def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, server_checks, trevor, deployments):
     """``travelnet(path, timeout)`` returns TravelNet's JSON answer and ``watchdog()`` the Watchdog's (None when there
     is no Watchdog). ``trevor(path, params)`` returns Trevor's JSON answer. All three raise when the service cannot be
-    reached. ``server_checks()`` returns the disks, drive health and temperatures of the machine."""
+    reached. ``server_checks()`` returns the disks, drive health and temperatures of the machine, and ``deployments()``
+    the scheduled jobs."""
     kept = {}
     kept_budget = {}
 
@@ -440,6 +462,68 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
     @login_required
     def v1_health_cards():
         return hub(health_hub.build_summary, lambda s, now, _: status_cards.health_cards(s, now))
+
+    def health_page(build):
+        """``build(conn, summary, now)`` gives the body of one Health page; the heading parts are added to it."""
+        try:
+            now = now_utc()
+            unavailable = []
+            conn = get_db()
+            try:
+                summary_ = health_hub.build_summary(conn, table_exists, now)
+                body = {**health_pages.head(summary_, now), **build(conn, summary_, now, unavailable)}
+            finally:
+                conn.close()
+            return answer(now, unavailable, **body)
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    @app.route("/api/v1/health/today")
+    @login_required
+    def v1_health_today():
+        def build(conn, s, now, _):
+            days = health_hub.build_trends(conn, table_exists, 30, now)["days"]
+            return health_pages.today(s, days, now)
+        return health_page(build)
+
+    @app.route("/api/v1/health/trends")
+    @login_required
+    def v1_health_trends():
+        try:
+            days = int(request.args.get("days", health_pages.RANGES[0]))
+        except ValueError:
+            days = health_pages.RANGES[0]
+        if days not in health_pages.RANGES:
+            days = health_pages.RANGES[0]
+        return health_page(lambda conn, s, now, _: health_pages.trends(
+            health_hub.build_trends(conn, table_exists, days, now), now))
+
+    @app.route("/api/v1/health/body")
+    @login_required
+    def v1_health_body():
+        return health_page(lambda conn, s, now, _: health_pages.body(health_hub.build_body(conn, table_exists, now)))
+
+    @app.route("/api/v1/health/sources")
+    @login_required
+    def v1_health_sources():
+        return health_page(lambda conn, s, now, _: health_pages.sources(health_hub.build_sources(conn, table_exists), now))
+
+    @app.route("/api/v1/health/gaps")
+    @login_required
+    def v1_health_gaps():
+        def build(_conn, _s, _now, unavailable):
+            rows = fetch({"gaps": lambda: travelnet("/metadata/health-gaps", 20)}, unavailable)["gaps"]
+            return health_pages.gaps(rows or [])
+        return health_page(build)
+
+    # Apart from the gaps, so that a slow answer about the scheduled jobs does not hold up the list.
+    @app.route("/api/v1/health/recover")
+    @login_required
+    def v1_health_recover():
+        now = now_utc()
+        unavailable = []
+        jobs = fetch({"jobs": deployments}, unavailable)["jobs"]
+        return answer(now, unavailable, **health_pages.recover(jobs))
 
     def recent_logs():
         conn = get_db()

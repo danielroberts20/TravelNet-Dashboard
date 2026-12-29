@@ -1,0 +1,60 @@
+{
+  "gap_count": 1,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/health/gaps",
+    "status": "warn",
+    "text": "1 data gap open"
+  },
+  "mood": {
+    "average_14d": 0.25,
+    "entries": [
+      {
+        "at": "2026-01-14T20:00:00Z",
+        "feeling": "Slightly pleasant",
+        "id": "m2",
+        "kind": "Daily mood",
+        "labels": [
+          "Calm"
+        ],
+        "score": "+0.40",
+        "tone": "green",
+        "valence": 0.4
+      },
+      {
+        "at": "2026-01-13T20:00:00Z",
+        "feeling": "Neutral",
+        "id": "m1",
+        "kind": "Daily mood",
+        "labels": [],
+        "score": "+0.10",
+        "tone": "gray",
+        "valence": 0.1
+      }
+    ],
+    "sentence": "Your entries averaged +0.25 over the last 14 days. Your latest 2 entries averaged +0.25. Scores run from -1, very unpleasant, to +1, very pleasant."
+  },
+  "review_count": 0,
+  "timezone": "Atlantic/Reykjavik",
+  "types": [
+    {
+      "count": 1,
+      "km": 3.2,
+      "minutes": 40,
+      "name": "Invented walk"
+    }
+  ],
+  "unavailable": [],
+  "workouts": [
+    {
+      "avg_hr": 101,
+      "id": "w1",
+      "indoor": false,
+      "km": 3.2,
+      "max_hr": 130,
+      "minutes": 40,
+      "name": "Invented walk",
+      "started_at": "2026-01-14T08:00:00Z"
+    }
+  ]
+}
