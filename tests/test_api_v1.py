@@ -21,6 +21,7 @@ import finance_hub
 import health_hub
 import location_hub
 import location_ml
+import watchdog_page
 from conftest import signed_in
 
 CONTRACT = Path(__file__).parent / "contract" / "v1"
@@ -28,7 +29,9 @@ ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "
           "location_patterns", "insights_findings", "insights_connections", "insights_models", "review", "review_groups",
           "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief",
           "finance_spending", "finance_transactions", "finance_merchants", "finance_sources", "health_today",
-          "health_trends", "health_body", "health_gaps", "health_recover", "health_sources")
+          "health_trends", "health_body", "health_gaps", "health_recover", "health_sources", "system_watchdog",
+          "system_watchdog_log")
+SAVED = Path(os.environ["DASHBOARD_STATE_DIR"]) / "watchdog.json"
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -95,6 +98,49 @@ TRAVELNET = {
     "/upload/review-queue/counts": {"finance": {"total": 2}, "location": {"total": 0}, "health": {"total": 1}},
 }
 WATCHDOG = {"checks": {"internet": {"ok": True}, "api": {"ok": False}}}
+# What the Watchdog page reads. The addresses, paths and logins in it must never reach an answer.
+_T = NOW.timestamp()
+_OUTAGE = {"start": _T - 7200, "duration_s": 600, "end": _T - 6600, "signals": ["api"], "host": ["overloaded"], "max_failures": 9,
+           "clock_suspect": False, "actions": [{"at": _T - 6900, "action": "restart-docker"}]}
+WATCHDOG_PAGE = {
+    "last_check_at": "2026-01-15T11:59:20Z", "action_mode": "live", "maintenance_mode": False, "maintenance_until": None,
+    "checks": {"internet": {"ok": True, "detail": "ok"}, "lan": {"ok": True, "detail": "192.0.2.1 reachable"},
+               "tailscale": {"ok": True, "detail": "ok"}, "api": {"ok": False, "detail": "refused by http://192.0.2.7:8000/health"},
+               "shelly": {"ok": True}, "cloudflare": {"ok": True}, "prefect": {"ok": None}, "ssh_tailscale": {"ok": True},
+               "ssh_lan": {"ok": True}},
+    "certs": [{"name": "api.example.invalid", "path": "/home/invented/certs/api.pem", "days_remaining": 9, "status": "warn",
+               "expiry_date": "2026-01-24"}],
+    "host": {"known": True, "polled_at": _T - 60, "storage_trouble": False, "overloaded": False, "alert_keys": ["temp_high"],
+             "crashed_checks": [], "metrics": {"cpus": 4, "load1": 1.0, "mem_pct": 41.2, "swap_pct": 35}},
+    "data": {"known": True, "streams": {"health": {"age_s": 7200, "limit_h": 36}, "workouts": {"age_s": 1300000, "limit_h": 336},
+                                        "transactions": {"age_s": None, "limit_h": 504}}},
+    "incidents": {"open": {"start": _T - 180, "signals": ["api"], "actions": [], "max_failures": 3, "host": []}, "recent": [_OUTAGE]},
+    "xcheck": {"available": True, "seen": [], "disagreements": []},
+    "coordinator": {"mode": "live", "in_flight": None, "settling": None,
+                    "recent": [{"actor": "ladder", "action": "restart-docker", "target": "", "ok": True, "ago_s": 6900}]},
+    "container_recovery": {"mode": "shadow", "tracking": {"invented": {"down_for_s": 120}}, "restarts": {"invented": 1}},
+    "approvals": {"mode": "live", "pending": [{"action": "power_cycle", "target": "", "status": "pending", "expires_in_s": 900}]},
+    "last_action": {"name": "wake-pc", "started_at": _T - 86400, "success": True, "running": False},
+}
+WATCHDOG_PARTS = {
+    "/history": {"now": _T, "events": [
+        *({"t": _T - 400 * 3600, "s": key, "ok": True} for key in ("internet", "lan", "tailscale", "api", "shelly")),
+        {"t": _T - 7200, "s": "api", "ok": False}, {"t": _T - 6600, "s": "api", "ok": True}, {"t": _T - 180, "s": "api", "ok": False}],
+        "series": {"t": [_T - 7200, _T - 3600, _T], "load_pct": [10.4, None, 25.0], "mem_pct": [40.0, 41.0, 41.2]}},
+    "/incidents": {"incidents": [_OUTAGE]},
+    "/self": {"uptime_s": 90000, "process_uptime_s": 3600, "mem_pct": 20.0, "temp_c": 48.6, "disk": {"used_pct": 30.2},
+              "ntp_synced": True, "version": "invented", "throttled": {"undervoltage_now": False, "undervoltage_occurred": True}},
+    "/actions/log": {"entries": [
+        {"t": _T - 100, "ip": "192.0.2.9", "via": "token", "event": "maintenance", "status": "on"},
+        {"t": _T - 200, "ip": "192.0.2.9", "via": "token", "event": "maintenance", "status": "on"},
+        {"t": _T - 86400, "ip": "192.0.2.8", "via": "tailscale:owner@example.invalid", "event": "action", "name": "wake-pc", "status": "started"}]},
+    "/settings": {"settings": {"ACTION_MODE": "live", "RECOVERY_COOLDOWN_SECONDS": 300, "DATA_STALE_HOURS": {"health": 36},
+                               "XCHECK_CONTAINERS": ["invented"]}},
+    "/logs/watchdog": {"file": "/home/invented/watchdog.log", "lines": [
+        "2026-01-15 11:58:00,100 | INFO | internet=True(ok) api=True(status 200) until 12:30:00",
+        "2026-01-15 11:59:20,100 | WARNING | Refused (peer 192.0.2.9) reading /home/invented/watchdog/.env",
+        "Traceback (most recent call last):"]},
+}
 SERVER = {"disks": {"SSD": 41.0, "HDD": 91.4}, "smart": {"ssd": {"health": "PASSED"}}, "temps": {"cpu": 52.0}}
 TRAVELNET["/metadata/health-gaps"] = [
     {"id": 1, "status": "open", "critical": 1, "metrics": ["Heart Rate Variability", "heart_rate"],
@@ -234,6 +280,8 @@ def ask(tmp_path, monkeypatch):
                "merchant TEXT, status TEXT, parse_status TEXT, matched_tx_id TEXT, matched_table TEXT, deleted_at TEXT)")
     db.execute("INSERT INTO spend_notes VALUES ('n1', 'revolut', '2026-01-15T09:01:00Z', 'Invented loaf', 12.5, 'GBP', "
                "'Invented Bakery', 'pending', 'parsed', NULL, NULL, NULL)")
+    db.execute("CREATE TABLE watchdog_heartbeat (received_at TEXT)")
+    db.execute("INSERT INTO watchdog_heartbeat VALUES ('2026-01-15T11:59:00Z')")
     db.execute("CREATE TABLE api_usage (service TEXT, count INTEGER, month TEXT)")
     db.execute("INSERT INTO api_usage VALUES ('exchangerate.host', 90, '2026-01')")
     db.execute("CREATE TABLE ml_place_types (known_place_id INTEGER, family TEXT, confidence REAL, source TEXT, valid_to TEXT)")
@@ -270,6 +318,9 @@ def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(api_v1, "datetime", _Fixed)
     monkeypatch.setattr(api_v1, "BACKUPS_KEPT_SECONDS", 0)
     monkeypatch.setattr(api_v1, "BUDGET_KEPT_SECONDS", 0)
+    monkeypatch.setattr(watchdog_page, "KEPT_SECONDS", 0)
+    monkeypatch.setattr(watchdog_page, "SAVE_EVERY_SECONDS", 0)
+    SAVED.unlink(missing_ok=True)
     # The route holds on to the function it was given, so what that function reads is what is faked.
     monkeypatch.setattr(dashboard, "_disk_pct", lambda path: SERVER["disks"]["HDD" if "backups" in path else "SSD"])
     monkeypatch.setattr(dashboard, "_read_system_health", lambda: {"temps": SERVER["temps"]})
@@ -279,7 +330,9 @@ def ask(tmp_path, monkeypatch):
     client = dashboard.app.test_client()
     client.set_cookie(dashboard.COOKIE_NAME, signed_in())
 
-    def run(route, travelnet=TRAVELNET, summaries=None, watchdog=WATCHDOG, trevor=TREVOR):
+    def run(route, travelnet=TRAVELNET, summaries=None, watchdog=None, trevor=TREVOR, parts=WATCHDOG_PARTS):
+        if watchdog is None:
+            watchdog = WATCHDOG_PAGE if route.startswith("system_") else WATCHDOG
         if summaries is None:
             page = route.startswith("health_") and route != "health_cards"
             summaries = (FINANCE, LOCATION, HEALTH_PAGE if page else HEALTH)
@@ -288,7 +341,8 @@ def ask(tmp_path, monkeypatch):
 
         def get(url, **kw):
             if url.startswith("http://watchdog.test"):
-                return _Answer(watchdog)
+                path = url.split(":9001")[1].split("?")[0]
+                return _Answer(watchdog if path == "/status" else parts[path])
             if url.startswith(dashboard.TREVOR_URL):
                 return _Answer(trevor[url[len(dashboard.TREVOR_URL):]])
             return _Answer(travelnet[url[len(dashboard.FASTAPI_URL):]])      # KeyError stands for "unreachable"
@@ -406,6 +460,20 @@ def _check_shape(route, answer):
         }[route]
         assert set(answer) == {"generated_at", "unavailable", "line", "review_count"} | own
         return
+    if route == "system_watchdog_log":
+        assert set(answer) == {"generated_at", "unavailable", "lines"}
+        assert all(set(row) == {"at", "level", "text"} and row["level"] in {"info", "warning", "error"} for row in answer["lines"] or [])
+        return
+    if route == "system_watchdog":
+        assert set(answer) == {"generated_at", "unavailable", "line", "verdict", "missing", "saved_at", "checked_at",
+                               "heartbeat_at", "maintenance_until", "hours", "ranges", "cell_text", "checks", "incidents",
+                               "recovery", "host", "data", "certificates", "own", "history", "settings"}
+        assert set(answer["verdict"]) == {"state", "status", "title", "text"} and answer["verdict"]["status"] in STATUSES
+        assert answer["verdict"]["state"] in {"live", "stopped", "unreachable", "silent"}
+        for row in answer["checks"]:
+            assert set(row) == {"key", "label", "status", "status_label", "detail", "cells", "uptime"}
+            assert set(row["cells"]) <= STATUSES
+        return
     if route == "health_recover":
         assert set(answer) == {"generated_at", "unavailable", "post"}
         return
@@ -493,8 +561,9 @@ def test_places_page_still_answers_without_the_place_types(ask, monkeypatch):
 def test_today_reports_server_trouble_on_one_line_each(ask):
     today = ask("today")
     text = {i["key"]: i for i in today["attention"]}
-    for key in ("disk-hdd", "openai", "quota-exchangerate.host", "watchdog"):
+    for key in ("disk-hdd", "openai", "quota-exchangerate.host"):
         assert text[key]["link"] == "/system/status"
+    assert text["watchdog"]["link"] == "/system/watchdog"
     assert "disk-ssd" not in text
 
 
@@ -507,3 +576,111 @@ def test_today_says_when_trevor_cannot_be_reached(ask):
     brief = ask("today_brief", trevor={})
     assert brief["brief"] is None and brief["brief_note"] == "Trevor is not reachable." and brief["failures"] == []
     assert brief["unavailable"] == ["brief", "failures"]
+
+
+# ── The Watchdog page: one saved example for each state ─────────────────────
+
+_WELL = {**WATCHDOG_PAGE, "checks": {k: {"ok": True} for k in WATCHDOG_PAGE["checks"]}, "certs": [], "data": {"streams": {}},
+         "incidents": {"open": None, "recent": [_OUTAGE]}, "approvals": {"mode": "live", "pending": []},
+         "container_recovery": {"mode": "live", "tracking": {}, "restarts": {}}}
+
+
+def _heartbeat(value):
+    db = sqlite3.connect(dashboard.DB_PATH)
+    db.execute("UPDATE watchdog_heartbeat SET received_at = ?", (value,))
+    db.commit()
+    db.close()
+
+
+def _state(ask, name):
+    if name in ("unreachable", "silent"):
+        ask("system_watchdog", watchdog=_WELL)                                      # leaves a saved answer behind
+        if name == "silent":
+            _heartbeat("2026-01-15T11:40:00Z")
+        return ask("system_watchdog", watchdog={})
+    if name == "partial":
+        return ask("system_watchdog", watchdog=_WELL, parts={"/history": WATCHDOG_PARTS["/history"]})
+    changes = {"healthy": {}, "stopped": {"last_check_at": "2026-01-15T11:48:00Z"},
+               "paused": {"maintenance_mode": True, "maintenance_until": _T + 480}}[name]
+    return ask("system_watchdog", watchdog={**_WELL, **changes})
+
+
+@pytest.mark.parametrize("name,state,status,title", [
+    ("healthy", "live", "ok", "Everything it watches is working"),
+    ("paused", "live", "warn", "Paused for maintenance"),
+    ("stopped", "stopped", "warn", "The Watchdog’s checks have stopped"),
+    ("unreachable", "unreachable", "warn", "Can’t read the Watchdog, but it is still checking in"),
+    ("silent", "silent", "bad", "The Watchdog is not responding, so nothing is guarding TravelNet"),
+    ("partial", "live", "ok", "Everything it watches is working")])
+def test_the_watchdog_page_in_each_state(ask, name, state, status, title):
+    answer = _state(ask, name)
+    _check_shape("system_watchdog", answer)
+    v = answer["verdict"]
+    assert (v["state"], v["status"], v["title"]) == (state, status, title)
+    assert (answer["saved_at"] is not None) == (name in ("unreachable", "silent"))
+    assert (answer["line"]["link"] is None) == (status == "ok")
+    if name in ("unreachable", "silent"):
+        assert len(answer["checks"]) == 9 and answer["unavailable"] == ["watchdog"]
+    if name == "partial":
+        assert answer["missing"].endswith("older incidents, the Watchdog Pi's own health, action history and settings.")
+        assert answer["own"] is None and answer["incidents"]["items"]
+    example = CONTRACT / f"system_watchdog.{name}.json"
+    if os.environ.get("UPDATE_CONTRACT"):
+        example.write_text(json.dumps(answer, indent=2, ensure_ascii=False) + "\n")
+    assert answer == json.loads(example.read_text())
+
+
+def test_the_watchdog_page_with_nothing_saved(ask):
+    answer = ask("system_watchdog", watchdog={})
+    assert answer["checks"] == [] and answer["verdict"]["text"].endswith("There is no saved answer to show.")
+
+
+def test_the_watchdog_answers_hold_no_address_path_login_or_key(ask, monkeypatch):
+    monkeypatch.setattr(dashboard, "WATCHDOG_READ_TOKEN", "invented-read-key")
+    for route in ("system_watchdog", "system_watchdog_log"):
+        text = json.dumps(ask(route))
+        for private in ("192.0.2.", "/home/", "@", "http://", "invented-read-key", "watchdog.test"):
+            assert private not in text, (route, private)
+    log = ask("system_watchdog_log")["lines"]
+    assert log[0]["text"].endswith("until 12:30:00") and [r["level"] for r in log] == ["info", "warning", "error"]
+
+
+def test_the_watchdog_is_asked_with_the_read_key_and_only_once_in_ten_seconds(ask, monkeypatch):
+    ask("system_watchdog")
+    monkeypatch.setattr(dashboard, "WATCHDOG_READ_TOKEN", "invented-read-key")
+    seen = []
+    usual = dashboard.requests.get
+    monkeypatch.setattr(dashboard.requests, "get", lambda url, **kw: seen.append((url, kw)) or usual(url, **kw))
+    monkeypatch.setattr(watchdog_page, "KEPT_SECONDS", 60)
+    source = watchdog_page.Source(dashboard._watchdog_read, "/nonexistent/watchdog.json")
+    assert source.read(NOW)["live"] and source.read(NOW)["live"]
+    assert len(seen) == len(watchdog_page.PARTS)
+    assert all(kw["headers"] == {"Authorization": "Bearer invented-read-key"} and kw["timeout"] == 3 for _, kw in seen)
+
+
+def test_an_unknown_range_is_refused():
+    client = dashboard.app.test_client()
+    client.set_cookie(dashboard.COOKIE_NAME, signed_in())
+    assert client.get("/api/v1/system/watchdog?hours=5").status_code == 400
+
+
+def test_a_moment_down_is_never_rounded_up_to_100_percent():
+    events = [{"t": 0, "s": "api", "ok": True}, {"t": 500_000, "s": "api", "ok": False}, {"t": 500_010, "s": "api", "ok": True}]
+    cells, up = watchdog_page._strip(events, "api", 0, 1_209_600)
+    assert cells.count("bad") == 1 and cells.count("ok") == watchdog_page.CELLS - 1
+    assert watchdog_page._percent(up) == "99.99% up" and watchdog_page._percent(100.0) == "100% up"
+    assert watchdog_page._strip(events[1:], "api", 0, 1_209_600)[0][0] == "unknown"
+
+
+@pytest.mark.parametrize("status,heartbeat,expected", [
+    (None, "2026-01-15T11:59:00Z", None),
+    (None, "2026-01-15T11:00:00Z", ("bad", "The Watchdog is not responding, so nothing is guarding TravelNet")),
+    ({"checks": {"api": {"ok": True}}, "last_check_at": "2026-01-15T11:00:00Z"}, None,
+     ("warn", "The Watchdog’s checks have stopped: last one 1h ago")),
+    ({"checks": {"api": {"ok": False}}, "last_check_at": "2026-01-15T11:59:00Z"}, None,
+     ("bad", "Watchdog: 1 check failing (TravelNet API)")),
+    ({"checks": {"api": {"ok": True}}, "last_check_at": "2026-01-15T11:59:00Z"}, None, None)])
+def test_the_line_on_today(status, heartbeat, expected):
+    item = watchdog_page.attention(status, {"last_watchdog_heartbeat": heartbeat}, NOW)
+    assert (item and (item["severity"], item["text"])) == expected
+    assert watchdog_page.attention(None, None, NOW) is None         # TravelNet could not be read: nothing is claimed

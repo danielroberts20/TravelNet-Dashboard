@@ -47,6 +47,23 @@ gap_count}; a null value means nothing was recorded):
 - GET /api/v1/health/sources        {sources: [{name, streams, rows, last_at, ago, status}],
                                      metrics: [{name, unit, rows, last_at, ago, status}]}
 
+Watchdog page (built in watchdog_page.py). It reads only, and holds no address, path or key of the Watchdog:
+
+- GET /api/v1/system/watchdog?hours=   (6, 24, 72 or 336)
+      {line, verdict: {state: live|stopped|unreachable|silent, status, title, text}, missing: text|null,
+       saved_at: moment|null (set when this is the last saved answer), checked_at, heartbeat_at, maintenance_until,
+       hours, ranges: [{hours, label}], cell_text,
+       checks: [{key, label, status, status_label, detail, cells: [status], uptime: text|null}],
+       incidents: {open: incident|null, summary, filters: [{key, label, count}], items: [incident]},
+       recovery: [{key, label, status, text}],
+       host: {read, problems: [text], figures: [{key, label, value, share, status}],
+              trend: {text, load: [percent|null], memory: [percent|null]}|null}|null,
+       data: [{key, label, value, limit, share, status}], certificates: [{name, status, text, expires}],
+       own: [{key, label, value, status}]|null,
+       history: [{text, result, who, count, at, first_at, status}]|null, settings: [{key, label, value}]|null}
+      incident = {key, signals, title, started_at, ended_at, length, facts: [text], actions: [{at, text}]}
+- GET /api/v1/system/watchdog/log?lines=   {lines: [{at: moment|null, level: info|warning|error, text}]|null}
+
 Location pages:
 
 - GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
@@ -139,6 +156,7 @@ import location_ml
 import review_inbox
 import status_cards
 import today_page
+import watchdog_page
 from plain_errors import plain
 
 # TravelNet asks the remote store about its backups on every call, and the cards are polled, so one answer is kept.
@@ -147,11 +165,12 @@ BACKUPS_KEPT_SECONDS = 60
 BUDGET_KEPT_SECONDS = 600
 
 
-def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, server_checks, trevor, deployments):
+def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, server_checks, trevor, deployments,
+             watchdog_source):
     """``travelnet(path, timeout)`` returns TravelNet's JSON answer and ``watchdog()`` the Watchdog's (None when there
     is no Watchdog). ``trevor(path, params)`` returns Trevor's JSON answer. All three raise when the service cannot be
     reached. ``server_checks()`` returns the disks, drive health and temperatures of the machine, and ``deployments()``
-    the scheduled jobs."""
+    the scheduled jobs. ``watchdog_source`` is a watchdog_page.Source."""
     kept = {}
     kept_budget = {}
 
@@ -526,6 +545,40 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
         jobs = fetch({"jobs": deployments}, unavailable)["jobs"]
         return answer(now, unavailable, **health_pages.recover(jobs))
 
+    @app.route("/api/v1/system/watchdog")
+    @login_required
+    def v1_system_watchdog():
+        now = now_utc()
+        hours = request.args.get("hours", 24, type=int)
+        if hours not in watchdog_page.RANGES:
+            return jsonify({"error": "hours must be 6, 24, 72 or 336"}), 400
+        # Read from the database, not from TravelNet's API, so this page also works while that is down.
+        heartbeat, known = None, True
+        try:
+            conn = get_db()
+            try:
+                heartbeat = conn.execute("SELECT MAX(received_at) FROM watchdog_heartbeat").fetchone()[0]
+            finally:
+                conn.close()
+        except Exception:
+            app.logger.warning("Watchdog page: the last heartbeat could not be read", exc_info=True)
+            known = False
+        try:
+            got = watchdog_source.read(now)
+            return answer(now, got["missing"] + ([] if known else ["heartbeat"]),
+                          **watchdog_page.build(got, heartbeat, hours, now, known))
+        except Exception as e:  # a failed read must not crash the page
+            app.logger.warning("Watchdog page: not built", exc_info=True)
+            return jsonify({"error": plain(e)}), 500
+
+    @app.route("/api/v1/system/watchdog/log")
+    @login_required
+    def v1_system_watchdog_log():
+        lines = max(10, min(request.args.get("lines", 300, type=int), 1000))
+        unavailable = []
+        got = fetch({"watchdog": lambda: watchdog_source.get(f"/logs/watchdog?lines={lines}")}, unavailable)["watchdog"]
+        return answer(now_utc(), unavailable, lines=None if got is None else watchdog_page.log_lines(got))
+
     def recent_logs():
         conn = get_db()
         try:
@@ -555,7 +608,10 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
                 app.logger.warning("Status cards: %s could not be read", name, exc_info=True)
                 got[name] = None
                 unavailable.append(name)
-        items = status_cards.attention(counts=got["reviews"], watchdog=got["watchdog"], status=got["status"],
+        seen = None
+        if got["watchdog"] is not None or "watchdog" in unavailable:
+            seen = watchdog_page.attention(got["watchdog"], got["status"], now)
+        items = status_cards.attention(counts=got["reviews"], watchdog=seen, status=got["status"],
                                        backups=got["backups"], logs=got["logs"], now=now)
         domains = status_cards.domain_cards(got["finance"], got["location"], got["health"], got["backups"], now)
         return got, items, domains

@@ -6,6 +6,7 @@ recognised raises ConnectionError, so nothing can reach the network even by acci
 """
 import copy
 import json
+import math
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -428,24 +429,85 @@ def _compute_lease():
             "hard_limit_hours": 24.0, "grace_minutes": 60.0, "lease_max_hours": 168.0, "wake_window_seconds": 600}
 
 
+_WATCHDOG_DETAILS = {"internet": "", "lan": "192.0.2.1 reachable", "tailscale": "demo node online", "api": "200 in 42 ms",
+                     "shelly": "192.0.2.20 on", "cloudflare": "tunnel up", "prefect": "", "ssh_tailscale": "demo", "ssh_lan": "demo"}
+
+
+def _watchdog_incidents():
+    """Three invented incidents; the newest is inside the default day of the uptime strips."""
+    t = NOW().timestamp()
+    return [{"start": t - 9 * 3600, "duration_s": 780, "signals": ["api"], "host": [], "max_failures": 12, "clock_suspect": False,
+             "actions": [{"at": t - 9 * 3600 + 420, "action": "restart-docker"}]},
+            {"start": t - 9 * 86400, "duration_s": 240, "signals": ["internet", "cloudflare"], "host": [], "max_failures": 3,
+             "clock_suspect": False, "actions": []},
+            {"start": t - 21 * 86400, "duration_s": 5400, "signals": ["api", "prefect"], "host": ["overloaded"], "max_failures": 11,
+             "restarted": True, "clock_suspect": False, "actions": [{"at": t - 21 * 86400 + 900, "action": "restart-docker"}]}]
+
+
 def _watchdog_status():
-    """The same shape the real Watchdog returns: flat <name>_ok flags plus a `checks` dict (the Overview card reads
-    `checks` and `timestamp`; an empty `checks` makes it say "Unavailable"). Invented details, reserved example addresses."""
-    now = NOW().strftime("%Y-%m-%d %H:%M:%S")
-    details = {"internet": "", "lan": "192.0.2.1 reachable", "tailscale": "demo node online", "api": "200 in 42 ms",
-               "shelly": "192.0.2.20 on", "cloudflare": "tunnel up", "prefect": "", "ssh_tailscale": "demo", "ssh_lan": "demo"}
-    out = {"consecutive_failures": 0, "prefect_failures": 0, "maintenance_mode": False, "last_check_at": now, "timestamp": now,
-           "checks": {k: {"ok": True, "detail": d} for k, d in details.items()}}
-    for k, d in details.items():
+    """The same shape the real Watchdog returns: a healthy moment. Invented details, reserved example addresses."""
+    now = NOW()
+    checked = (now - timedelta(seconds=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = {"consecutive_failures": 0, "prefect_failures": 0, "maintenance_mode": False, "maintenance_until": None,
+           "last_check_at": checked, "timestamp": checked, "action_mode": "live",
+           "checks": {k: {"ok": True, "detail": d} for k, d in _WATCHDOG_DETAILS.items()},
+           "certs": [{"name": "demo.example.invalid", "status": "ok", "days_remaining": 62,
+                      "expiry_date": (now + timedelta(days=62)).strftime("%Y-%m-%d")}],
+           "host": {"known": True, "polled_at": now.timestamp() - 45, "storage_trouble": False, "overloaded": False,
+                    "metrics": {"cpus": 4, "load1": 0.62, "load5": 0.55, "mem_pct": 41, "swap_pct": 3},
+                    "alert_keys": [], "crashed_checks": []},
+           "data": {"known": True, "streams": {
+               "location_overland": {"age_s": 540, "limit_h": 8}, "health": {"age_s": 14400, "limit_h": 36},
+               "workouts": {"age_s": 180000, "limit_h": 336}, "transactions": {"age_s": 86400, "limit_h": 504},
+               "fx_rates": {"age_s": 40000, "limit_h": 120}}},
+           "incidents": {"open": None, "recent": _watchdog_incidents()},
+           "xcheck": {"available": True, "report_usable": True, "probed_at": now.timestamp() - 120, "seen": [], "disagreements": []},
+           "coordinator": {"mode": "live", "in_flight": None, "settling": None,
+                           "recent": [{"actor": "ladder", "action": "restart-docker", "target": "", "ok": True, "ago_s": 9 * 3600 - 420}]},
+           "container_recovery": {"mode": "live", "tracking": {}, "restarts": {}}, "approvals": {"mode": "live", "pending": []},
+           "last_action": None}
+    for k, d in _WATCHDOG_DETAILS.items():
         out[f"{k}_ok"] = True
         out[f"{k}_detail"] = d
     return out
 
 
+def _watchdog_history(hours):
+    """Every check up, except during the invented incidents."""
+    now = NOW().timestamp()
+    start = now - hours * 3600
+    events = [{"t": start - 60, "s": k, "ok": True} for k in _WATCHDOG_DETAILS]
+    for i in _watchdog_incidents():
+        for s in i["signals"]:
+            if i["start"] > start:
+                events += [{"t": i["start"], "s": s, "ok": False}, {"t": i["start"] + i["duration_s"], "s": s, "ok": True}]
+    times = [now - 86400 * (1 - n / 95) for n in range(96)]
+    return {"now": now, "start": start, "hours": hours, "events": sorted(events, key=lambda e: e["t"]),
+            "series": {"t": times, "load_pct": [18 + 9 * math.sin(n / 7) + (n * 7 % 11) for n in range(96)],
+                       "mem_pct": [40 + 4 * math.sin(n / 15) for n in range(96)]}}
+
+
+def _watchdog_own():
+    return {"now": NOW().timestamp(), "process_uptime_s": 5 * 86400 + 3600, "uptime_s": 12 * 86400, "mem_pct": 24.5,
+            "swap_pct": 0.0, "disk": {"used_pct": 37.3}, "temp_c": 46.2, "ntp_synced": True, "version": "demo",
+            "throttled": {"undervoltage_now": False, "undervoltage_occurred": False}}
+
+
+def _watchdog_actions():
+    t = NOW().timestamp()
+    return {"entries": [{"t": t - 3600 * 5, "event": "maintenance", "status": "on", "via": "token"},
+                        {"t": t - 86400 * 2 + 30, "event": "action", "name": "wake-pc", "status": "ok", "via": None},
+                        {"t": t - 86400 * 2, "event": "action", "name": "wake-pc", "status": "started", "via": "tailscale:demo"}]}
+
+
+_WATCHDOG_SETTINGS = {"ACTION_MODE": "live", "CHECK_INTERVAL_SECONDS": 58, "RECOVERY_COOLDOWN_SECONDS": 300,
+                      "MAX_AUTO_POWER_CYCLES": 2, "CERT_WARN_DAYS": 21}
+
+
 def _watchdog_logs(lines):
     base = NOW()
     msgs = ["Demo: all checks passed", "Demo: internet ok", "Demo: API ok", "Demo: Prefect ok"]
-    return {"lines": [f"{(base - timedelta(minutes=i)).strftime('%Y-%m-%d %H:%M:%S')} INFO {msgs[i % 4]}" for i in range(min(int(lines), 50))]}
+    return {"lines": [f"{(base - timedelta(minutes=i)).strftime('%Y-%m-%d %H:%M:%S')} INFO {msgs[i % 4]}" for i in reversed(range(min(int(lines), 50)))]}
 
 
 # ------------------------------------------------------------------ Trevor
@@ -773,6 +835,11 @@ class FakeRequests:
     def _watchdog(self, method, path, qs, body):
         if method == "GET" and path == "/status":
             return _watchdog_status()
+        extra = {"/history": lambda: _watchdog_history(float((qs.get("hours") or [24])[0])), "/self": _watchdog_own,
+                 "/incidents": lambda: {"incidents": _watchdog_incidents()}, "/actions/log": _watchdog_actions,
+                 "/settings": lambda: {"settings": _WATCHDOG_SETTINGS}}
+        if method == "GET" and path in extra:
+            return extra[path]()
         if method == "GET" and path == "/logs/watchdog":
             return _watchdog_logs((qs.get("lines") or [50])[0])
         return None

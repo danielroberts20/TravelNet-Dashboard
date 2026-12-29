@@ -513,16 +513,15 @@ def _upload_overdue(ts, limit_days, now):
 
 def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=None, now):
     """Everything that needs a look, worst first. Inputs that are None are skipped, so a source that could not be
-    read never looks like a problem with what it reports on. ``link`` is a page, or an anchor starting with "#"."""
+    read never looks like a problem with what it reports on. ``link`` is a page, or an anchor starting with "#".
+    ``watchdog`` is what watchdog_page.attention said about it: {severity, text}."""
     items = []
 
     def add(key, severity, text, link):
         items.append({"key": key, "severity": severity, "text": text, "link": link})
 
-    checks = (watchdog or {}).get("checks") or {}
-    failing = sorted(k for k, v in checks.items() if v.get("ok") is False)
-    if failing:
-        add("watchdog", BAD, f"Watchdog: {_plural(len(failing), 'check')} failing ({', '.join(failing)})", "/system/status")
+    if watchdog:
+        add("watchdog", watchdog["severity"], watchdog["text"], "/system/watchdog")
 
     if backups is not None:
         local = backups.get("local") or {}

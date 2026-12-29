@@ -1,6 +1,5 @@
 import { useSidebarStats } from '../hooks/useSidebarStats'
 import { useRestartContainer } from '../hooks/useRestartContainer'
-import { useServiceLinks } from '../links'
 import { Screen, Card, Row, Button } from '../ui'
 
 // Internal documentation (runbooks), hosted outside the Pi so it stays readable when the Pi is down. It replaces
@@ -11,7 +10,6 @@ const DOCS_URL = import.meta.env.VITE_DOCS_URL ?? ''
 /** Is everything working: the Pi's status and restarts, and the way in to the system pages. */
 export default function System() {
   const stats = useSidebarStats()
-  const links = useServiceLinks()
   const { restartContainer, Toast } = useRestartContainer()
   const facts = [
     ['Pi uptime', stats?.piUptime],
@@ -31,11 +29,11 @@ export default function System() {
             <Button kind="tinted" onClick={() => restartContainer('travelnet')}>Restart Server</Button>
             <Button kind="tinted" onClick={() => restartContainer('travelnet-dashboard')}>Restart Dashboard</Button>
           </div>
-          {links.watchdog && <Row icon="shield" tone="gray" title="Watchdog" href={links.watchdog} />}
         </Card>
         <div className="tn-stack">
           <div className="tn-card tn-rows">
-            <Row icon="shield" tone="green" title="Server status" sub="Watchdog, load, Compute PC, usage and backups" to="/system/status" />
+            <Row icon="check" tone="green" title="Server status" sub="Load, Compute PC, usage and backups" to="/system/status" />
+            <Row icon="shield" tone="gray" title="Watchdog" sub="What it checks, incidents and its log" to="/system/watchdog" />
             <Row icon="calendar" tone="blue" title="Schedule" sub="Jobs and the log digest" to="/system/schedule" />
             <Row icon="list" tone="indigo" title="Logs" to="/system/logs" />
             <Row icon="save" tone="green" title="Backups" sub="Status and restore" to="/system/backups" />

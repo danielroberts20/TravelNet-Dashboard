@@ -27,6 +27,7 @@ const Finance       = lazyPage(() => import('./pages/Finance'))
 const DesignSample  = lazyPage(() => import('./pages/DesignSample'))
 const Review        = lazyPage(() => import('./pages/Review'))
 const System        = lazyPage(() => import('./pages/System'))
+const Watchdog      = lazyPage(() => import('./pages/Watchdog'))
 
 // The real build renders the routes directly; the demo build puts its start screen and session banner around them.
 const Gate = ({ children }) => (DEMO ? <DemoGate>{children}</DemoGate> : children)
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="/trevor"          element={<Trevor />} />
           <Route path="/system"                 element={<System />} />
           <Route path="/system/status"          element={<SystemStatus />} />
+          <Route path="/system/watchdog"        element={<Watchdog />} />
           <Route path="/system/schedule"        element={<Schedule />} />
           <Route path="/system/logs"            element={<Logs />} />
           <Route path="/system/backups"         element={<Backups />} />

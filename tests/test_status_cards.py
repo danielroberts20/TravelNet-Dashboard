@@ -109,7 +109,7 @@ def test_health_cards():
 
 def test_attention_is_empty_when_all_is_well_or_nothing_is_known():
     assert sc.attention(now=NOW) == []
-    assert sc.attention(counts={"finance": {"total": 0}}, watchdog={"checks": {"api": {"ok": True}}},
+    assert sc.attention(counts={"finance": {"total": 0}}, watchdog=None,
                         status={"pending_digest_records": 0, "last_upload": {"health": ago(3)}},
                         backups={"local": {"db": {"stale": False}}, "remote": {"stale": False}},
                         logs=[{"level": "INFO", "ts": ago(1)}], now=NOW) == []
@@ -118,7 +118,7 @@ def test_attention_is_empty_when_all_is_well_or_nothing_is_known():
 def test_attention_lists_what_is_wrong_worst_first():
     items = sc.attention(
         counts={"finance": {"total": 2}, "location": {"total": 1}},
-        watchdog={"checks": {"shelly": {"ok": False}, "api": {"ok": False}, "internet": {"ok": True}}},
+        watchdog={"severity": "bad", "text": "Watchdog: 1 check failing (Smart plug)"},
         status={"pending_digest_records": 1, "last_upload": {"health": ago(3), "location_overland": ago(100)}},
         backups={"local": {"db": {"stale": True}, "wise": {"error": "x"}}, "remote": {"stale": False}},
         logs=[{"level": "ERROR", "ts": ago(2)}, {"levelname": "CRITICAL", "ts": ago(30)},
@@ -127,7 +127,7 @@ def test_attention_lists_what_is_wrong_worst_first():
     assert [i["key"] for i in items] == ["watchdog", "backups", "uploads", "errors", "digest",
                                          "review-finance", "review-location"]
     assert [i["severity"] for i in items] == ["bad", "bad", "warn", "warn", "warn", "warn", "warn"]
-    assert items[0]["text"] == "Watchdog: 2 checks failing (api, shelly)" and items[0]["link"] == "/system/status"
+    assert items[0]["text"] == "Watchdog: 1 check failing (Smart plug)" and items[0]["link"] == "/system/watchdog"
     assert items[1]["text"] == "Stale backups: database, Wise"
     assert items[2]["text"] == "No recent upload: Location (Overland)"
     assert items[3]["text"] == "2 errors in the logs in the last day"

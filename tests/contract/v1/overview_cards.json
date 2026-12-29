@@ -2,9 +2,9 @@
   "attention": [
     {
       "key": "watchdog",
-      "link": "/system/status",
+      "link": "/system/watchdog",
       "severity": "bad",
-      "text": "Watchdog: 1 check failing (api)"
+      "text": "Watchdog: 1 check failing (TravelNet API)"
     },
     {
       "key": "backups",
