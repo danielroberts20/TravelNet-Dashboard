@@ -1,6 +1,7 @@
 // The one layout for every model: a sentence, a picture, then "How sure is this?". The server sends the words
 // (insights.py); pictures.js says how each is drawn.
-import { Link } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { Time } from '../components/Time'
 import { Icon, Insight } from '../ui'
 import { PICTURES } from './pictures'
@@ -11,7 +12,7 @@ const MODE = {
   live: 'Live', off: 'Off', rule: 'A fixed rule, not a model',
 }
 
-function HowSure({ how, data, Sure }) {
+function HowSure({ model, how, data, Sure }) {
   return (
     <>
       <dl className="tn-facts tn-facts-stack">
@@ -21,6 +22,9 @@ function HowSure({ how, data, Sure }) {
         <div><dt>Last run</dt><dd>{how.last_run_at ? <Time value={how.last_run_at} /> : '—'}</dd></div>
       </dl>
       {Sure && data && <Sure data={data} />}
+      <Link className="tn-more-link" to={`/insights/models?model=${model}`}>
+        <span>This model in Insights</span><Icon name="chevron" size={16} />
+      </Link>
     </>
   )
 }
@@ -28,10 +32,17 @@ function HowSure({ how, data, Sure }) {
 function One({ insight }) {
   const { key, title, sentence, data, how, review } = insight
   const { default: Picture, Sure } = PICTURES[key] || {}
+  // A finding on the Insights page links to /location/trips#key.
+  const ref = useRef(null)
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === `#${key}`) ref.current?.scrollIntoView({ block: 'start' })
+  }, [hash, key])
   return (
+    <div ref={ref} id={key}>
     <Insight
       title={title} sentence={sentence} note={NOTE[how.mode]}
-      howSure={<HowSure how={how} data={data} Sure={Sure} />}
+      howSure={<HowSure model={key} how={how} data={data} Sure={Sure} />}
       picture={(
         <>
           {how.last_error && <p className="tn-note tn-tone-red">Last run failed: {how.last_error}</p>}
@@ -44,6 +55,7 @@ function One({ insight }) {
         </>
       )}
     />
+    </div>
   )
 }
 

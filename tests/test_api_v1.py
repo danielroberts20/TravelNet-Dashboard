@@ -25,7 +25,7 @@ from conftest import signed_in
 
 CONTRACT = Path(__file__).parent / "contract" / "v1"
 ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places", "location_trips",
-          "location_patterns")
+          "location_patterns", "insights_findings", "insights_connections", "insights_models")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -116,6 +116,15 @@ def ask(tmp_path, monkeypatch):
     db.execute("INSERT INTO ml_model_status VALUES ('loc_routine', 'shadow', 1, 1, 'Invented reason.', 'log_loss', 0.5, "
                "0.625, '2026-01-15T02:00:00Z', NULL)")
     db.execute("CREATE TABLE ml_predictions (model TEXT, ts_key TEXT, key TEXT, value REAL, source TEXT, actual REAL, surprise REAL)")
+    db.execute("CREATE TABLE ml_runs (id INTEGER PRIMARY KEY, model TEXT, version TEXT, started_at TEXT, "
+               "finished_at TEXT, status TEXT, days_used INTEGER, params_json TEXT, notes TEXT)")
+    db.execute("CREATE TABLE ml_feature_correlations (run_id INTEGER, view TEXT, lag INTEGER, feature_x TEXT, "
+               "feature_y TEXT, n INTEGER, spearman_rho REAL, ci_low REAL, ci_high REAL, robust INTEGER, structural INTEGER)")
+    db.execute("CREATE TABLE ml_daily_features (run_id INTEGER, date TEXT, feature TEXT, value REAL)")
+    features = [{"key": "steps", "label": "Steps", "family": "activity"}, {"key": "sleep", "label": "Sleep", "family": "sleep"}]
+    db.execute("INSERT INTO ml_runs VALUES (1, 'feature_correlations', 'v1', '2026-01-15T02:00:00Z', "
+               "'2026-01-15T02:01:00Z', 'success', 90, '{}', ?)", (json.dumps({"features": features}),))
+    db.execute("INSERT INTO ml_feature_correlations VALUES (1, 'day_to_day', 0, 'sleep', 'steps', 90, 0.4, 0.2, 0.55, 1, 0)")
     db.commit()
     db.close()
     monkeypatch.setattr(dashboard, "DB_PATH", str(path))
@@ -156,6 +165,26 @@ def _check_card(card, extra=()):
 def _check_shape(route, answer):
     datetime.strptime(answer["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
     assert all(isinstance(name, str) for name in answer["unavailable"])
+    if route.startswith("insights_"):
+        line = answer["line"]
+        assert line["status"] in STATUSES and line["text"]
+        if route == "insights_findings":
+            assert set(answer) == {"generated_at", "unavailable", "line", "findings", "quiet"}
+            for finding in answer["findings"]:
+                assert set(finding) == {"key", "title", "sentence", "date", "mode", "mode_label", "page", "model_link"}
+                assert finding["sentence"] and finding["page"]["link"].startswith("/")
+        elif route == "insights_connections":
+            assert set(answer) == {"generated_at", "unavailable", "line", "note", "lag", "same_family", "finished_at",
+                                   "run_text", "links", "empty_text"}
+            for link in answer["links"]:
+                assert set(link) == {"x", "y", "title", "sentence", "rho", "days", "direction"}
+        else:
+            assert set(answer) == {"generated_at", "unavailable", "line", "models"}
+            for model in answer["models"]:
+                assert set(model) == {"key", "name", "area", "mode", "mode_label", "score", "data_needed",
+                                      "last_run_at", "last_error", "page", "facts"}
+                assert model["score"] and model["data_needed"] and model["mode_label"]
+        return
     if route.startswith("location_") and route != "location_cards":
         line = answer["line"]
         assert line["status"] in STATUSES and line["text"] and (line["link"] is None) == (line["status"] == "ok")

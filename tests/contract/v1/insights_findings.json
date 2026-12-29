@@ -1,0 +1,74 @@
+{
+  "findings": [
+    {
+      "date": "2026-01-15",
+      "key": "feature_correlations",
+      "mode": "live",
+      "mode_label": "Live",
+      "model_link": "/insights/models?model=feature_correlations",
+      "page": {
+        "link": "/insights/connections",
+        "text": "Insights · Connections"
+      },
+      "sentence": "On days your sleep ran above your normal, your steps tended to run higher than usual (ρ 0.40, 95% CI 0.20 to 0.55, 90 days).",
+      "title": "Links between measures"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": null,
+    "status": "ok",
+    "text": "1 model with something to say"
+  },
+  "quiet": {
+    "models": [
+      {
+        "key": "loc_novelty",
+        "link": "/insights/models?model=loc_novelty",
+        "title": "Movement novelty"
+      },
+      {
+        "key": "loc_routine",
+        "link": "/insights/models?model=loc_routine",
+        "title": "Routine and surprise"
+      },
+      {
+        "key": "loc_phase_rule",
+        "link": "/insights/models?model=loc_phase_rule",
+        "title": "Trip phases"
+      },
+      {
+        "key": "loc_phases",
+        "link": "/insights/models?model=loc_phases",
+        "title": "Types of day, learned"
+      },
+      {
+        "key": "loc_transport",
+        "link": "/insights/models?model=loc_transport",
+        "title": "How you travel"
+      },
+      {
+        "key": "loc_settling",
+        "link": "/insights/models?model=loc_settling",
+        "title": "Settling in and jet lag"
+      },
+      {
+        "key": "loc_destinations",
+        "link": "/insights/models?model=loc_destinations",
+        "title": "Destination profiles"
+      },
+      {
+        "key": "loc_embeddings",
+        "link": "/insights/models?model=loc_embeddings",
+        "title": "Day types"
+      },
+      {
+        "key": "loc_place_types",
+        "link": "/insights/models?model=loc_place_types",
+        "title": "Where the time goes"
+      }
+    ],
+    "text": "Nothing to say yet: Movement novelty, Routine and surprise, Trip phases, Types of day, learned, How you travel, Settling in and jet lag, Destination profiles, Day types, Where the time goes."
+  },
+  "unavailable": []
+}

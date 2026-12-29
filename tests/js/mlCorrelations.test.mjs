@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cellsToMap, getCell, cellState, corrColor, formatR, formatQ, orderFeatures, familyBands, midSentence, describe,
-  strongestRobust, extent, fitLine, isSignificant,
+  extent, fitLine, isSignificant,
 } from '../../src/mlCorrelations.js'
 
 const COLS = ['feature_x', 'feature_y', 'n', 'n_eff', 'spearman_rho', 'pearson_r', 'ci_low', 'ci_high', 'q_value',
@@ -86,17 +86,6 @@ test('sentences describe an association in the words of each view', () => {
   assert.match(describe(neg, BY_KEY.avg_hrv_ms, BY_KEY.sleep_hours), /run lower than usual \(ρ −0\.40/)
   assert.doesNotMatch(describe(c, BY_KEY.avg_hrv_ms, BY_KEY.sleep_hours), /caus/)
   assert.equal(describe({ spearman_rho: null }, null, null), null)
-})
-
-test('strongest robust list: cross-family by default, never structural or persistence', () => {
-  const m = cellsToMap(COLS, [
-    row('avg_hrv_ms', 'sleep_hours', 0.33), row('steps', 'distance_km', 0.95, { structural: 1 }),
-    row('steps', 'avg_hrv_ms', -0.6), row('sleep_hours', 'steps', 0.2, { robust: 0 }),
-    row('steps', 'steps', 0.7), row('distance_km', 'steps', 0.5, { structural: 0 }),
-  ])
-  assert.deepEqual(strongestRobust(m, BY_KEY).map(c => c.feature_x + '/' + c.feature_y), ['steps/avg_hrv_ms', 'avg_hrv_ms/sleep_hours'])
-  assert.ok(strongestRobust(m, BY_KEY, { crossFamilyOnly: false }).some(c => c.feature_x === 'distance_km'))
-  assert.ok(!strongestRobust(m, BY_KEY, { crossFamilyOnly: false, lag: 1 }).some(c => c.feature_x === c.feature_y))
 })
 
 test('scatter helpers handle flat and empty data', () => {

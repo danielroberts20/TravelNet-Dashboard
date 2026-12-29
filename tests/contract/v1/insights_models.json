@@ -1,0 +1,354 @@
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": null,
+    "status": "ok",
+    "text": "19 models: 4 live, 1 in shadow, 1 rule, 13 not built yet"
+  },
+  "models": [
+    {
+      "area": "Location",
+      "data_needed": "Invented reason.",
+      "facts": [],
+      "key": "loc_routine",
+      "last_error": null,
+      "last_run_at": "2026-01-15T02:00:00Z",
+      "mode": "shadow",
+      "mode_label": "Shadow",
+      "name": "Routine and surprise",
+      "page": {
+        "link": "/location/patterns",
+        "text": "Location · Patterns"
+      },
+      "score": "0.5 against 0.625 for the simple method (log loss, lower is better)"
+    },
+    {
+      "area": "Location",
+      "data_needed": "Settled means the same base 9 of the last 14 nights.",
+      "facts": [],
+      "key": "loc_phase_rule",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "rule",
+      "mode_label": "Rule",
+      "name": "Trip phases",
+      "page": {
+        "link": "/location/trips",
+        "text": "Location · Trips"
+      },
+      "score": "Not scored: it is a rule, not a model."
+    },
+    {
+      "area": "All areas",
+      "data_needed": "A pair needs 30 shared days; 90 days are used so far.",
+      "facts": [],
+      "key": "feature_correlations",
+      "last_error": null,
+      "last_run_at": "2026-01-15T02:01:00Z",
+      "mode": "live",
+      "mode_label": "Live",
+      "name": "Feature correlations",
+      "page": {
+        "link": "/insights/connections",
+        "text": "Insights · Connections"
+      },
+      "score": "Not scored: it measures links, with nothing to predict."
+    },
+    {
+      "area": "Finance",
+      "data_needed": "Transactions you have reviewed.",
+      "facts": [],
+      "key": "categoriser",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "live",
+      "mode_label": "Live",
+      "name": "Transaction categoriser",
+      "page": {
+        "link": "/finance/categories",
+        "text": "Finance · Categories"
+      },
+      "score": "Not scored yet."
+    },
+    {
+      "area": "Finance",
+      "data_needed": "60 days of spend",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "Australia baseline"
+        },
+        {
+          "label": "Expected",
+          "value": "Now"
+        }
+      ],
+      "key": "spend_anomalies",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "live",
+      "mode_label": "Live",
+      "name": "Spend anomaly detection",
+      "page": null,
+      "score": "Not scored here."
+    },
+    {
+      "area": "Health",
+      "data_needed": "Day 1 onwards",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "Australia baseline"
+        },
+        {
+          "label": "Expected",
+          "value": "Now"
+        }
+      ],
+      "key": "fitness_load",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "live",
+      "mode_label": "Active, filling up",
+      "name": "ATL/CTL fitness load",
+      "page": null,
+      "score": "Not scored here."
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_novelty",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Movement novelty",
+      "page": {
+        "link": "/location/patterns",
+        "text": "Location · Patterns"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_place_clusters",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Place clustering",
+      "page": null,
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_place_types",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Place types",
+      "page": {
+        "link": "/location/places",
+        "text": "Location · Places"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_transport",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Transport mode",
+      "page": {
+        "link": "/location/trips",
+        "text": "Location · Trips"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_phases",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Learned trip phases",
+      "page": {
+        "link": "/location/trips",
+        "text": "Location · Trips"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_settling",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Settling in and jet lag",
+      "page": {
+        "link": "/location/trips",
+        "text": "Location · Trips"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_destinations",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Destination profiles",
+      "page": {
+        "link": "/location/trips",
+        "text": "Location · Trips"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Location",
+      "data_needed": "It has not run yet.",
+      "facts": [],
+      "key": "loc_embeddings",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Not built",
+      "name": "Day embeddings and day types",
+      "page": {
+        "link": "/location/trips",
+        "text": "Location · Trips"
+      },
+      "score": "—"
+    },
+    {
+      "area": "Health",
+      "data_needed": "90 days",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "Australia baseline"
+        },
+        {
+          "label": "Expected",
+          "value": "Australia (month 3)"
+        }
+      ],
+      "key": "sleep_quality",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Planned",
+      "name": "Sleep quality regression",
+      "page": null,
+      "score": "Not scored here."
+    },
+    {
+      "area": "Finance",
+      "data_needed": "60 days of spend",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "First transition"
+        },
+        {
+          "label": "Expected",
+          "value": "After Australia"
+        }
+      ],
+      "key": "budget_trajectory",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Planned",
+      "name": "Budget trajectory (GP)",
+      "page": null,
+      "score": "Not scored here."
+    },
+    {
+      "area": "All areas",
+      "data_needed": "200 days or more",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "Mid-trip"
+        },
+        {
+          "label": "Expected",
+          "value": "Mid-trip"
+        }
+      ],
+      "key": "causal_wellbeing",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Planned",
+      "name": "Causal wellbeing graph",
+      "page": null,
+      "score": "Not scored here."
+    },
+    {
+      "area": "All areas",
+      "data_needed": "200 days or more",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "Mid-trip"
+        },
+        {
+          "label": "Expected",
+          "value": "Mid-trip"
+        }
+      ],
+      "key": "social_patterns",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Planned",
+      "name": "Social pattern detection",
+      "page": null,
+      "score": "Not scored here."
+    },
+    {
+      "area": "Finance",
+      "data_needed": "The full trip",
+      "facts": [
+        {
+          "label": "Stage of the trip",
+          "value": "Post-trip"
+        },
+        {
+          "label": "Expected",
+          "value": "Post-trip"
+        }
+      ],
+      "key": "purchasing_power",
+      "last_error": null,
+      "last_run_at": null,
+      "mode": "planned",
+      "mode_label": "Planned",
+      "name": "Purchasing power model",
+      "page": null,
+      "score": "Not scored here."
+    }
+  ],
+  "unavailable": []
+}

@@ -48,6 +48,8 @@ addresses:
   # The nine destinations. The old system addresses above redirect to these.
   - /review
   - /insights
+  - /insights/connections
+  - /insights/models
   - /system
   - /system/schedule
   - /system/logs
@@ -73,6 +75,8 @@ not_called:
   - GET /api/fastapi-health
   - GET /api/finance/similar
   - GET /api/ml/meta
+  # The old model list; Insights, Models reads GET /api/v1/insights/models instead
+  - GET /api/ml/models
   - POST /api/places/<int:place_id>/restore
   - POST /api/review-queue/rules/preview
   # The Overview's counts now come inside /api/v1/overview/cards
@@ -149,10 +153,10 @@ features:
              GET /api/review-queue/auto-handled, POST /api/finance/category-sample]
     marks: [ReviewQueue, RulesView, BulkReview, ReviewKeys, onTouchStart, snooze]
   - page: Finance, Categories
-    name: Sample review, past answers, accuracy report
+    name: Sample review, past answers, the link to the accuracy report on Insights
     routes: [GET /api/category-review/sample, GET /api/category-review/categories, GET /api/category-review/stats,
-             POST /api/category-review, GET /api/categoriser-report]
-    marks: [CategoryReview, CategoriserReport]
+             POST /api/category-review]
+    marks: [CategoryReview, "/insights/models?model=categoriser"]
   - page: Finance, Names and places
     name: Rules, remove, run now, unnamed merchants
     routes: [GET /api/finance/aliases, POST /api/finance/aliases, POST /api/finance/aliases/preview,
@@ -271,15 +275,20 @@ features:
     name: Questions on the public docs, with sources
     routes: [POST /api/help/ask]
     marks: [HelpBox]
-  - page: Insights
-    name: Feature correlations
-    routes: [GET /api/ml/correlations, GET /api/ml/correlations/pair, GET /api/ml/correlations/history]
-    marks: [FeatureCorrelations]
-  - page: Insights
-    name: Table status, coverage calendar, location and other model lists
-    routes: [GET /api/ml/tables, GET /api/ml/daily-summary-features,
-             GET /api/ml/completeness-heatmap, GET /api/ml/models]
-    marks: [LocationModels, CoverageCard]
+  - page: Insights, Findings
+    name: The latest sentence from each model, with its area and whether it is in shadow
+    routes: [GET /api/v1/insights/findings]
+    marks: [FindingsTab, mode_label, "How sure is this?"]
+  - page: Insights, Connections
+    name: Feature correlations (strongest links, matrix, pair picker, pair view, history, method)
+    routes: [GET /api/v1/insights/connections, GET /api/ml/correlations, GET /api/ml/correlations/pair,
+             GET /api/ml/correlations/history]
+    marks: [ConnectionsTab, FeatureCorrelations, Heatmap, Scatter, History]
+  - page: Insights, Models
+    name: Every model (location and other), categoriser accuracy, coverage calendar, feature pipeline, output tables
+    routes: [GET /api/v1/insights/models, GET /api/categoriser-report, GET /api/ml/completeness-heatmap,
+             GET /api/ml/daily-summary-features, GET /api/ml/tables]
+    marks: [ModelsTab, CategoriserReport, CoverageCard, FeaturePipeline, MlTables]
   - page: System, Codex or Docs
     name: Runbooks, or the link to the internal docs
     routes: [GET /api/codex/tree, "GET /api/codex/file/<path:slug>"]

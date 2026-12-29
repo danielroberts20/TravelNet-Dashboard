@@ -1,6 +1,4 @@
-import { Screen, SectionTabs, StatusLine } from '../../ui'
-
-const TONE = { ok: 'green', warn: 'orange', bad: 'red', unknown: 'gray' }
+import { Screen, SectionTabs, StatusLine, STATUS_TONE } from '../../ui'
 
 export const locationTabs = (reviewCount) => [
   { to: '/location/now', label: 'Now' },
@@ -18,7 +16,7 @@ export function LocationScreen({ data, error, children }) {
     <Screen title="Location">
       <div className="tn-page">
         {error ? <StatusLine tone="red">Could not load the summary: {error}</StatusLine>
-          : line ? <StatusLine tone={TONE[line.status] || 'gray'} to={line.link || undefined}>{line.text}</StatusLine>
+          : line ? <StatusLine tone={STATUS_TONE[line.status] || 'gray'} to={line.link || undefined}>{line.text}</StatusLine>
             : <StatusLine tone="gray">Loading…</StatusLine>}
         <SectionTabs label="Location" tabs={locationTabs(data?.review_count)} />
         {children}

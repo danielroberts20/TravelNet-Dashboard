@@ -10,6 +10,9 @@ To add a model:
     3. Optional: draw it in src/insights/pictures.js, under the same key. Without one, the card is the sentence
        and "How sure is this?".
 
+Insights, Findings shows every model here whatever its section, newest first by ``when``, linking to the section's
+page; one with no sentence yet is only named. A section that is not a Location page is drawn by that page.
+
 Each entry of a section is
     {key, title, sentence, data, how: {mode, score, data_needed, last_run_at, last_error}, review: {text, link}}
 ``data`` is the builder's answer without "status" (null when it could not be read), ``mode`` is "shadow", "live", "off",
@@ -21,6 +24,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Callable
 
+import correlations
 import location_ml
 
 log = logging.getLogger(__name__)
@@ -47,6 +51,7 @@ class Insight:
     review_link: str = "/location/review"
     unscored: str = "Not scored yet."
     rule: str = ""                       # set for a rule, which has no model status row
+    when: Callable = lambda data: None   # (data) -> the date the sentence is about, for newest first
 
 
 # ── words ────────────────────────────────────────────────────────────────────
@@ -228,33 +233,63 @@ def destinations_data(conn, table_exists):
     return data
 
 
+def correlations_sentence(d, now):
+    return d["link"]["sentence"] if d.get("link") else None
+
+
+def _last(key, field):
+    """The date ``field`` of the last entry of ``data[key]``."""
+    return lambda d: d[key][-1][field] if d.get(key) else None
+
+
+def _first(key, field):
+    return lambda d: d[key][0][field] if d.get(key) else None
+
+
+def routine_when(d):
+    ranked = [x["date"] for x in d.get("days") or [] if x.get("rank") is not None]
+    return ranked[-1] if ranked else d.get("date")
+
+
 # ── the list ─────────────────────────────────────────────────────────────────
 
 INSIGHTS = (
     Insight("loc_novelty", "location/patterns", "Movement novelty", location_ml.build_novelty, novelty_sentence,
-            unscored="Not scored: it is a count, with nothing to predict."),
-    Insight("loc_routine", "location/patterns", "Routine and surprise", location_ml.build_routine, routine_sentence),
+            unscored="Not scored: it is a count, with nothing to predict.",
+            when=lambda d: (d.get("latest") or {}).get("date")),
+    Insight("loc_routine", "location/patterns", "Routine and surprise", location_ml.build_routine, routine_sentence,
+            when=routine_when),
     Insight("loc_phase_rule", "location/trips", "Trip phases", location_ml.build_phases, phases_sentence,
             review=lambda d: "Confirm or name a settled stretch in Review" if d.get("runs") else None,
             unscored="Not scored: it is a rule, not a model.",
-            rule="Settled means the same base 9 of the last 14 nights."),
+            rule="Settled means the same base 9 of the last 14 nights.",
+            when=_first("runs", "last")),
     Insight("loc_phases", "location/trips", "Types of day, learned", location_ml.build_learned_phases, learned_sentence,
-            review=lambda d: "Name the types in Review" if d.get("states") else None),
+            review=lambda d: "Name the types in Review" if d.get("states") else None,
+            when=_last("past", "last")),
     Insight("loc_transport", "location/trips", "How you travel", location_ml.build_transport, transport_sentence,
             review=lambda d: "Answer more journeys in Review" if d.get("answers") or d.get("scores") else None),
-    Insight("loc_settling", "location/trips", "Settling in and jet lag", location_ml.build_settling, settling_sentence),
-    Insight("loc_destinations", "location/trips", "Destination profiles", destinations_data, destinations_sentence),
-    Insight("loc_embeddings", "location/trips", "Day types", location_ml.build_embeddings, embeddings_sentence),
+    Insight("loc_settling", "location/trips", "Settling in and jet lag", location_ml.build_settling, settling_sentence,
+            when=_first("moves", "date")),
+    Insight("loc_destinations", "location/trips", "Destination profiles", destinations_data, destinations_sentence,
+            when=_last("legs", "start")),
+    Insight("loc_embeddings", "location/trips", "Day types", location_ml.build_embeddings, embeddings_sentence,
+            when=_last("days", "date")),
     Insight("loc_place_types", "location/places", "Where the time goes", location_ml.build_place_types,
-            place_types_sentence, review=place_types_review),
+            place_types_sentence, review=place_types_review, when=_last("weeks", "start")),
+    Insight("feature_correlations", "insights/connections", "Links between measures", correlations.build,
+            correlations_sentence, unscored="Not scored: it measures links, with nothing to predict.",
+            when=lambda d: d.get("finished_at")),
 )
 
 
-def one(spec, conn, table_exists, now):
-    """One registered model, ready to send. A read that fails costs that card only."""
+def read(spec, conn, table_exists, now):
+    """(one registered model ready to send, the date it speaks about, or None while it has nothing to say).
+    A read that fails costs that card only."""
     how = {"mode": "rule" if spec.rule else None, "score": spec.unscored, "data_needed": spec.rule or NOT_RUN,
            "last_run_at": None, "last_error": None}
     out = {"key": spec.key, "title": spec.title, "sentence": UNREADABLE, "data": None, "how": how, "review": None}
+    said = None
     try:
         data = spec.build(conn, table_exists)
         status = data.pop("status", None)
@@ -264,12 +299,19 @@ def one(spec, conn, table_exists, now):
                        last_error=status["last_error"])
         sentence = spec.sentence(data, now)
         text = spec.review(data)
+        if sentence:
+            said = (spec.when(data) or how["last_run_at"] or "")[:10]
         out.update(data=data, sentence=sentence or (status or {}).get("reason") or
                    ("Nothing marked yet." if spec.rule else NOT_RUN),
                    review={"text": text, "link": spec.review_link} if text else None)
     except Exception:  # the rest of the page still works
         log.warning("Insight %s could not be read", spec.key, exc_info=True)
-    return out
+    return out, said
+
+
+def one(spec, conn, table_exists, now):
+    """One registered model, ready to send."""
+    return read(spec, conn, table_exists, now)[0]
 
 
 def section(name, conn, table_exists, now):
