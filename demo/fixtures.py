@@ -30,7 +30,7 @@ ROW_CAPS = {
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
     "ml_runs": 3, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 6, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
+    "ml_model_status": 8, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
     # Transport mode: invented journey answers
@@ -364,6 +364,12 @@ def _ml_model_status(days):
              "simple_score": 0.42, "serving_run_id": 3, "last_run_at": _ts(days[-1], 9, 50)},
             {"model": "loc_destinations", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
              "reason": "Medians of each leg, so there is nothing to train. Legs are grouped once there are 8 (2 now).",
+             "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_phases", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "phase_agreement",
+             "reason": "Finds types of day from the daily measures; the rule still sets every phase.",
+             "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_settling", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "move_error_ratio",
+             "reason": "A curve needs a move of 4 or more days before a number is given.",
              "last_run_at": _ts(days[-1], 9, 50)}]
 
 

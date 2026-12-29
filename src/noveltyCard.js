@@ -1,8 +1,8 @@
 // The numbers behind the movement novelty card.
 export const SPLIT = [
-  { key: 'new', label: 'New', hint: 'not been there before', colour: 'var(--accent)' },
-  { key: 'occasional', label: 'Occasional', hint: '1 to 4 earlier days', colour: 'var(--yellow)' },
-  { key: 'routine', label: 'Routine', hint: '5 or more earlier days', colour: 'var(--green)' },
+  { key: 'new', label: 'New', hint: 'not been there before', colour: 'var(--tn-blue)' },
+  { key: 'occasional', label: 'Occasional', hint: '1 to 4 earlier days', colour: 'var(--tn-orange)' },
+  { key: 'routine', label: 'Routine', hint: '5 or more earlier days', colour: 'var(--tn-green)' },
 ]
 
 export const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`)

@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "insights": [
+    {
+      "data": {
+        "days": [],
+        "latest": null,
+        "stretches": [],
+        "total_cells": 0,
+        "warmup_until": null
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored: it is a count, with nothing to predict."
+      },
+      "key": "loc_novelty",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "Movement novelty"
+    },
+    {
+      "data": {
+        "basis": null,
+        "date": null,
+        "days": [],
+        "hours": [],
+        "strength": null
+      },
+      "how": {
+        "data_needed": "Invented reason.",
+        "last_error": null,
+        "last_run_at": "2026-01-15T02:00:00Z",
+        "mode": "shadow",
+        "score": "0.5 against 0.625 for the simple method (log loss, lower is better)"
+      },
+      "key": "loc_routine",
+      "review": null,
+      "sentence": "Invented reason.",
+      "title": "Routine and surprise"
+    }
+  ],
+  "line": {
+    "link": "/location/quality",
+    "status": "warn",
+    "text": "5 places waiting for an address"
+  },
+  "review_count": 0,
+  "unavailable": []
+}

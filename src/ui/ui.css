@@ -157,6 +157,11 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-how summary::-webkit-details-marker { display: none; }
 .tn-how[open] summary .tn-chevron { rotate: 90deg; }
 .tn-how p { color: var(--tn-text-2); }
+.tn-how-note { margin-left: var(--tn-2); color: var(--tn-text-2); }
+.tn-how > :last-child { padding-bottom: var(--tn-2); }
+.tn-facts-stack > div { display: block; }
+.tn-facts-stack dt { font-size: var(--tn-footnote); }
+.tn-facts-stack dd { text-align: left; }
 
 /* Quiet line, loading, empty, error */
 .tn-status-line { display: flex; align-items: center; gap: var(--tn-2); font-size: var(--tn-footnote); color: var(--tn-text-2); }
@@ -253,7 +258,51 @@ a.tn-row { color: inherit; text-decoration: none; }
 
 /* Chips on a card need their own shade; selects and dates need to be drawn by us to reach the touch height */
 .tn-ui .tn-card .tn-chips button[aria-pressed="false"] { background: var(--tn-surface-2); }
-.tn-ui .tn-field select { -webkit-appearance: menulist-button; }
+.tn-ui .tn-field select {
+  -webkit-appearance: none; appearance: none; padding-right: 30px; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3-3 3 3M2 10l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
 .tn-ui .tn-field input[type="date"] { -webkit-appearance: none; display: flex; align-items: center; }
 .tn-ui .tn-field input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .tn-facts a { display: inline-block; min-height: var(--tn-touch); line-height: var(--tn-touch); margin: -12px 0; color: var(--tn-blue-text); }
+
+/* Lists whose titles may run to two lines, and a link on a line of its own */
+.tn-wrap .tn-row-title { white-space: normal; }
+.tn-wrap .tn-row { min-height: var(--tn-touch); }
+.tn-more-link { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); min-height: var(--tn-touch); margin-top: var(--tn-2); color: var(--tn-blue-text); font-size: var(--tn-subhead); text-decoration: none; }
+.tn-ui a.tn-btn { display: inline-flex; align-items: center; color: var(--tn-blue-text); text-decoration: none; }
+.tn-sub { font-size: var(--tn-subhead); font-weight: 600; margin: var(--tn-4) 0 var(--tn-2); }
+.tn-bars { display: flex; flex-direction: column; gap: var(--tn-3); }
+
+/* A table that scrolls sideways when it must. The old pages style th and td for a dark background, so reset them. */
+.tn-table-wrap { overflow-x: auto; }
+.tn-ui table.tn-table { width: 100%; border-collapse: collapse; font-size: var(--tn-footnote); }
+.tn-ui .tn-table th, .tn-ui .tn-table td {
+  max-width: none; padding: var(--tn-2) 0 var(--tn-2) var(--tn-3); border-bottom: 1px solid var(--tn-separator);
+  text-align: right; vertical-align: top; white-space: normal; overflow: visible; word-break: normal;
+  font-family: var(--tn-font); font-size: var(--tn-footnote); letter-spacing: normal; text-transform: none; color: var(--tn-text);
+}
+.tn-ui .tn-table th { color: var(--tn-text-2); font-weight: 600; }
+.tn-ui .tn-table tr > :first-child { padding-left: 0; text-align: left; }
+.tn-ui .tn-table tr:hover td { background: none; }
+.tn-ui .tn-table .tn-group th { text-align: left; padding-top: var(--tn-4); }
+.tn-cell-note { display: block; font-size: var(--tn-caption); color: var(--tn-text-2); }
+
+/* Model pictures: a strip of stacked shares, a run of columns by day, dots on a map */
+.tn-stacked { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--tn-surface-2); }
+.tn-stacked > span { display: block; height: 100%; }
+.tn-strip { display: flex; align-items: stretch; gap: 2px; height: 96px; }
+.tn-ui .tn-strip > button { flex: 1; min-width: 0; position: relative; padding: 0; border: 0; border-bottom: 1px solid var(--tn-separator); background: none; }
+.tn-ui .tn-strip > button.tn-shaded { background: var(--tn-surface-2); }
+.tn-ui .tn-strip > button[aria-pressed="true"] { background: color-mix(in srgb, var(--tn-blue) 20%, transparent); }
+.tn-strip > button > span, .tn-strip > div > span { position: absolute; left: 0; right: 0; bottom: 0; background: var(--tn-blue); }
+.tn-strip > button > i, .tn-strip > div > i { position: absolute; left: 0; right: 0; height: 2px; background: var(--tn-text); }
+.tn-strip > div { flex: 1; position: relative; border-bottom: 1px solid var(--tn-separator); }
+.tn-ends { display: flex; justify-content: space-between; gap: var(--tn-3); font-size: var(--tn-caption); color: var(--tn-text-2); margin-top: var(--tn-1); }
+.tn-chart { display: block; width: 100%; border-bottom: 1px solid var(--tn-separator); }
+.tn-map { display: block; width: 100%; margin-top: var(--tn-3); border: 1px solid var(--tn-separator); border-radius: var(--tn-radius-control); }
+.tn-sheet .tn-editor { margin-top: var(--tn-3); border: 1px solid var(--tn-separator); border-radius: var(--tn-radius-control); overflow: hidden; }
+.tn-legend-dot i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: var(--tn-2); }
+.tn-item .tn-btn-plain { text-align: left; padding: 0; }
+.tn-ui .tn-stepper .tn-btn { padding: 0 14px; font-size: var(--tn-subhead); }

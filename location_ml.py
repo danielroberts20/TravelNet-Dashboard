@@ -1,18 +1,11 @@
-"""Location model routes: the status table on the ML page and the cards in the Location page's Patterns tab.
+"""Location model reads: the model status table on the ML page and each model's numbers.
 
 Reads only: TravelNet's ml/ package writes the ml_ tables. ``register`` is called once from app.py.
 
     GET /api/ml/models                ml_model_status, one row per model that has run
-    GET /api/location/ml/novelty      the movement novelty card
-    GET /api/location/ml/phases       the trip phase timeline and the phase baselines
-    GET /api/location/ml/routine      the routine model's latest day and how surprising recent days were
-    GET /api/location/ml/place_types  what each place is, and hours at stops by that for each week and leg
-    GET /api/location/ml/transport    answered journeys by type, and the transport model's score for each
-    GET /api/location/ml/settling     each measure by day since a move, and how long it takes to be back to usual
-    GET /api/location/ml/destinations each leg's profile (ml_destination_profiles)
-    GET /api/location/ml/embeddings   each day's map place, group and most similar day; the groups; the two methods
 
-A new card is one builder and route here, and one component src/components/location/ml/<Name>Card.jsx.
+The builders below are what the Location pages show. insights.py lists them with their sentences and sends them through
+/api/v1/location/...; a new model is a builder here and an entry there.
 """
 import json
 import math
@@ -91,14 +84,13 @@ def build_novelty(conn, table_exists) -> dict:
                             "simple": values.get((day, "simple", "new")), "warmup": day <= warmup_until})
         day = _shift(day, 1)
     out["stretches"] = _stretches(conn, warmup_until)
-    if out["stretches"] and table_exists(conn, "places"):
-        names = _names(conn, table_exists)
-        for stretch in out["stretches"]:
-            stretch["country"] = names.get(stretch["country_code"])
+    names = country_names(conn, table_exists)
+    for stretch in out["stretches"]:
+        stretch["country"] = names.get(stretch["country_code"])
     return out
 
 
-def _names(conn, table_exists) -> dict:
+def country_names(conn, table_exists) -> dict:
     """Country names by code, from the geocoded places."""
     if not table_exists(conn, "places"):
         return {}
@@ -112,7 +104,7 @@ def build_phases(conn, table_exists) -> dict:
     if not table_exists(conn, "ml_segments") or "detail_json" not in (
             r[1] for r in conn.execute("PRAGMA table_info(ml_segments)")):
         return out
-    countries = _names(conn, table_exists)
+    countries = country_names(conn, table_exists)
     places = dict(conn.execute("SELECT id, label FROM known_places").fetchall()) if table_exists(conn, "known_places") else {}
     for label, place_id, code, confirmed_at, detail_json in conn.execute(
             "SELECT label, base_place_id, country_code, confirmed_at, detail_json FROM ml_segments "
@@ -379,48 +371,3 @@ def register(app, *, get_db, table_exists, login_required):
     @login_required
     def ml_models():
         return _db_json(model_status)
-
-    @app.route("/api/location/ml/novelty")
-    @login_required
-    def location_ml_novelty():
-        return _db_json(build_novelty)
-
-    @app.route("/api/location/ml/phases")
-    @login_required
-    def location_ml_phases():
-        return _db_json(build_phases)
-
-    @app.route("/api/location/ml/learned_phases")
-    @login_required
-    def location_ml_learned_phases():
-        return _db_json(build_learned_phases)
-
-    @app.route("/api/location/ml/routine")
-    @login_required
-    def location_ml_routine():
-        return _db_json(build_routine)
-
-    @app.route("/api/location/ml/place_types")
-    @login_required
-    def location_ml_place_types():
-        return _db_json(build_place_types)
-
-    @app.route("/api/location/ml/transport")
-    @login_required
-    def location_ml_transport():
-        return _db_json(build_transport)
-
-    @app.route("/api/location/ml/settling")
-    @login_required
-    def location_ml_settling():
-        return _db_json(build_settling)
-
-    @app.route("/api/location/ml/destinations")
-    @login_required
-    def location_ml_destinations():
-        return _db_json(build_destinations)
-
-    @app.route("/api/location/ml/embeddings")
-    @login_required
-    def location_ml_embeddings():
-        return _db_json(build_embeddings)

@@ -56,8 +56,17 @@ def seed(conn, n_days, *, country=lambda n: "AA", new=lambda n: 0.5, skip=()):
     conn.commit()
 
 
+def built(name):
+    """A builder's answer on the test database, as JSON would carry it."""
+    conn = dashboard.get_db()
+    try:
+        return json.loads(json.dumps(getattr(location_ml, "build_" + name)(conn, dashboard.table_exists)))
+    finally:
+        conn.close()
+
+
 def card(client):
-    return client.get("/api/location/ml/novelty").get_json()
+    return built("novelty")
 
 
 def test_models_lists_the_status_rows(db, client):
@@ -69,7 +78,7 @@ def test_models_lists_the_status_rows(db, client):
 
 def test_both_routes_need_a_login(db):
     anonymous = dashboard.app.test_client()
-    for path in ("/api/ml/models", "/api/location/ml/novelty"):
+    for path in ("/api/ml/models", "/api/v1/location/patterns"):
         assert anonymous.get(path).status_code != 200
 
 
@@ -106,7 +115,7 @@ def test_routine_serves_the_model_unless_it_has_fallen_back(db, client):
     db.executemany("INSERT INTO ml_predictions (model, ts_key, key, value, actual, surprise, source) "
                    "VALUES ('loc_routine', ?, ?, ?, ?, ?, ?)", rows)
     db.commit()
-    card = client.get("/api/location/ml/routine").get_json()
+    card = built("routine")
     assert card["date"] == day(1) and card["basis"] == "model"
     assert card["hours"] == [{"hour": 12, "chance": 0.7, "simple": 0.4, "away": None}]
     assert card["strength"] == pytest.approx(0.8, abs=0.01)
@@ -114,12 +123,12 @@ def test_routine_serves_the_model_unless_it_has_fallen_back(db, client):
 
     db.execute("UPDATE ml_model_status SET serving_run_id = NULL")
     db.commit()
-    card = client.get("/api/location/ml/routine").get_json()
+    card = built("routine")
     assert card["basis"] == "simple" and card["hours"][0]["chance"] == 0.4
 
 
 def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
-    assert client.get("/api/location/ml/phases").get_json() == {"runs": [], "baselines": []}
+    assert built("phases") == {"runs": [], "baselines": []}
     for start, label, detail, confirmed in ((day(0), "moving", '{"first": "a", "days": 2}', None),
                                             (day(2), "settled", '{"first": "b", "days": 9, "name": "Invented farm"}', day(11))):
         db.execute("INSERT INTO ml_segments (start_ts, end_ts, label, source, country_code, confirmed_at, detail_json) "
@@ -127,15 +136,14 @@ def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
     db.execute("INSERT INTO ml_baselines (scope, scope_key, feature, window_days, n, computed_at) "
                "VALUES ('phase', 'AA|settled', 'steps', 90, 9, 'now')")
     db.commit()
-    out = client.get("/api/location/ml/phases").get_json()
+    out = built("phases")
     assert [(r["phase"], r["name"], r["confirmed"]) for r in out["runs"]] == [
         ("settled", "Invented farm", True), ("moving", None, False)]
     assert out["baselines"] == [{"country_code": "AA", "country": None, "phase": "settled", "days": 9}]
-    assert dashboard.app.test_client().get("/api/location/ml/phases").status_code != 200
 
 
 def test_place_types_budget_follows_merges_and_weeks(db, client):
-    empty = client.get("/api/location/ml/place_types").get_json()
+    empty = built("place_types")
     assert empty["places"] == [] and empty["weeks"] == []
     for place, name, merged in ((1, "Base", None), (2, "Old pin", 3), (3, "Cafe", None)):
         db.execute("INSERT INTO known_places (id, label, latitude, longitude, first_seen, merged_into) "
@@ -149,14 +157,14 @@ def test_place_types_budget_follows_merges_and_weeks(db, client):
                    (f"{day(n)}T{mins % 24:02d}:00:00Z", f"{day(n)}T23:00:00Z", day(n), mins, place))
     db.execute("INSERT INTO periods (name, kind, start_date) VALUES ('Leg one', 'travel', ?)", (day(3),))
     db.commit()
-    out = client.get("/api/location/ml/place_types").get_json()
+    out = built("place_types")
     assert [(p["name"], p["family"]) for p in out["places"]] == [("Cafe", "food"), ("Base", "sleep")]
     assert [w["hours"] for w in out["weeks"]] == [{"sleep": 8.0, "food": 1.0}, {"food": 0.5, "unknown": 1.5}]
     assert [(leg["name"], leg["hours"]) for leg in out["legs"]] == [("Leg one", {"food": 0.5, "unknown": 1.5})]
 
 
 def test_transport_counts_answers_and_shows_the_latest_scores(db, client):
-    empty = client.get("/api/location/ml/transport").get_json()
+    empty = built("transport")
     assert empty == {"status": None, "answers": [], "scores": None}
     for i, value in enumerate(["car", "car", "walk", "mixed"]):
         db.execute("INSERT INTO ml_labels (kind, ref_key, value, source) VALUES ('ml_journey_mode', ?, ?, 'review')",
@@ -166,16 +174,15 @@ def test_transport_counts_answers_and_shows_the_latest_scores(db, client):
     db.execute("INSERT INTO ml_runs (model, version, status, started_at, scores_json, serving) "
                "VALUES ('loc_transport', '1', 'success', '2030-01-02T03:00:00Z', ?, 0)", (json.dumps(scores),))
     db.commit()
-    out = client.get("/api/location/ml/transport").get_json()
+    out = built("transport")
     assert out["answers"] == [{"mode": "car", "n": 2}, {"mode": "walk", "n": 1}]
     assert out["scores"]["trained_on"] == "2030-01-02" and out["scores"]["serving"] is False
     assert out["scores"]["types"] == [{"mode": "walk", "n": 9, "model": 0.9, "simple": 1.0},
                                       {"mode": "car", "n": 5, "model": 0.7, "simple": 0.0}]
-    assert dashboard.app.test_client().get("/api/location/ml/transport").status_code != 200
 
 
 def test_learned_phases_shows_the_states_both_readings_and_the_scores(db, client):
-    assert client.get("/api/location/ml/learned_phases").get_json()["states"] == []
+    assert built("learned_phases")["states"] == []
     db.execute("INSERT INTO ml_trip_states (state_id, proposed, default_phase, said_phase, averages_json, n_days, active) "
                "VALUES (1, 'On the road', 'moving', 'settled', '{}', 2, 1)")
     db.executemany("INSERT INTO ml_trip_days (date, past_state, full_state) VALUES (?, 1, 1)",
@@ -183,38 +190,35 @@ def test_learned_phases_shows_the_states_both_readings_and_the_scores(db, client
     db.execute("INSERT INTO ml_runs (model, version, status, started_at, scores_json) VALUES ('loc_phases', '1', "
                "'success', '2030-01-03T00:00:00Z', '{\"model\": {\"delay_days\": NaN}, \"simple\": {}}')")
     db.commit()
-    out = client.get("/api/location/ml/learned_phases").get_json()
+    out = built("learned_phases")
     assert out["states"][0]["phase"] == "settled" and out["states"][0]["name"] == "On the road"
     assert out["full"] == [{"state": 1, "first": "2030-01-01", "last": "2030-01-02", "days": 2}]
     assert out["scores"]["model"]["delay_days"] is None
-    assert dashboard.app.test_client().get("/api/location/ml/learned_phases").status_code != 200
 
 
 def test_settling_lists_moves_newest_first(db, client):
-    assert client.get("/api/location/ml/settling").get_json() == {"status": None, "moves": [], "measures": []}
+    assert built("settling") == {"status": None, "moves": [], "measures": []}
     db.execute("INSERT INTO ml_day_facts (date, feature_version) VALUES (?, 1)", (day(40),))
     db.executemany("INSERT INTO ml_settling_curves (move_date, measure, n_days, counts, shift_hours, points_json) "
                    "VALUES (?, 'steps', 2, 0, ?, '[1, null]')", [(day(0), 2.0), (day(30), -3.0)])
     db.commit()
-    out = client.get("/api/location/ml/settling").get_json()
+    out = built("settling")
     assert [(m["date"], m["day"], m["shift_hours"]) for m in out["moves"]] == [(day(30), 10, -3.0), (day(0), 40, 2.0)]
     assert out["measures"][0]["moves"][0]["points"] == [1, None]
-    assert dashboard.app.test_client().get("/api/location/ml/settling").status_code != 200
 
 
 def test_destinations_lists_legs_oldest_first(db, client):
-    assert client.get("/api/location/ml/destinations").get_json() == {"status": None, "legs": []}
+    assert built("destinations") == {"status": None, "legs": []}
     db.executemany("INSERT INTO ml_destination_profiles (country_code, leg_start_date, leg_end_date, features_json) "
                    "VALUES ('aa', ?, ?, ?)", [(day(30), None, '{"kind": "road"}'), (day(0), day(29), '{"kind": "base"}')])
     db.commit()
-    legs = client.get("/api/location/ml/destinations").get_json()["legs"]
+    legs = built("destinations")["legs"]
     assert [(leg["kind"], leg["start"], leg["end"], leg["group"]) for leg in legs] == [
         ("base", day(0), day(29), None), ("road", day(30), None, None)]
-    assert dashboard.app.test_client().get("/api/location/ml/destinations").status_code != 200
 
 
 def test_embeddings_gives_days_groups_and_both_methods(db, client):
-    assert client.get("/api/location/ml/embeddings").get_json() == {"status": None, "days": [], "groups": [],
+    assert built("embeddings") == {"status": None, "days": [], "groups": [],
                                                                     "comparison": None}
     db.execute("INSERT INTO ml_day_facts (date, country_code, feature_version) VALUES (?, 'aa', 1)", (day(0),))
     db.executemany("INSERT INTO ml_day_embeddings (date, embedding_json, umap_x, umap_y, cluster_label, similar_json, "
@@ -226,9 +230,8 @@ def test_embeddings_gives_days_groups_and_both_methods(db, client):
                "VALUES ('loc_embeddings', '1', 'success', '2030-01-02T00:00:00Z', ?, ?)",
                (json.dumps({"method": "pca"}), json.dumps({"model": {}, "simple": {"groups": 2}})))
     db.commit()
-    out = client.get("/api/location/ml/embeddings").get_json()
+    out = built("embeddings")
     assert [(d["group"], d["sure"], d["country"], d["similar"]) for d in out["days"]] == [
         (1, 0.9, "aa", {"date": "x", "matches": []}), (None, None, None, None)]
     assert [g["group"] for g in out["groups"]] == [1]
     assert out["comparison"] == {"trained_on": "2030-01-02", "method": "pca", "pca": {"groups": 2}, "autoencoder": None}
-    assert dashboard.app.test_client().get("/api/location/ml/embeddings").status_code != 200

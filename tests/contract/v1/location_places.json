@@ -1,5 +1,26 @@
 {
   "generated_at": "2026-01-15T12:00:00Z",
+  "insights": [
+    {
+      "data": {
+        "grouping": null,
+        "legs": [],
+        "places": [],
+        "weeks": []
+      },
+      "how": {
+        "data_needed": "This model has not run yet.",
+        "last_error": null,
+        "last_run_at": null,
+        "mode": null,
+        "score": "Not scored yet."
+      },
+      "key": "loc_place_types",
+      "review": null,
+      "sentence": "This model has not run yet.",
+      "title": "Where the time goes"
+    }
+  ],
   "line": {
     "link": "/location/quality",
     "status": "warn",
