@@ -37,7 +37,7 @@
       "headline": "3 uncategorised",
       "key": "cat",
       "label": "Categoriser",
-      "link": "/finance/categories",
+      "link": "/review?area=finance&kind=category_check",
       "status": "warn"
     },
     {
@@ -45,7 +45,7 @@
       "headline": "2 to review",
       "key": "queue",
       "label": "Review queue",
-      "link": "/finance/review",
+      "link": "/review?area=finance",
       "status": "warn"
     }
   ],

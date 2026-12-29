@@ -48,7 +48,7 @@ class Insight:
     build: Callable                      # (conn, table_exists) -> dict
     sentence: Callable                   # (data, now) -> str, or None while there is nothing to say
     review: Callable = lambda data: None  # (data) -> text of the link to Review, or None
-    review_link: str = "/location/review"
+    review_link: str = "/review?area=location"
     unscored: str = "Not scored yet."
     rule: str = ""                       # set for a rule, which has no model status row
     when: Callable = lambda data: None   # (data) -> the date the sentence is about, for newest first

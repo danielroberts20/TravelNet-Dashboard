@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiJson } from '../api'
 import { Card } from '../components/Card'
 import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
@@ -23,7 +23,9 @@ const TAB_KEYS = ['now', 'places', 'trips', 'patterns', 'quality', 'review']
  */
 export default function LocationHub() {
   const { tab } = useParams()
+  const [search] = useSearchParams()
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/location/now" replace />
+  if (tab === 'review' && search.get('old') !== '1') return <Navigate to="/review?area=location" replace />
   if (tab === 'now') return <NowPage />
   if (tab === 'places') return <PlacesPage />
   if (tab === 'trips') return <TripsPage />
@@ -59,7 +61,7 @@ function OldSections({ tab }) {
   const s = summary.data
   const cards = stripCards(status.data)
 
-  const tabs = locationTabs(s?.queue?.total).map((t) => ({ ...t, key: t.to.split('/').pop() }))
+  const tabs = locationTabs(s?.queue?.total).map((t) => ({ ...t, key: t.label === 'Review' ? 'review' : t.to.split('/').pop() }))
 
   return (
     <div>

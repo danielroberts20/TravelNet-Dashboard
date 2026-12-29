@@ -190,7 +190,7 @@ def _categoriser_row(conn, table_exists):
             score += f", against {insights.pct(memory['accuracy_sub'])} for merchant memory alone"
     return _row("categoriser", "Transaction categoriser", "Finance", "live", "Live", score,
                 "Transactions you have reviewed.", ran_at, "The latest accuracy check failed." if failed else None,
-                {"text": "Finance · Categories", "link": "/finance/categories"})
+                {"text": "Review · Category check", "link": "/review?area=finance&kind=category_check"})
 
 
 def models(conn, table_exists, now):

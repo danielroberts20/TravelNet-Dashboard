@@ -1,0 +1,20 @@
+{
+  "days": 7,
+  "empty": {
+    "text": "Nothing was closed without you in this time.",
+    "title": "Nothing handled by itself"
+  },
+  "generated_at": "2026-01-15T12:00:00Z",
+  "items": [
+    {
+      "at": "2026-01-12T05:00:00Z",
+      "headline": "The amounts differ.",
+      "key": "7",
+      "stake": "£1.00",
+      "text": "Rule “Invented rule” dismissed this",
+      "undo_post": "/api/review-queue/actions/7/undo",
+      "undone": false
+    }
+  ],
+  "unavailable": []
+}

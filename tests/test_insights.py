@@ -53,7 +53,7 @@ def test_a_shadow_model_says_so_with_its_score_and_last_run(conn):
     assert transport["how"] == {
         "mode": "shadow", "score": "0.419 against 0.378 for the simple method (F1 score, higher is better)",
         "data_needed": "Invented.", "last_run_at": "2026-01-15T02:00:00Z", "last_error": None}
-    assert transport["review"]["link"] == "/location/review"
+    assert transport["review"]["link"] == "/review?area=location"
     assert "status" not in transport["data"]
 
 

@@ -1,0 +1,60 @@
+{
+  "empty": {
+    "text": "The 1 open card is a one-off.",
+    "title": "Nothing to act on in bulk"
+  },
+  "generated_at": "2026-01-15T12:00:00Z",
+  "groups": [
+    {
+      "actions": [
+        {
+          "id": "accept_api",
+          "label": "Accept the API version",
+          "suggested": true
+        },
+        {
+          "id": "accept_statement",
+          "label": "Accept the statement version",
+          "suggested": false
+        },
+        {
+          "id": "dismiss",
+          "label": "Dismiss",
+          "suggested": false
+        },
+        {
+          "id": "snooze",
+          "label": "Snooze",
+          "suggested": false
+        },
+        {
+          "id": "ask_later",
+          "label": "Ask me later",
+          "suggested": false
+        }
+      ],
+      "cause": "A rounded figure.",
+      "examples": [
+        "The amounts differ."
+      ],
+      "item_ids": [
+        3,
+        4
+      ],
+      "key": "amount_mismatch|demo|accept_api",
+      "more": 1,
+      "stake": "£25.00",
+      "suggestion": {
+        "action": "accept_api",
+        "confidence": "high",
+        "confidence_label": "High confidence",
+        "params": {},
+        "reason": "The bank is right."
+      },
+      "title": "2 × amounts that differ · Invented account",
+      "truncated": false
+    }
+  ],
+  "note": "1 more card is a one-off, in the single list.",
+  "unavailable": []
+}

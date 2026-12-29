@@ -10,16 +10,18 @@ export function usePolling(path, intervalMs = 30000) {
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
   const alive = useRef(true)
+  const latest = useRef(0)      // only the newest request may answer, so a changed path is not overwritten by the old one
 
   const reload = useCallback(async () => {
+    const mine = ++latest.current
     try {
       const d = await apiJson(path)
-      if (!alive.current) return
+      if (!alive.current || mine !== latest.current) return
       if (d && d.error) throw new Error(d.error)
       setData(d)
       setError(null)
     } catch (e) {
-      if (alive.current) setError(e.message)
+      if (alive.current && mine === latest.current) setError(e.message)
     } finally {
       if (alive.current) setLoading(false)
     }

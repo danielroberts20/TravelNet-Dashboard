@@ -25,7 +25,8 @@ from conftest import signed_in
 
 CONTRACT = Path(__file__).parent / "contract" / "v1"
 ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places", "location_trips",
-          "location_patterns", "insights_findings", "insights_connections", "insights_models")
+          "location_patterns", "insights_findings", "insights_connections", "insights_models", "review", "review_groups",
+          "review_recent", "review_rules", "review_auto", "review_items_1_history")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -74,6 +75,55 @@ TRAVELNET = {
     "/upload/review-queue/counts": {"finance": {"total": 2}, "location": {"total": 0}, "health": {"total": 1}},
 }
 WATCHDOG = {"checks": {"internet": {"ok": True}, "api": {"ok": False}}}
+
+
+def _card(item_id, domain, kind, **extra):
+    return {"id": item_id, "domain": domain, "kind": kind, "title": f"Invented card {item_id}", "status": "open",
+            "severity": None, "created_at": "2026-01-14T09:00:00Z", "snoozed_until": None, "deferred_at": None,
+            "payload": {}, "explanation": None, **extra}
+
+
+_MISMATCH = _card(1, "finance", "txn_mismatch", severity=12.5, payload={"manual": {"amount": -12.5, "currency": "GBP",
+                  "timestamp": "2026-01-13T10:00:00Z", "description": "Invented Bakery"}}, explanation={
+    "headline": "The amounts differ.", "reason": "Same day, another amount.", "hash": "abc",
+    "cause": {"text": "A rounded figure."},
+    "evidence": {"rows": [{"field": "Amount", "api": -12.0, "manual": -12.5, "differs": True}],
+                 "diff": {"amount": -0.5, "percent": -4.0, "days": 0}, "more": {"api": {"bank_code": "CARD"}, "manual": {}}},
+    "context": {}, "suggestion": {"action": "accept_api", "confidence": "high", "reason": "The bank is right.", "params": {}},
+    "actions": [{"id": "accept_api", "label": "Accept the API version", "needs": [], "consequence": "Closes it."},
+                {"id": "edit", "label": "Edit the ledger row", "needs": ["amount"], "defaults": {"amount": -12.0},
+                 "consequence": "Changes the row."},
+                {"id": "dismiss", "label": "Dismiss with a reason", "needs": ["reason"], "consequence": "Closes it."},
+                {"id": "snooze", "label": "Snooze", "needs": ["until"], "defaults": {"until": "next_upload"},
+                 "consequence": "Hides it."}]})
+_SPIKE = _card(2, "health", "hr_spike", payload={"timestamp": "2026-01-14T08:00:00Z", "min_bpm": 60, "avg_bpm": 100,
+                                                 "max_bpm": 230, "source": "Invented Watch"})
+
+
+def _queue(domain, items):
+    return {f"/upload/review-queue?domain={domain}&status=open&limit=200&order=severity&snoozed=hide": {"items": items}}
+
+
+REVIEW = {
+    **_queue("finance", [_MISMATCH]), **_queue("location", []), **_queue("health", [_SPIKE]),
+    "/upload/review-queue/groups?domain=finance": {"singles": 1, "groups": [{
+        "key": "amount_mismatch|demo", "count": 2, "type": "amount_mismatch", "account": "Invented account", "severity": 25.0,
+        "cause": "A rounded figure.", "item_ids": [3, 4], "examples": [{"id": 3, "headline": "The amounts differ."}],
+        "suggestion": {"action": "accept_api", "confidence": "high", "reason": "The bank is right.", "params": {}}}]},
+    "/upload/review-queue/recent?domain=finance&limit=20": {"more": False, "items": [{
+        "kind": "action", "id": 5, "at": "2026-01-14T10:00:00Z", "title": "The amounts differ.", "what": "Snoozed",
+        "count": 1, "rule": None, "can_undo": True, "note": None}]},
+    "/upload/review-queue/recent?domain=location&limit=20": {"more": False, "items": []},
+    "/upload/review-queue/recent?domain=health&limit=20": {"more": False, "items": []},
+    "/upload/review-queue/rules": {"rules": [{"id": 1, "name": "Invented rule", "description": "Dismisses rounded figures.",
+        "condition": {"max_severity": 50.0}, "enabled": True, "hits": 2, "last_hit_at": "2026-01-10T05:00:00Z"}]},
+    "/upload/review-queue/auto-handled?days=7": {"items": [{"action_id": 7, "item_id": 9, "action": "dismiss",
+        "source": "rule", "rule_name": "Invented rule", "handled_at": "2026-01-12T05:00:00Z", "undone": False,
+        "undoable": True, "headline": "The amounts differ.", "severity": 1.0}]},
+    "/upload/review-queue/1": {"item": _MISMATCH, "history": [
+        {"id": 3, "created_at": "2026-01-14T10:00:00Z", "actor": "owner", "action": "snooze", "note": None, "undone_at": None}]},
+}
+TRAVELNET.update(REVIEW)
 
 
 class _Answer:
@@ -162,9 +212,33 @@ def _check_card(card, extra=()):
     assert all(card[k] is None or (isinstance(card[k], str) and card[k]) for k in ("detail", "link"))
 
 
+_CARD_KEYS = {"id", "area", "area_label", "kind", "kind_label", "headline", "reason", "cause", "priority", "stake",
+              "created_at", "snoozed", "compare", "table", "more", "facts", "draft", "map", "links", "rename", "suggestion",
+              "actions", "bulk"}
+_ACTION_KEYS = {"id", "label", "consequence", "suggested", "chip", "highlight", "confirm", "direct", "post", "body",
+                "fields", "done"}
+_REVIEW_BODIES = {
+    "review_groups": {"groups", "note", "empty"}, "review_recent": {"items", "more", "empty"},
+    "review_rules": {"rules", "empty"}, "review_auto": {"days", "items", "empty"}, "review_items_1_history": {"rows"},
+}
+
+
 def _check_shape(route, answer):
     datetime.strptime(answer["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
     assert all(isinstance(name, str) for name in answer["unavailable"])
+    if route == "review":
+        assert set(answer) == {"generated_at", "unavailable", "line", "area", "kind", "view", "areas", "kinds", "views",
+                               "items", "focus", "focus_note", "tools", "category", "bulk_actions", "groups_available",
+                               "updating", "empty"}
+        assert answer["line"]["status"] in STATUSES and answer["line"]["text"]
+        for card in answer["items"]:
+            assert set(card) == _CARD_KEYS and card["headline"] and card["priority"] and isinstance(card["bulk"], bool)
+            for action in card["actions"]:
+                assert set(action) == _ACTION_KEYS and action["post"].startswith("/api/review-queue/")
+        return
+    if route in _REVIEW_BODIES:
+        assert set(answer) == {"generated_at", "unavailable"} | _REVIEW_BODIES[route]
+        return
     if route.startswith("insights_"):
         line = answer["line"]
         assert line["status"] in STATUSES and line["text"]

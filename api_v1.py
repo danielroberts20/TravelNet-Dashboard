@@ -35,6 +35,34 @@ Insights page:
 - GET /api/v1/insights/models      {line, models: [{key, name, area, mode, mode_label, score, data_needed, last_run_at,
                                     last_error, page, facts: [{label, value}]}]}
 
+Review inbox (built in review_inbox.py; ``area`` is all, finance, location or health):
+
+- GET /api/v1/review?area=&kind=&view=open|snoozed&item=
+      {line, area, kind, view, areas: [{key, label, count}], kinds: [{key, label, count}], views: [{key, label, count}],
+       items: [card], focus: card|null, focus_note, tools: [{key, area, label, post, help}], category: {text, link}|null,
+       bulk_actions: [{id, label, fields}], groups_available, updating, empty: {title, text}}
+      card = {id, area, area_label, kind, kind_label, headline, reason, cause, priority, stake, created_at, snoozed,
+              compare: {columns, rows: [{label, a, b, differs}], note}|null, table: {columns, rows, truncated}|null,
+              more: [{label, text}], facts: [{label, value, at}], draft: {text, note}|null, map|null,
+              links: [{text, link}], rename|null, suggestion: {action, reason, confidence, confidence_label}|null,
+              actions: [action], bulk}
+      action = {id, label, consequence, suggested, chip, highlight, confirm, direct, post, body, fields: [field], done}
+      field = {key, label, type: choice|choices|text|longtext|number|datetime|decimal, options: [{value, label}]|null,
+               options_by, option_sets, value, required, max_length, min, max, min_choices, pattern, placeholder,
+               in: params|note, current}
+
+  To answer: POST ``action.post`` with ``action.body``, after putting each field's value at ``body.params[key]``, or at
+  ``body.note`` when ``in`` is "note". Empty optional values are left out, and so is a value equal to a non-null
+  ``current`` (only the changed fields of an edit are sent; with none changed there is nothing to post). ``direct`` actions can be posted as they are.
+  The answer is TravelNet's: {action_id?, rule_offer?} or {error}. Bulk: POST /api/review-queue/bulk/preview then
+  /bulk/apply with {item_ids, action, params, note?}. ``tools`` are POSTs with no body.
+
+- GET /api/v1/review/groups      {line, groups: [...], note, empty}
+- GET /api/v1/review/recent?area=&limit=   {items: [{key, kind, area, title, what, at, note, can_undo, undo_post, ...}], more, empty}
+- GET /api/v1/review/rules       {rules: [{id, name, description, enabled, hits, cap, toggle, cap_action, ...}], empty}
+- GET /api/v1/review/auto?days=  {days, items: [{key, headline, text, at, stake, undone, undo_post}], empty}
+- GET /api/v1/review/items/<id>/history    {rows: [{id, at, text, undo_post}]}
+
 ``insights`` is one entry per model registered for that page, in order; insights.py says what each holds. ``data`` in an
 entry is that model's picture: it follows the same rules, and is null when it could not be read (the entry's key is then
 also in ``unavailable``).
@@ -58,6 +86,7 @@ import insights
 import insights_page
 import location_hub
 import location_ml
+import review_inbox
 import status_cards
 from plain_errors import plain
 
@@ -214,6 +243,108 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
     @login_required
     def v1_insights_models():
         return insights_route(lambda conn, now: insights_page.models(conn, table_exists, now))
+
+    def review_route(build):
+        """``build(unavailable)`` gives the body. A read of TravelNet that fails is named in ``unavailable``."""
+        try:
+            now = now_utc()
+            unavailable = []
+            body = build(unavailable)
+            return answer(now, unavailable, **body)
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    def area_arg():
+        area = request.args.get("area", "all")
+        return area if area == "all" or area in review_inbox.AREA_NAMES else None
+
+    def bad(message):
+        return jsonify({"error": message}), 400
+
+    @app.route("/api/v1/review")
+    @login_required
+    def v1_review():
+        area, view = area_arg(), request.args.get("view", "open")
+        kind, item = request.args.get("kind", ""), request.args.get("item", "")
+        if area is None or view not in ("open", "snoozed"):
+            return bad("Unknown area or view")
+        if len(kind) > 64 or (item and not (item.isascii() and item.isdigit() and len(item) < 12)):
+            return bad("Unknown kind or item")
+        domains = [area] if area != "all" else list(review_inbox.AREA_NAMES)
+        snoozed = "only" if view == "snoozed" else "hide"
+
+        def build(unavailable):
+            calls = {d: lambda d=d: travelnet(
+                f"/upload/review-queue?domain={d}&status=open&limit=200&order=severity&snoozed={snoozed}", 20)
+                for d in domains}
+            calls["counts"] = lambda: travelnet("/upload/review-queue/counts", 20)
+            if area == "finance" and view == "open":
+                calls["stats"] = lambda: travelnet("/upload/transaction/review/stats", 20)
+            got = fetch(calls, unavailable)
+            items = [i for d in domains for i in (got[d] or {}).get("items") or []]
+            focus, missing = None, False
+            if item:
+                try:
+                    focus = travelnet(f"/upload/review-queue/{int(item)}", 20)["item"]
+                except Exception:
+                    missing = True
+            categories = {}
+            if review_inbox.needs_categories(items + ([focus] if focus else [])):
+                found = fetch({"categories": lambda: travelnet("/upload/transaction/review/categories", 20)}, unavailable)
+                categories = (found["categories"] or {}).get("categories") or {}
+            body = review_inbox.inbox(
+                items, got["counts"], area=area, kind=kind, view=view, categories=categories, stats=got.get("stats"),
+                focus=focus, focus_missing=missing, updating=any((got[d] or {}).get("updating") for d in domains))
+            if any(got[d] is None for d in domains):
+                body["line"] = {"status": "bad", "text": "Could not read every queue from TravelNet", "link": None}
+            return body
+        return review_route(build)
+
+    def one_read(name, path, shape):
+        def build(unavailable):
+            got = fetch({name: lambda: travelnet(path, 20)}, unavailable)[name]
+            return shape(got or {})
+        return review_route(build)
+
+    @app.route("/api/v1/review/groups")
+    @login_required
+    def v1_review_groups():
+        return one_read("groups", "/upload/review-queue/groups?domain=finance", review_inbox.groups)
+
+    @app.route("/api/v1/review/recent")
+    @login_required
+    def v1_review_recent():
+        area, limit = area_arg(), request.args.get("limit", "20")
+        if area is None or not (limit.isascii() and limit.isdigit() and 1 <= int(limit) <= 5000):
+            return bad("Unknown area or limit")
+        domains = [area] if area != "all" else list(review_inbox.AREA_NAMES)
+        limit = int(limit)
+
+        def build(unavailable):
+            got = fetch({d: lambda d=d: travelnet(f"/upload/review-queue/recent?domain={d}&limit={limit}", 20)
+                         for d in domains}, unavailable)
+            return review_inbox.recent(got, limit)
+        return review_route(build)
+
+    @app.route("/api/v1/review/rules")
+    @login_required
+    def v1_review_rules():
+        return one_read("rules", "/upload/review-queue/rules", review_inbox.rules)
+
+    @app.route("/api/v1/review/auto")
+    @login_required
+    def v1_review_auto():
+        days = request.args.get("days", "7")
+        if not (days.isascii() and days.isdigit() and 1 <= int(days) <= 365):
+            return bad("days must be 1 to 365")
+        days = int(days)
+        return one_read("auto", f"/upload/review-queue/auto-handled?days={days}",
+                        lambda got: review_inbox.auto_handled(got, days))
+
+    @app.route("/api/v1/review/items/<int:item_id>/history")
+    @login_required
+    def v1_review_history(item_id):
+        return one_read("history", f"/upload/review-queue/{item_id}", review_inbox.history)
 
     @app.route("/api/v1/health/cards")
     @login_required

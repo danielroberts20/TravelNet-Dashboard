@@ -433,8 +433,8 @@ def finance_cards(s, backups, now):
         _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/finance/sources"),
         _place("backups", "Backups", backups_card(backups), "/backups"),
         _place("fx", "FX rates", fx(s.get("fx_latest"), backups)),
-        _place("cat", "Categoriser", categoriser(s.get("categoriser")), "/finance/categories"),
-        _place("queue", "Review queue", review_queue(s.get("queue")), "/finance/review"),
+        _place("cat", "Categoriser", categoriser(s.get("categoriser")), "/review?area=finance&kind=category_check"),
+        _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=finance"),
     ]
 
 
@@ -446,7 +446,7 @@ def location_cards(s, now):
         _place("where", "Where", where(s.get("country"), s.get("timezone"), s.get("places")), "/location/trips"),
         _place("geo", "Address lookups", geocode(s.get("geocode_backlog")), "/location/quality"),
         _place("unnamed", "Places", unnamed_places(s.get("places")), "/location/quality"),
-        _place("queue", "Review queue", review_queue(s.get("queue")), "/location/review"),
+        _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=location"),
     ]
 
 
@@ -457,7 +457,7 @@ def health_cards(s, now):
         _place("gaps", "Data gaps", data_gaps(s.get("gaps")), "/health/gaps"),
         _place("workouts", "Workouts", workouts(s.get("workouts"), now), "/health/body"),
         _place("mood", "Mood", mood(s.get("mood"), now), "/health/body"),
-        _place("queue", "Review queue", review_queue(s.get("queue")), "/health/review"),
+        _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=health"),
     ]
 
 
@@ -559,6 +559,6 @@ def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=Non
     for domain, label, _ in _DOMAINS:
         n = ((counts or {}).get(domain) or {}).get("total") or 0
         if n > 0:
-            add(f"review-{domain}", WARN, f"{label}: {_plural(n, 'item')} to review", f"/{domain}/review")
+            add(f"review-{domain}", WARN, f"{label}: {_plural(n, 'item')} to review", f"/review?area={domain}")
 
     return sorted(items, key=lambda i: i["severity"] != BAD)

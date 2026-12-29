@@ -45,7 +45,7 @@
       "headline": "Nothing to review",
       "key": "queue",
       "label": "Review queue",
-      "link": "/health/review",
+      "link": "/review?area=health",
       "status": "ok"
     }
   ],

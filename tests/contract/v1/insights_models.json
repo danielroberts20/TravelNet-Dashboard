@@ -65,8 +65,8 @@
       "mode_label": "Live",
       "name": "Transaction categoriser",
       "page": {
-        "link": "/finance/categories",
-        "text": "Finance · Categories"
+        "link": "/review?area=finance&kind=category_check",
+        "text": "Review · Category check"
       },
       "score": "Not scored yet."
     },
