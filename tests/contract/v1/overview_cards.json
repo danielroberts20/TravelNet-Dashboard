@@ -32,13 +32,13 @@
     },
     {
       "key": "review-finance",
-      "link": "/finance/review",
+      "link": "/review?area=finance",
       "severity": "warn",
       "text": "Finance: 2 items to review"
     },
     {
       "key": "review-health",
-      "link": "/health/review",
+      "link": "/review?area=health",
       "severity": "warn",
       "text": "Health: 1 item to review"
     }
@@ -68,7 +68,7 @@
           "headline": "3 uncategorised",
           "key": "cat",
           "label": "Categoriser",
-          "link": "/finance/categories",
+          "link": "/review?area=finance&kind=category_check",
           "status": "warn"
         },
         {
@@ -76,7 +76,7 @@
           "headline": "2 to review",
           "key": "queue",
           "label": "Review",
-          "link": "/finance/review",
+          "link": "/review?area=finance",
           "status": "warn"
         }
       ],
@@ -116,7 +116,7 @@
           "headline": "Nothing to review",
           "key": "queue",
           "label": "Review",
-          "link": "/location/review",
+          "link": "/review?area=location",
           "status": "ok"
         }
       ],
@@ -156,7 +156,7 @@
           "headline": "Nothing to review",
           "key": "queue",
           "label": "Review",
-          "link": "/health/review",
+          "link": "/review?area=health",
           "status": "ok"
         }
       ],

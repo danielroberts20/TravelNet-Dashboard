@@ -45,7 +45,7 @@
       "headline": "Nothing to review",
       "key": "queue",
       "label": "Review queue",
-      "link": "/location/review",
+      "link": "/review?area=location",
       "status": "ok"
     }
   ],

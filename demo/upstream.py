@@ -9,7 +9,7 @@ import json
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import requests as _real  # only for its exception classes
 
@@ -58,30 +58,95 @@ def _review_sample():
 
 
 # ------------------------------------------------------------------ review queue (invented items)
+def _action(action_id, label, needs=(), consequence="", **extra):
+    return {"id": action_id, "label": label, "needs": list(needs), "defaults": {}, "consequence": consequence, "reversible": True, **extra}
+
+
+def _later(consequence="Hides it for a day or a week. It returns by itself."):
+    return [_action("snooze", "Snooze", ["until"], consequence, defaults={"until": "7d"}, untils=["1d", "7d"]),
+            _action("ask_later", "Ask me later", consequence="Moves it to the bottom of the list without deciding.")]
+
+
+def _card(item_id, domain, kind, when, headline, reason, actions, rows=(), suggestion=None, payload=None, **extra):
+    """An invented card with a stored explanation, shaped like the real ones."""
+    explanation = {"version": 1, "type": kind, "hash": "demo", "headline": headline, "reason": reason, "cause": None,
+                   "evidence": {"table": {"columns": ["", ""], "rows": [list(r) for r in rows]}, "truncated": 0}, "context": {},
+                   "actions": actions, "suggestion": suggestion or {"action": None, "confidence": "low", "reason": ""}, **extra}
+    return {"id": item_id, "domain": domain, "kind": kind, "ref_key": f"demo-{item_id}", "title": headline, "status": "open",
+            "resolution": None, "created_at": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "resolved_at": None, "payload": payload or {},
+            "severity": None, "snoozed_until": None, "deferred_at": None, "explanation": explanation}
+
+
 def _location_review_items(base):
+    day = (base - timedelta(days=2)).strftime("%Y-%m-%d")
+    track = [[51.47, -0.45], [53.6, -8.0], [63.99, -22.62]]
+    flight = {"origin_iata": "LHR", "destination_iata": "KEF", "departed_at": f"{day}T09:10", "arrived_at": f"{day}T11:05"}
     return [
-        {"id": 101, "domain": "location", "kind": "unnamed_place", "ref_key": "2", "title": "Unnamed place near Sample Harbour",
-         "status": "open", "resolution": None, "created_at": base.isoformat(), "resolved_at": None,
-         "payload": {"known_place_id": 2, "latitude": 0.0, "longitude": 0.0, "visits": 3, "minutes": 240,
-                     "last_visited": base.isoformat(), "near": "Sample Harbour"}},
+        _card(103, "location", "detected_flight", base, "Did you fly from Sample City to Sample Harbour?",
+              "The GPS moved 1,890 km in 1 h 55 min.",
+              [_action("add_flight", "Yes, add it", consequence="Adds the flight. Reversible."),
+               _action("edit_flight", "Fix details", ["flight"], "Adds the flight with your details. Reversible.", defaults=flight),
+               _action("not_a_flight", "Not a flight", consequence="Nothing is added, and it is not asked again.")] + _later(),
+              rows=[["From", "Sample City (LHR)"], ["Left", f"{day} 09:10"], ["To", "Sample Harbour (KEF)"], ["Landed", f"{day} 11:05"]],
+              suggestion={"action": "add_flight", "confidence": "medium", "reason": "", "params": {}},
+              cause={"code": "plane_speed", "text": "Only a flight moves that fast. The airports are the nearest to each end."},
+              map={"circles": [], "track": track, "open": True, "points": [track[0] + ["Left"], track[-1] + ["Landed"]]}),
+        _card(101, "location", "unnamed_place", base - timedelta(days=1), "An unnamed place near Sample Harbour",
+              "The map has a circle here but no name yet.",
+              [_action("dismiss", "Dismiss with a reason", ["reason"], "Closes this card.", reasons=["not_a_place", "other"])] + _later(),
+              rows=[["Visits", "3"], ["Time there", "4 h 0 min"]], payload={"known_place_id": 2}),
+        _card(104, "location", "ml_journey_mode", base - timedelta(days=2), "How did you travel from Sample Harbour to Sample Hills?",
+              "A 34 km journey the model is not sure about.",
+              [_action(f"mode_{m}", label, chip=True, highlight=m == "bus") for m, label in
+               (("walk", "Walk"), ("bus", "Bus"), ("car", "Car"), ("train", "Train"), ("boat", "Boat"))]
+              + [_action("mode_mixed", "More than one", ["modes"], chip=True,
+                         options=[["walk", "Walk"], ["bus", "Bus"], ["car", "Car"], ["train", "Train"]])] + _later(),
+              rows=[["Left", f"{day} 13:20"], ["Took", "48 min"], ["Model guess", "bus (46%)"]]),
         {"id": 102, "domain": "location", "kind": "suspicious_jump", "ref_key": "9001", "title": "GPS jumped 840 km in 6 min",
-         "status": "open", "resolution": None, "created_at": (base - timedelta(days=1)).isoformat(), "resolved_at": None,
-         "payload": {"overland_id": 9001, "timestamp": (base - timedelta(days=1)).isoformat(),
-                     "from_timestamp": (base - timedelta(days=1, minutes=6)).isoformat(), "distance_km": 840.0,
+         "status": "open", "resolution": None, "created_at": (base - timedelta(days=3)).isoformat(), "resolved_at": None,
+         "payload": {"overland_id": 9001, "timestamp": (base - timedelta(days=3)).isoformat(), "distance_km": 840.0,
                      "speed_kmh": 8400, "latitude": 0.0, "longitude": 0.0}},
     ]
 
 
 def _health_review_items(base):
+    night = (base - timedelta(days=1)).strftime("%Y-%m-%d")
     return [
-        {"id": 201, "domain": "health", "kind": "sleep_overlap", "ref_key": "2026-01-02", "title": "Overlapping sleep records on 2026-01-02 (95 min)",
-         "status": "open", "resolution": None, "created_at": base.isoformat(), "resolved_at": None,
-         "payload": {"night": "2026-01-02", "overlaps": 4, "minutes": 95, "sources": ["Demo Watch", "Demo Phone"]}},
+        _card(204, "health", "health_spot_check", base, f"Does Apple Health also show 7h 32m of sleep for {night}?",
+              "A monthly check that what is stored matches the phone.",
+              [_action("matches", "It matches", chip=True),
+               _action("different", "It differs", ["value"], chip=True, defaults={"placeholder": "e.g. 7h 32m"}),
+               _action("cant_check", "Skip", chip=True, consequence="Closes this card.")] + _later()),
+        _card(203, "health", "low_sleep", base - timedelta(days=1), f"Only 2h 50m of sleep recorded for {night}",
+              "Say whether the watch recorded the whole night.",
+              [_action("watch_died", "Watch battery died", consequence="The night is left out of averages."),
+               _action("watch_off", "Watch was off", consequence="The night is left out of averages."),
+               _action("real_short", "It really was short", consequence="Kept as a real night.")] + _later(),
+              rows=[["In bed", "23:40 to 02:30"], ["Battery last seen", "4%"]]),
+        _card(201, "health", "sleep_overlap", base - timedelta(days=2), "Two sleep records overlap for 95 minutes",
+              "Two sleep records cover the same time, so that night may be counted twice.",
+              [_action("remove_duplicates", "Remove the duplicates", confirm=True,
+                       consequence="Removes the two records that repeat another. A snapshot is taken first and Undo restores them."),
+               _action("dismiss", "Dismiss with a reason", ["reason"], "Closes this card.", reasons=["known_quirk", "other"])] + _later(),
+              rows=[["Night", night], ["Overlapping", "95 min"], ["Sources", "Demo Watch, Demo Phone"]],
+              suggestion={"action": "remove_duplicates", "confidence": "high", "reason": "The same stages are recorded twice.", "params": {}}),
         {"id": 202, "domain": "health", "kind": "hr_spike", "ref_key": "9002", "title": "Implausible heart rate: 238 bpm high",
-         "status": "open", "resolution": None, "created_at": (base - timedelta(days=1)).isoformat(), "resolved_at": None,
-         "payload": {"id": 9002, "timestamp": (base - timedelta(days=1)).isoformat(), "min_bpm": 70, "avg_bpm": 120, "max_bpm": 238,
+         "status": "open", "resolution": None, "created_at": (base - timedelta(days=3)).isoformat(), "resolved_at": None,
+         "payload": {"id": 9002, "timestamp": (base - timedelta(days=3)).isoformat(), "min_bpm": 70, "avg_bpm": 120, "max_bpm": 238,
                      "source": "Demo Watch"}},
     ]
+
+
+def _demo_category_check(base):
+    return _card(30, "finance", "category_check", base - timedelta(days=2),
+                 "The model filed Demo Ferry (-12.00 GBP) under Transportation / Public Transport. Is that right?",
+                 "A rolling spot check of automatic categories: rows the model was unsure about come up more often.",
+                 [_action("confirm_category", "Looks right", consequence="Counts it as a correct guess. Reversible."),
+                  _action("set_category", "Set another category", ["category", "sub_category"], "Changes the category. Reversible."),
+                  _action("dismiss", "Skip with a reason", ["reason"], "Takes it out of the check.", reasons=["not_sure", "other"])] + _later(),
+                 rows=[["Merchant", "Demo Ferry"], ["Amount", "-12.00 GBP"], ["Model chose", "Transportation / Public Transport"],
+                       ["Model confidence", "58%"]],
+                 suggestion={"action": "confirm_category", "confidence": "medium", "reason": "It matches what you decided before.", "params": {}})
 
 
 def _health_gap_events():
@@ -166,12 +231,14 @@ def _review_queue_items(qs):
     domain = (qs.get("domain") or ["finance"])[0]
     if domain not in ("finance", "location", "health") or (qs.get("status") or ["open"])[0] not in ("open", "all"):
         return []
+    if (qs.get("snoozed") or ["hide"])[0] == "only":
+        return []
     base = NOW().replace(hour=9, minute=0, second=0, microsecond=0)
     if domain == "location":
         return _location_review_items(base)
     if domain == "health":
         return _health_review_items(base)
-    return [_demo_mismatch(base), _demo_zero_entry(base, 1), _demo_zero_entry(base, 2)] + [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
+    return [_demo_mismatch(base), _demo_zero_entry(base, 1), _demo_zero_entry(base, 2), _demo_category_check(base)] + [{"id": i + 1, "domain": "finance", "kind": "unique_amount", "ref_key": f"demo-{i + 1}|demo|GBP",
              "title": "Unusual amount for Demo Cafe", "status": "open", "resolution": None,
              "created_at": (base - timedelta(days=i)).isoformat(), "resolved_at": None,
              "payload": {"id": f"demo-{i + 1}", "source": "demo", "currency": "GBP", "amount": -240.0 - i,
@@ -525,7 +592,8 @@ class FakeRequests:
         for service, base in self.bases.items():
             if base and url.startswith(base):
                 path = unquote(urlparse(url).path[len(urlparse(base).path):])
-                qs = {k: [v] if not isinstance(v, list) else v for k, v in (dict(params) if params else {}).items()}
+                qs = parse_qs(urlparse(url).query)
+                qs.update({k: [v] if not isinstance(v, list) else v for k, v in (dict(params) if params else {}).items()})
                 body = getattr(self, f"_{service}")(method, path, qs, json)
                 if body is not None:
                     return body if isinstance(body, FakeResponse) else FakeResponse(body)
@@ -628,9 +696,11 @@ class FakeRequests:
                     "title": f"Demo {domain} card {i + 1}", "what": what, "count": 1, "rule": None, "can_undo": True,
                     "note": None} for i, what in enumerate(("Dismissed: known quirk", "Snoozed"))]}
             if path == "/upload/review-queue/counts":
-                return {"finance": {"total": 5, "kinds": {"unique_amount": 2, "txn_mismatch": 3}, "snoozed": 0},
-                        "location": {"total": 2, "kinds": {"unnamed_place": 1, "suspicious_jump": 1}},
-                        "health": {"total": 2, "kinds": {"sleep_overlap": 1, "hr_spike": 1}}}
+                out = {}
+                for d in ("finance", "location", "health"):
+                    kinds = [i["kind"] for i in _review_queue_items({"domain": [d]})]
+                    out[d] = {"total": len(kinds), "kinds": {k: kinds.count(k) for k in kinds}, "snoozed": 0}
+                return out
             if path == "/upload/transaction/review/sample":
                 return {"items": _review_sample()}
             if path == "/upload/transaction/review/categories":

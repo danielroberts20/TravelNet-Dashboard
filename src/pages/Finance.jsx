@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, useParams, Link } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams, Link } from 'react-router-dom'
 import { apiJson } from '../api'
 import { Card } from '../components/Card'
 import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
@@ -23,6 +23,7 @@ const TAB_KEYS = ['overview', 'transactions', 'review', 'categories', 'names', '
  */
 export default function Finance() {
   const { tab } = useParams()
+  const [search] = useSearchParams()
   const summary = usePolling('/api/hub/finance', 30000)
   const status = usePolling('/api/v1/finance/cards', 30000)
   const [backups, setBackups] = useState(null)
@@ -67,6 +68,11 @@ export default function Finance() {
   }, [showToast, changed])
 
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/finance/overview" replace />
+  // Review and the category check moved into the Review inbox. The old tabs stay behind ?old=1 for now.
+  if (search.get('old') !== '1') {
+    if (tab === 'review') return <Navigate to="/review?area=finance" replace />
+    if (tab === 'categories') return <Navigate to="/review?area=finance&kind=category_check" replace />
+  }
 
   const s = summary.data
   const cards = stripCards(status.data)
@@ -74,8 +80,7 @@ export default function Finance() {
   const tabs = [
     { key: 'overview', label: 'Overview' },
     { key: 'transactions', label: 'Transactions' },
-    { key: 'review', label: 'Review', badge: s?.queue?.total },
-    { key: 'categories', label: 'Categories' },
+    { key: 'review', label: 'Review', badge: s?.queue?.total, to: '/review?area=finance' },
     { key: 'names', label: 'Names and places' },
     { key: 'sources', label: 'Sources' },
   ]

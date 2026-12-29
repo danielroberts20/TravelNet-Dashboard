@@ -132,7 +132,7 @@ def test_attention_lists_what_is_wrong_worst_first():
     assert items[2]["text"] == "No recent upload: Location (Overland)"
     assert items[3]["text"] == "2 errors in the logs in the last day"
     assert items[4]["text"] == "1 undigested warning"
-    assert items[5]["text"] == "Finance: 2 items to review" and items[5]["link"] == "/finance/review"
+    assert items[5]["text"] == "Finance: 2 items to review" and items[5]["link"] == "/review?area=finance"
 
 
 def test_transactions_use_the_monthly_export_limit_and_a_missing_upload_counts():

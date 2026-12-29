@@ -1,0 +1,540 @@
+{
+  "area": "all",
+  "areas": [
+    {
+      "count": 3,
+      "key": "all",
+      "label": "All"
+    },
+    {
+      "count": 2,
+      "key": "finance",
+      "label": "Finance"
+    },
+    {
+      "count": 0,
+      "key": "location",
+      "label": "Location"
+    },
+    {
+      "count": 1,
+      "key": "health",
+      "label": "Health"
+    }
+  ],
+  "bulk_actions": [
+    {
+      "fields": [],
+      "id": "accept_api",
+      "label": "Accept the API version"
+    },
+    {
+      "fields": [],
+      "id": "accept_statement",
+      "label": "Accept the statement version"
+    },
+    {
+      "fields": [
+        {
+          "current": null,
+          "in": "params",
+          "key": "reason",
+          "label": "Reason",
+          "max": null,
+          "max_length": null,
+          "min": null,
+          "min_choices": null,
+          "option_sets": null,
+          "options": [
+            {
+              "label": "Each item’s own suggestion",
+              "value": ""
+            },
+            {
+              "label": "Fee folded into another row",
+              "value": "fee_folded"
+            },
+            {
+              "label": "Bank rounding",
+              "value": "bank_rounding"
+            },
+            {
+              "label": "Known quirk",
+              "value": "known_quirk"
+            },
+            {
+              "label": "Before the account was linked",
+              "value": "before_link_date"
+            },
+            {
+              "label": "Zero amount",
+              "value": "zero_amount"
+            },
+            {
+              "label": "Other",
+              "value": "other"
+            }
+          ],
+          "options_by": null,
+          "pattern": null,
+          "placeholder": null,
+          "required": false,
+          "type": "choice",
+          "value": ""
+        },
+        {
+          "current": null,
+          "in": "note",
+          "key": "note",
+          "label": "Note (optional)",
+          "max": null,
+          "max_length": 300,
+          "min": null,
+          "min_choices": null,
+          "option_sets": null,
+          "options": null,
+          "options_by": null,
+          "pattern": null,
+          "placeholder": null,
+          "required": false,
+          "type": "text",
+          "value": null
+        }
+      ],
+      "id": "dismiss",
+      "label": "Dismiss"
+    },
+    {
+      "fields": [
+        {
+          "current": null,
+          "in": "params",
+          "key": "until",
+          "label": "Snooze until",
+          "max": null,
+          "max_length": null,
+          "min": null,
+          "min_choices": null,
+          "option_sets": null,
+          "options": [
+            {
+              "label": "1 day",
+              "value": "1d"
+            },
+            {
+              "label": "7 days",
+              "value": "7d"
+            },
+            {
+              "label": "Until the next statement upload",
+              "value": "next_upload"
+            }
+          ],
+          "options_by": null,
+          "pattern": null,
+          "placeholder": null,
+          "required": true,
+          "type": "choice",
+          "value": "next_upload"
+        }
+      ],
+      "id": "snooze",
+      "label": "Snooze"
+    },
+    {
+      "fields": [],
+      "id": "ask_later",
+      "label": "Ask me later"
+    }
+  ],
+  "category": null,
+  "empty": {
+    "text": "New cards appear here when a check finds something.",
+    "title": "Nothing to review"
+  },
+  "focus": null,
+  "focus_note": null,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "groups_available": true,
+  "items": [
+    {
+      "actions": [
+        {
+          "body": {
+            "action": "accept_api",
+            "params": {}
+          },
+          "chip": false,
+          "confirm": false,
+          "consequence": "Closes it.",
+          "direct": true,
+          "done": "Accepted the API version",
+          "fields": [],
+          "highlight": false,
+          "id": "accept_api",
+          "label": "Accept the API version",
+          "post": "/api/review-queue/1/action",
+          "suggested": true
+        },
+        {
+          "body": {
+            "action": "edit",
+            "params": {}
+          },
+          "chip": false,
+          "confirm": true,
+          "consequence": "Changes the row.",
+          "direct": false,
+          "done": "Edited the ledger row",
+          "fields": [
+            {
+              "current": -12.5,
+              "in": "params",
+              "key": "amount",
+              "label": "Amount (GBP)",
+              "max": null,
+              "max_length": null,
+              "min": null,
+              "min_choices": null,
+              "option_sets": null,
+              "options": null,
+              "options_by": null,
+              "pattern": null,
+              "placeholder": null,
+              "required": false,
+              "type": "decimal",
+              "value": -12.0
+            },
+            {
+              "current": "2026-01-13T10:00:00Z",
+              "in": "params",
+              "key": "timestamp",
+              "label": "Date and time (UTC)",
+              "max": null,
+              "max_length": null,
+              "min": null,
+              "min_choices": null,
+              "option_sets": null,
+              "options": null,
+              "options_by": null,
+              "pattern": null,
+              "placeholder": null,
+              "required": false,
+              "type": "text",
+              "value": "2026-01-13T10:00:00Z"
+            },
+            {
+              "current": "Invented Bakery",
+              "in": "params",
+              "key": "description",
+              "label": "Description",
+              "max": null,
+              "max_length": 200,
+              "min": null,
+              "min_choices": null,
+              "option_sets": null,
+              "options": null,
+              "options_by": null,
+              "pattern": null,
+              "placeholder": null,
+              "required": false,
+              "type": "text",
+              "value": "Invented Bakery"
+            }
+          ],
+          "highlight": false,
+          "id": "edit",
+          "label": "Edit the ledger row",
+          "post": "/api/review-queue/1/action",
+          "suggested": false
+        },
+        {
+          "body": {
+            "action": "dismiss",
+            "params": {}
+          },
+          "chip": false,
+          "confirm": false,
+          "consequence": "Closes it.",
+          "direct": false,
+          "done": "Dismissed",
+          "fields": [
+            {
+              "current": null,
+              "in": "params",
+              "key": "reason",
+              "label": "Reason",
+              "max": null,
+              "max_length": null,
+              "min": null,
+              "min_choices": null,
+              "option_sets": null,
+              "options": [
+                {
+                  "label": "Fee folded into another row",
+                  "value": "fee_folded"
+                },
+                {
+                  "label": "Bank rounding",
+                  "value": "bank_rounding"
+                },
+                {
+                  "label": "Known quirk",
+                  "value": "known_quirk"
+                },
+                {
+                  "label": "Before the account was linked",
+                  "value": "before_link_date"
+                },
+                {
+                  "label": "Zero amount",
+                  "value": "zero_amount"
+                },
+                {
+                  "label": "Other",
+                  "value": "other"
+                }
+              ],
+              "options_by": null,
+              "pattern": null,
+              "placeholder": null,
+              "required": true,
+              "type": "choice",
+              "value": "known_quirk"
+            },
+            {
+              "current": null,
+              "in": "note",
+              "key": "note",
+              "label": "Note (optional)",
+              "max": null,
+              "max_length": 300,
+              "min": null,
+              "min_choices": null,
+              "option_sets": null,
+              "options": null,
+              "options_by": null,
+              "pattern": null,
+              "placeholder": null,
+              "required": false,
+              "type": "text",
+              "value": null
+            }
+          ],
+          "highlight": false,
+          "id": "dismiss",
+          "label": "Dismiss with a reason",
+          "post": "/api/review-queue/1/action",
+          "suggested": false
+        },
+        {
+          "body": {
+            "action": "snooze",
+            "params": {}
+          },
+          "chip": false,
+          "confirm": false,
+          "consequence": "Hides it.",
+          "direct": false,
+          "done": "Snoozed",
+          "fields": [
+            {
+              "current": null,
+              "in": "params",
+              "key": "until",
+              "label": "Snooze until",
+              "max": null,
+              "max_length": null,
+              "min": null,
+              "min_choices": null,
+              "option_sets": null,
+              "options": [
+                {
+                  "label": "1 day",
+                  "value": "1d"
+                },
+                {
+                  "label": "7 days",
+                  "value": "7d"
+                },
+                {
+                  "label": "Until the next statement upload",
+                  "value": "next_upload"
+                }
+              ],
+              "options_by": null,
+              "pattern": null,
+              "placeholder": null,
+              "required": true,
+              "type": "choice",
+              "value": "next_upload"
+            }
+          ],
+          "highlight": false,
+          "id": "snooze",
+          "label": "Snooze",
+          "post": "/api/review-queue/1/action",
+          "suggested": false
+        }
+      ],
+      "area": "finance",
+      "area_label": "Finance",
+      "bulk": true,
+      "cause": "A rounded figure.",
+      "compare": {
+        "columns": [
+          "Bank API",
+          "Statement"
+        ],
+        "note": "API amount is 0.50 smaller (-4%), same day",
+        "rows": [
+          {
+            "a": "-12.0",
+            "b": "-12.5",
+            "differs": true,
+            "label": "Amount"
+          }
+        ]
+      },
+      "created_at": "2026-01-14T09:00:00Z",
+      "draft": null,
+      "facts": [],
+      "headline": "The amounts differ.",
+      "id": 1,
+      "kind": "txn_mismatch",
+      "kind_label": "Bank mismatch",
+      "links": [],
+      "map": null,
+      "more": [
+        {
+          "label": "API",
+          "text": "bank code: CARD"
+        }
+      ],
+      "priority": "£12.50 at stake",
+      "reason": "Same day, another amount.",
+      "rename": null,
+      "snoozed": null,
+      "stake": "£12.50",
+      "suggestion": {
+        "action": "accept_api",
+        "confidence": "high",
+        "confidence_label": "High confidence",
+        "reason": "The bank is right."
+      },
+      "table": null
+    },
+    {
+      "actions": [
+        {
+          "body": {
+            "resolution": "done"
+          },
+          "chip": false,
+          "confirm": false,
+          "consequence": null,
+          "direct": true,
+          "done": "Done",
+          "fields": [],
+          "highlight": false,
+          "id": "resolve",
+          "label": "Done",
+          "post": "/api/review-queue/2/resolve",
+          "suggested": false
+        },
+        {
+          "body": {
+            "resolution": "not a problem"
+          },
+          "chip": false,
+          "confirm": false,
+          "consequence": null,
+          "direct": true,
+          "done": "Dismissed",
+          "fields": [],
+          "highlight": false,
+          "id": "dismiss",
+          "label": "Not a problem",
+          "post": "/api/review-queue/2/dismiss",
+          "suggested": false
+        }
+      ],
+      "area": "health",
+      "area_label": "Health",
+      "bulk": false,
+      "cause": null,
+      "compare": null,
+      "created_at": "2026-01-14T09:00:00Z",
+      "draft": null,
+      "facts": [
+        {
+          "at": "2026-01-14T08:00:00Z",
+          "label": "When",
+          "value": null
+        },
+        {
+          "at": null,
+          "label": "Heart rate",
+          "value": "60 to 230 bpm, average 100"
+        },
+        {
+          "at": null,
+          "label": "Source",
+          "value": "Invented Watch"
+        }
+      ],
+      "headline": "Invented card 2",
+      "id": 2,
+      "kind": "hr_spike",
+      "kind_label": "Heart rate spike",
+      "links": [],
+      "map": null,
+      "more": [],
+      "priority": "Skews your heart rate figures",
+      "reason": "Outside what a heart does, so probably a bad sensor reading.",
+      "rename": null,
+      "snoozed": null,
+      "stake": null,
+      "suggestion": null,
+      "table": null
+    }
+  ],
+  "kind": null,
+  "kinds": [],
+  "line": {
+    "link": null,
+    "status": "warn",
+    "text": "3 cards to answer"
+  },
+  "tools": [],
+  "unavailable": [],
+  "updating": false,
+  "view": "open",
+  "views": [
+    {
+      "count": 3,
+      "key": "open",
+      "label": "Open"
+    },
+    {
+      "count": 0,
+      "key": "snoozed",
+      "label": "Snoozed"
+    },
+    {
+      "count": null,
+      "key": "recent",
+      "label": "Recent"
+    },
+    {
+      "count": null,
+      "key": "auto",
+      "label": "Auto-handled"
+    },
+    {
+      "count": null,
+      "key": "rules",
+      "label": "Rules"
+    }
+  ]
+}

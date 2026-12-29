@@ -45,7 +45,8 @@ REVIEW_ACTIONS = ("resolve", "dismiss", "reopen")
 # What a review card may send as `params`: TravelNet validates the values, this only limits which keys pass through.
 # Every field a review card can send with an answer; anything left out here never reaches TravelNet.
 REVIEW_PARAM_KEYS = ("reason", "note", "until", "amount", "timestamp", "description", "category", "sub_category",
-                     "modes", "value", "name", "type", "radius_m")
+                     "modes", "value", "name", "type", "radius_m",
+                     "origin_iata", "destination_iata", "departed_at", "arrived_at", "airline", "flight_number")
 
 
 def _rows(conn, sql, args=()):

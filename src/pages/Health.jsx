@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiJson } from '../api'
 import { Card } from '../components/Card'
 import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
@@ -21,6 +21,7 @@ const TAB_KEYS = ['today', 'gaps', 'trends', 'body', 'sources', 'review']
  */
 export default function Health() {
   const { tab } = useParams()
+  const [search] = useSearchParams()
   const summary = usePolling('/api/hub/health', 30000)
   const status = usePolling('/api/v1/health/cards', 30000)
   const [scanning, setScanning] = useState(false)
@@ -45,6 +46,7 @@ export default function Health() {
   }, [reloadSummary, showToast])
 
   if (!TAB_KEYS.includes(tab)) return <Navigate to="/health/today" replace />
+  if (tab === 'review' && search.get('old') !== '1') return <Navigate to="/review?area=health" replace />
 
   const s = summary.data
   const cards = stripCards(status.data)
@@ -55,7 +57,7 @@ export default function Health() {
     { key: 'trends', label: 'Sleep and activity' },
     { key: 'body', label: 'Workouts and mood' },
     { key: 'sources', label: 'Sources' },
-    { key: 'review', label: 'Review', badge: s?.queue?.total },
+    { key: 'review', label: 'Review', badge: s?.queue?.total, to: '/review?area=health' },
   ]
 
   return (

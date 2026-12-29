@@ -17,6 +17,7 @@
 !correlations.py
 !location_track.py
 !status_cards.py
+!review_inbox.py
 !api_v1.py
 !templates/**
 !static/fallback.html

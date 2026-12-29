@@ -18,7 +18,7 @@ export function HubHeader({ title, blurb, base, tabs }) {
       </div>
       <div role="tablist" style={{ display: 'flex', gap: 8, marginBottom: 18, flexWrap: 'wrap' }}>
         {tabs.map((t) => (
-          <NavLink key={t.key} to={`${base}/${t.key}`} role="tab" end
+          <NavLink key={t.key} to={t.to && t.to.startsWith('/review') ? t.to : `${base}/${t.key}`} role="tab" end
                    className={({ isActive }) => `btn ${isActive ? 'btn-primary' : 'btn-ghost'}`}>
             {t.label}
             {t.badge > 0 && (

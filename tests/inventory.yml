@@ -80,6 +80,7 @@ not_called:
   - POST /api/places/<int:place_id>/restore
   - POST /api/review-queue/rules/preview
   # The Overview's counts now come inside /api/v1/overview/cards
+  # The inbox gets its counts inside /api/v1/review
   - GET /api/review-queue/counts
 
 features:
@@ -88,9 +89,17 @@ features:
     name: Menu of nine destinations, phone bottom bar and More, old addresses redirected
     marks: [DESTINATIONS, tn-tabbar, more-sheet, "<Moved to="]
   - page: Review
-    name: Way in to each review queue, with how many are waiting
-    routes: [GET /api/review-queue/counts]
-    marks: ["/finance/review", "/location/review", "/health/review"]
+    name: The old review tabs, reachable from the inbox for now
+    marks: ["/finance/review?old=1", "/location/review?old=1", "/health/review?old=1", "/finance/categories?old=1"]
+  - page: Review
+    name: One list of every card with filters, order, actions and forms, bulk apply, groups, rule offers, keys and swipes
+    routes: [GET /api/v1/review, "GET /api/v1/review/items/<int:item_id>/history", POST /api/review-queue/bulk/preview,
+             POST /api/review-queue/bulk/apply, POST /api/review-queue/rules]
+    marks: [ReviewCard, ActionSheet, BulkSheet, RuleOffer, onTouchStart, keyIntent, VisibleCardMap, NameModal, bulk_actions]
+  - page: Review
+    name: Groups, recent answers with undo, auto-handled and rules views
+    routes: [GET /api/v1/review/groups, GET /api/v1/review/recent, GET /api/v1/review/rules, GET /api/v1/review/auto]
+    marks: [Groups, Recent, AutoHandled, Rules]
   - page: Every page
     name: Trip time switch, clock and weekday dates
     routes: [GET /api/timezones]

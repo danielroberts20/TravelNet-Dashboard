@@ -6,7 +6,7 @@ export const locationTabs = (reviewCount) => [
   { to: '/location/trips', label: 'Trips' },
   { to: '/location/patterns', label: 'Patterns' },
   { to: '/location/quality', label: 'Data quality' },
-  { to: '/location/review', label: 'Review', badge: reviewCount },
+  { to: '/review?area=location', label: 'Review', badge: reviewCount },
 ]
 
 /** The heading Now and Places share: the one line about the data (from the server), then the section tabs. */

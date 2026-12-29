@@ -335,3 +335,59 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-ticks > span { flex: 1; height: 8px; border-radius: 2px; background: var(--tn-surface-2); }
 .tn-ticks > span.tn-tick-on { background: var(--tn-green); }
 .tn-ui .tn-table.tn-nowrap td:not(:first-child) { white-space: nowrap; }
+
+/* A card that asks a question: who it is about, the evidence, then the answers */
+.tn-ask { display: flex; flex-direction: column; gap: var(--tn-2); }
+.tn-ask-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--tn-2); }
+.tn-ask-top .tn-foot { margin-left: auto; }
+.tn-ask-why { font-size: var(--tn-footnote); font-weight: 600; color: var(--tone-text, var(--tn-text-2)); }
+.tn-ask-title { font-size: var(--tn-body); font-weight: 600; overflow-wrap: anywhere; }
+.tn-ask-text { font-size: var(--tn-subhead); color: var(--tn-text-2); overflow-wrap: anywhere; }
+.tn-ask-text b { color: var(--tn-text); font-weight: 600; }
+.tn-ui .tn-wide { width: 100%; }
+.tn-ask .tn-actions { margin-top: 0; }
+.tn-ask .tn-actions .tn-btn { padding: 0 14px; font-size: var(--tn-subhead); }
+.tn-ui .tn-btn-marked { box-shadow: inset 0 0 0 2px var(--tn-orange); }
+.tn-cmp-wrap { overflow-x: auto; background: var(--tn-surface-2); border-radius: var(--tn-radius-control); padding: var(--tn-2) var(--tn-3); }
+.tn-ui table.tn-cmp { width: 100%; border-collapse: collapse; font-size: var(--tn-footnote); }
+.tn-ui .tn-cmp th, .tn-ui .tn-cmp td {
+  max-width: none; padding: var(--tn-2) 0 var(--tn-2) var(--tn-3); border-bottom: 1px solid var(--tn-separator);
+  text-align: right; vertical-align: top; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+  font-family: var(--tn-font); font-size: var(--tn-footnote); letter-spacing: normal; text-transform: none; color: var(--tn-text);
+}
+.tn-ui .tn-cmp th { color: var(--tn-text-2); font-weight: 600; }
+.tn-ui .tn-cmp tr > :first-child { padding-left: 0; text-align: left; color: var(--tn-text-2); }
+.tn-ui .tn-cmp tr:hover td { background: none; }
+.tn-ui .tn-cmp tr.tn-differs td { color: var(--tn-orange-text); font-weight: 600; }
+.tn-cmp-note { font-size: var(--tn-caption); color: var(--tn-text-2); margin-top: var(--tn-1); }
+.tn-fieldset { border: 0; padding: 0; margin: var(--tn-3) 0 0; }
+.tn-ask-pick { display: grid; place-items: center; width: var(--tn-touch); height: var(--tn-touch); margin: -8px 0 -8px -10px; }
+.tn-ask-pick input { width: 22px; height: 22px; accent-color: var(--tn-action); }
+.tn-focus > .tn-card { outline: 3px solid var(--tn-blue); outline-offset: 1px; }
+.tn-swipe { position: relative; touch-action: pan-y; transition: transform .12s ease-out; }
+.tn-swipe::after { content: attr(data-hint); position: absolute; top: 8px; right: 12px; font-size: var(--tn-caption); font-weight: 600; color: var(--tn-text-2); pointer-events: none; }
+.tn-swipe.tn-swipe-right::after { left: 12px; right: auto; }
+.tn-bar-fixed {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--bar-h, 0px) + 12px); z-index: 50;
+  width: min(520px, calc(100% - 24px)); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--tn-2);
+  padding: var(--tn-2) var(--tn-3) var(--tn-2) var(--tn-4); border-radius: var(--tn-radius-card); font-size: var(--tn-subhead);
+  background: var(--tn-surface); border: 1px solid var(--tn-separator); box-shadow: 0 6px 24px rgb(0 0 0 / .24);
+}
+.tn-bar-fixed.tn-bar-warn { border-color: var(--tn-orange); }
+.tn-selbar { position: sticky; top: 0; z-index: 20; }
+.tn-bulk-list { max-height: 40dvh; overflow-y: auto; margin-top: var(--tn-3); }
+.tn-bulk-list .tn-check { border-bottom: 1px solid var(--tn-separator); padding: var(--tn-1) 0; font-size: var(--tn-footnote); }
+.tn-bulk-list .tn-check input { flex: none; }
+.tn-keys { width: 100%; font-size: var(--tn-subhead); border-collapse: collapse; }
+.tn-ui .tn-keys td { padding: 6px var(--tn-2) 6px 0; max-width: none; white-space: normal; overflow: visible; vertical-align: top; border-bottom: 1px solid var(--tn-separator); font-family: var(--tn-font); font-size: var(--tn-subhead); color: var(--tn-text); }
+.tn-ui button.tn-link { min-height: var(--tn-touch); padding: 0; border: 0; background: none; color: var(--tn-blue-text); font-size: var(--tn-footnote); }
+.tn-ui a.tn-link { display: inline-flex; align-items: center; min-height: var(--tn-touch); color: var(--tn-blue-text); font-size: var(--tn-footnote); }
+@media (hover: none) { .tn-keys-only { display: none; } }
+.tn-ui .tn-chips button .tn-badge { margin-left: var(--tn-2); }
+.tn-ui .tn-chips button[aria-pressed="true"] .tn-badge { background: #fff; color: var(--tn-action); }
+.tn-ui .tn-chips button .tn-badge { display: inline-block; }
+/* All area chips fit across a phone. */
+@media (max-width: 520px) {
+  .tn-ui .tn-chips.tn-chips-fit button { flex: 1 1 auto; padding: 0 4px; font-size: var(--tn-footnote); }
+  .tn-ui .tn-chips.tn-chips-fit button .tn-badge { margin-left: 4px; }
+}

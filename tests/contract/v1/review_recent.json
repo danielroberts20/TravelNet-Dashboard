@@ -1,0 +1,27 @@
+{
+  "empty": {
+    "text": "Your answers show here, each with Undo where it still can.",
+    "title": "Nothing answered yet"
+  },
+  "generated_at": "2026-01-15T12:00:00Z",
+  "items": [
+    {
+      "area": "finance",
+      "area_label": "Finance",
+      "at": "2026-01-14T10:00:00Z",
+      "by_rule": false,
+      "can_undo": true,
+      "count": 1,
+      "key": "action-5",
+      "kind": "action",
+      "note": null,
+      "title": "The amounts differ.",
+      "tx": null,
+      "undo_label": "Undo",
+      "undo_post": "/api/review-queue/actions/5/undo",
+      "what": "Snoozed"
+    }
+  ],
+  "more": false,
+  "unavailable": []
+}
