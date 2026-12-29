@@ -1,0 +1,49 @@
+{
+  "can_shutdown": true,
+  "can_wake": false,
+  "deadline": {
+    "at": "2026-01-15T16:00:00Z",
+    "note": "lease: invented training",
+    "status": null,
+    "text": "Shuts down in 4 h, at"
+  },
+  "error": null,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "guard": "Live · v1",
+  "guard_off": false,
+  "has_lease": true,
+  "hint": "Keep on sets a lease: the PC stays on until it ends (the power guard waits for it).",
+  "lease": null,
+  "max_lease_hours": 168.0,
+  "status": "on",
+  "status_text": "On",
+  "tone": "ok",
+  "transitions": {
+    "shutdown": {
+      "expected_s": 20,
+      "label": "Shutting down",
+      "late": "The PC still looks on after {clock}. Check it, or try Shut down again.",
+      "limit_s": 180,
+      "target": "off",
+      "usual": "usually under 30 s"
+    },
+    "shutdown_requested": {
+      "expected_s": 300,
+      "label": "Shutdown requested",
+      "late": "The power guard has not reported turning the PC off after {clock}. Someone may be signed in at the PC, or the guard is not running.",
+      "limit_s": 900,
+      "target": "off",
+      "usual": "no SSH route reached the PC; its power guard turns it off at its next check, within 10 min"
+    },
+    "wake": {
+      "expected_s": 60,
+      "label": "Waking the PC",
+      "late": "The PC is still not reachable after {clock}. It may be off at the wall, or WSL did not start.",
+      "limit_s": 300,
+      "target": "on",
+      "usual": "usually about a minute"
+    }
+  },
+  "unavailable": [],
+  "woken_at": "2026-01-15T10:00:00Z"
+}

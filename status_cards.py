@@ -431,7 +431,7 @@ def finance_cards(s, backups, now):
     return [
         _place("bank", "Bank API", bank_api(s.get("accounts"), now), "/finance/sources"),
         _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/finance/sources"),
-        _place("backups", "Backups", backups_card(backups), "/backups"),
+        _place("backups", "Backups", backups_card(backups), "/system/backups"),
         _place("fx", "FX rates", fx(s.get("fx_latest"), backups)),
         _place("cat", "Categoriser", categoriser(s.get("categoriser")), "/review?area=finance&kind=category_check"),
         _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=finance"),
@@ -532,14 +532,14 @@ def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=Non
                 ("Wise", local.get("wise")), ("FX", local.get("fx")))
         stale = [name for name, info in rows if info is not None and _is_stale(info)]
         if stale:
-            add("backups", BAD, f"Stale backups: {', '.join(stale)}", "/backups")
+            add("backups", BAD, f"Stale backups: {', '.join(stale)}", "/system/backups")
 
     last = (status or {}).get("last_upload")
     if last:
         stale = [label for key, label in _UPLOAD_LABELS
                  if key in last and _upload_overdue(last[key], _upload_limit_days(key, backups), now)]
         if stale:
-            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/backups")
+            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/system/backups")
 
     def recent_error(row):
         if (row.get("levelname") or row.get("level") or "") not in ("ERROR", "CRITICAL"):
@@ -549,11 +549,11 @@ def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=Non
 
     errors = sum(1 for row in logs or [] if recent_error(row))
     if errors:
-        add("errors", WARN, f"{_plural(errors, 'error')} in the logs in the last day", "/logs")
+        add("errors", WARN, f"{_plural(errors, 'error')} in the logs in the last day", "/system/automation/logs")
 
     digest = (status or {}).get("pending_digest_records") or 0
     if digest > 0:
-        add("digest", WARN, _plural(digest, "undigested warning"), "/logs")
+        add("digest", WARN, _plural(digest, "undigested warning"), "/system/automation/digest")
 
     for domain, label, _ in _DOMAINS:
         n = ((counts or {}).get(domain) or {}).get("total") or 0

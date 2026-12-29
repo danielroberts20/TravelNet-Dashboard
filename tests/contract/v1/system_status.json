@@ -1,0 +1,131 @@
+{
+  "attention": [
+    {
+      "key": "watchdog",
+      "link": "/system/watchdog",
+      "severity": "bad",
+      "text": "Watchdog: 1 check failing (TravelNet API)"
+    },
+    {
+      "key": "backups",
+      "link": "/system/backups",
+      "severity": "bad",
+      "text": "Stale backups: Wise"
+    },
+    {
+      "key": "uploads",
+      "link": "/system/backups",
+      "severity": "warn",
+      "text": "No recent upload: Location (Overland), Workouts"
+    },
+    {
+      "key": "errors",
+      "link": "/system/automation/logs",
+      "severity": "warn",
+      "text": "1 error in the logs in the last day"
+    },
+    {
+      "key": "digest",
+      "link": "/system/automation/digest",
+      "severity": "warn",
+      "text": "2 undigested warnings"
+    },
+    {
+      "key": "disk-hdd",
+      "link": null,
+      "severity": "warn",
+      "text": "HDD is 91% full"
+    },
+    {
+      "key": "openai",
+      "link": null,
+      "severity": "warn",
+      "text": "OpenAI credit is low: $1.50 left"
+    },
+    {
+      "key": "quota-exchangerate.host",
+      "link": null,
+      "severity": "warn",
+      "text": "exchangerate.host has used 90% of its monthly calls"
+    }
+  ],
+  "backups": {
+    "link": "/system/backups",
+    "status": "bad",
+    "text": "Stale backups: Wise. No recent upload: Location (Overland), Workouts"
+  },
+  "credit": {
+    "as_of": null,
+    "history": [],
+    "message": null,
+    "note": null,
+    "remaining": "$1.50",
+    "share": 0.0,
+    "since": null,
+    "spent": "$0.00",
+    "starting": "$0.00",
+    "status": "bad",
+    "text": "0% of the entered balance left. An estimate from OpenAI’s cost report."
+  },
+  "facts": [
+    {
+      "key": "pi_uptime",
+      "label": "Pi uptime",
+      "note": null,
+      "status": null,
+      "value": "—"
+    },
+    {
+      "key": "app_uptime",
+      "label": "App uptime",
+      "note": null,
+      "status": null,
+      "value": "—"
+    },
+    {
+      "key": "db_size",
+      "label": "Database size",
+      "note": null,
+      "status": null,
+      "value": "—"
+    },
+    {
+      "key": "pending",
+      "label": "Pending digest",
+      "note": "undigested warnings",
+      "status": "warn",
+      "value": "2"
+    },
+    {
+      "key": "last_location",
+      "label": "Last location",
+      "note": null,
+      "status": null,
+      "value": "5d ago"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "unavailable": [],
+  "usage": [
+    {
+      "calls": 90,
+      "limit": 100,
+      "month": "2026-01",
+      "service": "exchangerate.host",
+      "share": 0.9,
+      "status": "bad",
+      "text": "90% of the monthly quota used",
+      "value": "90 of 100 calls"
+    }
+  ],
+  "verdict": {
+    "status": "bad",
+    "text": "8 things need a look.",
+    "title": "Something is wrong"
+  },
+  "watchdog": {
+    "link": "/system/watchdog",
+    "status": "bad",
+    "text": "Watchdog: 1 check failing (TravelNet API)"
+  }
+}

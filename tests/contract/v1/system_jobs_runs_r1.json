@@ -1,0 +1,14 @@
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "run": {
+    "done": true,
+    "duration": "1m 9s",
+    "kind_label": "Scheduled run",
+    "result": "{\n  \"rows\": 3\n}",
+    "started_at": "2026-01-15T11:55:00Z",
+    "status": "ok",
+    "status_label": "Completed",
+    "ui_url": null
+  },
+  "unavailable": []
+}

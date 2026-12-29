@@ -467,3 +467,7 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-lightbox-part { width: 100%; }
 .tn-trevor-box > .tn-how { margin-top: 0; border-top: 0; }
 .tn-trevor-box .tn-how summary { color: var(--tn-trevor-text, var(--tn-blue-text)); }
+
+/* Automation: a job is a block that opens its last run, beside its Run button */
+.tn-job { display: flex; align-items: center; gap: var(--tn-3); }
+.tn-job-main { flex: 1; min-width: 0; min-height: var(--tn-touch); display: flex; flex-direction: column; align-items: flex-start; gap: var(--tn-1); padding: 0; background: none; border: 0; text-align: left; overflow-wrap: anywhere; }

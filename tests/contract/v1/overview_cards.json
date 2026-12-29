@@ -8,25 +8,25 @@
     },
     {
       "key": "backups",
-      "link": "/backups",
+      "link": "/system/backups",
       "severity": "bad",
       "text": "Stale backups: Wise"
     },
     {
       "key": "uploads",
-      "link": "/backups",
+      "link": "/system/backups",
       "severity": "warn",
       "text": "No recent upload: Location (Overland), Workouts"
     },
     {
       "key": "errors",
-      "link": "/logs",
+      "link": "/system/automation/logs",
       "severity": "warn",
       "text": "1 error in the logs in the last day"
     },
     {
       "key": "digest",
-      "link": "/logs",
+      "link": "/system/automation/digest",
       "severity": "warn",
       "text": "2 undigested warnings"
     },

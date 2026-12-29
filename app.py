@@ -1675,30 +1675,35 @@ def _read_flow_result(flow_run_id: str):
 def prefect_flow_run_status(flow_run_id):
     """Fetch a single Prefect flow run — used for polling and the result modal."""
     try:
-        resp = requests.get(
-            f"{PREFECT_API_URL}/flow_runs/{flow_run_id}",
-            auth=PREFECT_AUTH,
-            timeout=10,
-        )
-        resp.raise_for_status()
-        run   = resp.json()
-        state = run.get("state") or {}
-
-        return jsonify({
-            "id":             run.get("id"),
-            "name":           run.get("name"),
-            "state":          state,
-            "result":         _read_flow_result(flow_run_id),
-            "start_time":     run.get("start_time"),
-            "end_time":       run.get("end_time"),
-            "total_run_time": run.get("total_run_time"),
-            "auto_scheduled": run.get("auto_scheduled", False),
-            "prefect_ui_url": f"{PREFECT_UI_URL}/runs/flow-run/{flow_run_id}" if PREFECT_UI_URL else None,
-        })
+        return jsonify(_job_run(flow_run_id))
     except requests.HTTPError as e:
         return jsonify({"error": f"Prefect error {e.response.status_code}"}), 502
     except Exception as e:
         return jsonify({"error": plain(e)}), 503
+
+
+def _job_run(flow_run_id):
+    """One flow run for the run dialog and for polling; raises when Prefect cannot be asked."""
+    resp = requests.get(
+        f"{PREFECT_API_URL}/flow_runs/{flow_run_id}",
+        auth=PREFECT_AUTH,
+        timeout=10,
+    )
+    resp.raise_for_status()
+    run   = resp.json()
+    state = run.get("state") or {}
+
+    return {
+        "id":             run.get("id"),
+        "name":           run.get("name"),
+        "state":          state,
+        "result":         _read_flow_result(flow_run_id),
+        "start_time":     run.get("start_time"),
+        "end_time":       run.get("end_time"),
+        "total_run_time": run.get("total_run_time"),
+        "auto_scheduled": run.get("auto_scheduled", False),
+        "prefect_ui_url": f"{PREFECT_UI_URL}/runs/flow-run/{flow_run_id}" if PREFECT_UI_URL else None,
+    }
 
 
 # ── Logs ──────────────────────────────────────────────────────────────────────
@@ -1818,6 +1823,10 @@ def timezones():
 @login_required
 def compute_state():
     """The PC's power state: TravelNet's lease view and SSH reachability, and the power guard's last report."""
+    return jsonify(_compute_state())
+
+
+def _compute_state():
     out = {"lease": None, "ssh_reachable": None, "ssh_polling": None, "ssh_changed_at": None, "probe": None,
            "heartbeat": None, "error": None}
     try:
@@ -1853,7 +1862,7 @@ def compute_state():
             conn.close()
     except Exception:
         pass
-    return jsonify(out)
+    return out
 
 
 @app.route("/api/compute/logs")
@@ -3189,6 +3198,20 @@ def _server_checks():
     return {"disks": disks, "smart": smart, "temps": _read_system_health()["temps"]}
 
 
+def _disk(path):
+    try:
+        usage = shutil.disk_usage(path)
+    except OSError:
+        return None
+    return {"used_gb": round(usage.used / 1e9, 2), "total_gb": round(usage.total / 1e9, 2),
+            "pct": round(usage.used / usage.total * 100, 1)}
+
+
+def _machine():
+    """The Pi for the Status page: (load and temperatures, disks, drive health or None)."""
+    return _read_system_health(), {"SSD": _disk("/data"), "HDD": _disk("/data/backups")}, _server_checks()["smart"]
+
+
 def _disk_pct(path):
     try:
         usage = shutil.disk_usage(path)
@@ -3201,7 +3224,8 @@ def _disk_pct(path):
 api_v1.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required,
                 travelnet=_travelnet_json, watchdog=_watchdog_json, server_checks=_server_checks, trevor=_trevor_json,
                 deployments=_prefect_deployment_list, watchdog_source=watchdog_page.Source(
-                    _watchdog_read, os.path.join(os.environ.get("DASHBOARD_STATE_DIR", "/state"), "watchdog.json")))
+                    _watchdog_read, os.path.join(os.environ.get("DASHBOARD_STATE_DIR", "/state"), "watchdog.json")),
+                machine=_machine, compute_state=_compute_state, job_run=_job_run)
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")
