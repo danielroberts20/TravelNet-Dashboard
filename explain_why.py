@@ -34,9 +34,9 @@ _EXPLAINS = {
     "health": {"Review": "health_review", "Data gaps": "gaps"},
 }
 _LINKS = {
-    "finance_review": "/review?area=finance", "categoriser": "/finance/transactions", "bank_api": "/system/data?area=finance&open=bank",
-    "uploads": "/system/data?area=finance&open=uploads", "lookups": "/system/data?area=location&open=geo", "location_review": "/review?area=location",
-    "health_review": "/review?area=health", "gaps": "/system/data?area=health&open=gaps",
+    "finance_review": "/review?area=finance", "categoriser": "/finance/transactions", "bank_api": "/finance/sources",
+    "uploads": "/finance/sources", "lookups": "/schedule", "location_review": "/review?area=location",
+    "health_review": "/review?area=health", "gaps": "/health/gaps",
 }
 
 

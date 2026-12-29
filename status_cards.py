@@ -438,8 +438,8 @@ def mood(m, now):
 
 def finance_cards(s, backups, now):
     return [
-        _place("bank", "Bank API", bank_api(s.get("accounts"), now), "/system/data?area=finance&open=bank"),
-        _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/system/data?area=finance&open=uploads"),
+        _place("bank", "Bank API", bank_api(s.get("accounts"), now), "/finance/sources"),
+        _place("uploads", "Manual uploads", manual_uploads(s.get("sources"), backups, now), "/finance/sources"),
         _place("backups", "Backups", backups_card(backups), "/system/backups"),
         _place("fx", "FX rates", fx(s.get("fx_latest"), backups)),
         _place("cat", "Categoriser", categoriser(s.get("categoriser")), "/review?area=finance&kind=category_check"),
@@ -451,19 +451,19 @@ def location_cards(s, now):
     return [
         _place("fix", "Last fix", last_fix(s.get("latest"), now), "/location/now"),
         _place("points", "Fixes today", fixes_today(s.get("points_today"), s.get("source_mix_7d"), now),
-               "/system/data?area=location&open=gps"),
+               "/location/quality"),
         _place("where", "Where", where(s.get("country"), s.get("timezone"), s.get("places")), "/location/trips"),
-        _place("geo", "Address lookups", geocode(s.get("geocode_backlog")), "/system/data?area=location&open=geo"),
-        _place("unnamed", "Places", unnamed_places(s.get("places")), "/system/data?area=location&open=places"),
+        _place("geo", "Address lookups", geocode(s.get("geocode_backlog")), "/location/quality"),
+        _place("unnamed", "Places", unnamed_places(s.get("places")), "/location/quality"),
         _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=location"),
     ]
 
 
 def health_cards(s, now):
     return [
-        _place("sync", "Last data", health_sync(s.get("latest"), now), "/system/data?area=health&open=health"),
+        _place("sync", "Last data", health_sync(s.get("latest"), now), "/health/sources"),
         _place("sleep", "Sleep last night", sleep((s.get("today") or {}).get("sleep")), "/health/trends"),
-        _place("gaps", "Data gaps", data_gaps(s.get("gaps")), "/system/data?area=health&open=gaps"),
+        _place("gaps", "Data gaps", data_gaps(s.get("gaps")), "/health/gaps"),
         _place("workouts", "Workouts", workouts(s.get("workouts"), now), "/health/body"),
         _place("mood", "Mood", mood(s.get("mood"), now), "/health/body"),
         _place("queue", "Review queue", review_queue(s.get("queue")), "/review?area=health"),
@@ -556,7 +556,7 @@ def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=Non
         stale = [label for key, label in _UPLOAD_LABELS
                  if key in last and upload_overdue(last[key], upload_limit_hours(key, backups), now)]
         if stale:
-            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/system/data")
+            add("uploads", WARN, f"No recent upload: {', '.join(stale)}", "/system/backups")
 
     def recent_error(row):
         if (row.get("levelname") or row.get("level") or "") not in ("ERROR", "CRITICAL"):

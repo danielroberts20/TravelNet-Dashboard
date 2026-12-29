@@ -5,7 +5,7 @@
       "headline": "1 live · 1 shadow",
       "key": "bank",
       "label": "Bank API",
-      "link": "/system/data?area=finance&open=bank",
+      "link": "/finance/sources",
       "status": "warn"
     },
     {
@@ -13,7 +13,7 @@
       "headline": "1 stale",
       "key": "uploads",
       "label": "Manual uploads",
-      "link": "/system/data?area=finance&open=uploads",
+      "link": "/finance/sources",
       "status": "warn"
     },
     {

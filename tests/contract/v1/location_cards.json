@@ -13,7 +13,7 @@
       "headline": "1,234 today",
       "key": "points",
       "label": "Fixes today",
-      "link": "/system/data?area=location&open=gps",
+      "link": "/location/quality",
       "status": "ok"
     },
     {
@@ -29,7 +29,7 @@
       "headline": "5 waiting",
       "key": "geo",
       "label": "Address lookups",
-      "link": "/system/data?area=location&open=geo",
+      "link": "/location/quality",
       "status": "warn"
     },
     {
@@ -37,7 +37,7 @@
       "headline": "2 unnamed",
       "key": "unnamed",
       "label": "Places",
-      "link": "/system/data?area=location&open=places",
+      "link": "/location/quality",
       "status": "warn"
     },
     {

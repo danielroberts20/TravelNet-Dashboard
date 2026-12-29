@@ -66,7 +66,7 @@ def test_late_limits_are_the_ones_today_uses():
     assert rows(p)["health"]["problem"] == "No upload for over 48 hours"
     said = sc.attention(status=status, backups=well()["backups"], now=NOW)
     assert [i["text"] for i in said] == ["No recent upload: Health"]
-    assert said[0]["link"] == "/system/data"
+    assert said[0]["link"] == "/system/backups"
     stale = {**well()["backups"], "local": {"health": {"stale": True}}}
     assert rows(page(backups=stale))["backups"]["problem"] == "Stale: health"
 

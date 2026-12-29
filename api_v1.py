@@ -856,6 +856,8 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
             conn.close()
         trouble = today_page.server_attention(server=got["server"], budget=got["budget"], usage=usage)
         items = sorted(items + trouble, key=lambda i: i["severity"] != status_cards.BAD)
+        # Late uploads are shown on Data health. The overview cards keep their address, which the old pages read.
+        items = [{**i, "link": "/system/data"} if i["key"] == "uploads" else i for i in items]
         return answer(now, unavailable, date=today_page.day(tz, now), timezone=str(tz), attention=items,
                       attention_line=today_page.attention_line(items, unavailable),
                       areas=today_page.areas(domains, figures))

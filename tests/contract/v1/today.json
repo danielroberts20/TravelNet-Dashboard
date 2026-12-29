@@ -32,7 +32,7 @@
           "headline": "1 live · 1 shadow",
           "key": "bank",
           "label": "Bank API",
-          "link": "/system/data?area=finance&open=bank",
+          "link": "/finance/sources",
           "status": "warn"
         },
         {
@@ -40,7 +40,7 @@
           "headline": "1 stale",
           "key": "uploads",
           "label": "Manual uploads",
-          "link": "/system/data?area=finance&open=uploads",
+          "link": "/finance/sources",
           "status": "warn"
         },
         {
@@ -112,7 +112,7 @@
           "headline": "5 waiting",
           "key": "geo",
           "label": "Address lookups",
-          "link": "/system/data?area=location&open=geo",
+          "link": "/location/quality",
           "status": "warn"
         },
         {
@@ -160,7 +160,7 @@
           "headline": "30m ago",
           "key": "sync",
           "label": "Last data",
-          "link": "/system/data?area=health&open=health",
+          "link": "/health/sources",
           "status": "ok"
         },
         {
@@ -176,7 +176,7 @@
           "headline": "1 open",
           "key": "gaps",
           "label": "Data gaps",
-          "link": "/system/data?area=health&open=gaps",
+          "link": "/health/gaps",
           "status": "warn"
         },
         {
