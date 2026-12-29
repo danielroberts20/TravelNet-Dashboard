@@ -21,7 +21,7 @@ const Tools         = lazyPage(() => import('./pages/Tools'))
 const Config        = lazyPage(() => import('./pages/Config'))
 const Trevor        = lazyPage(() => import('./pages/Trevor'))
 const Codex         = lazyPage(() => import('./pages/Codex'))
-const ML            = lazyPage(() => import('./pages/ML'))
+const Insights      = lazyPage(() => import('./pages/Insights'))
 const Journal       = lazyPage(() => import('./pages/Journal'))
 const Finance       = lazyPage(() => import('./pages/Finance'))
 const DesignSample  = lazyPage(() => import('./pages/DesignSample'))
@@ -55,7 +55,7 @@ export default function App() {
           <Route path="/finance/:tab?"   element={<Finance />} />
           <Route path="/health/:tab?"    element={<Health />} />
           <Route path="/journal"         element={<Journal />} />
-          <Route path="/insights"        element={<ML />} />
+          <Route path="/insights/:tab?"  element={<Insights />} />
           <Route path="/trevor"          element={<Trevor />} />
           <Route path="/system"                 element={<System />} />
           <Route path="/system/schedule"        element={<Schedule />} />

@@ -28,9 +28,9 @@ ROW_CAPS = {
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
-    "ml_runs": 3, "ml_feature_correlations": 300, "ml_daily_features": 1000,
+    "ml_runs": 4, "ml_feature_correlations": 300, "ml_daily_features": 1000,
     # Movement novelty: 60 invented days
-    "ml_model_status": 8, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
+    "ml_model_status": 9, "ml_day_facts": 60, "ml_cell_days": 180, "ml_predictions": 1300,
     # Trip phases: three invented runs over the same 60 days
     "ml_segments": 3,
     # Transport mode: invented journey answers
@@ -297,7 +297,28 @@ def _ml_runs(days):
              "params_json": json.dumps({"method": "pca"}),
              "scores_json": json.dumps({
                  "model": {"rebuild_error": 0.47, "steadiness": 0.58, "groups": 2, "grouped_share": 0.8},
-                 "simple": {"rebuild_error": 0.42, "steadiness": 0.71, "groups": 2, "grouped_share": 0.9}})}]
+                 "simple": {"rebuild_error": 0.42, "steadiness": 0.71, "groups": 2, "grouped_share": 0.9}})},
+            {"id": 4, "model": "categoriser_eval", "version": "1", "status": "success", "compute_host": "demo",
+             "started_at": _ts(days[-1], 9, 55), "finished_at": _ts(days[-1], 9, 56),
+             "notes": json.dumps(_categoriser_report(days))}]
+
+
+def _categoriser_report(days):
+    """Invented: how two ways of naming a transaction's category did on 40 reviewed ones."""
+    def method(key, name, right, coverage):
+        per = {"Food": {"support": 24, "precision": right, "recall": right, "f1": right},
+               "Transport": {"support": 16, "precision": right, "recall": right, "f1": right}}
+        return {"key": key, "name": name, "accuracy_sub": right, "accuracy_cat": min(right + 0.05, 1),
+                "interval_sub": [right - 0.08, right + 0.08], "coverage": coverage, "openai_share": 0.2,
+                "new_names": {"accuracy_sub": right - 0.1}, "per_category": per,
+                "confusion": {"Food": {"Food": 21, "Transport": 3}, "Transport": {"Transport": 14, "Food": 2}},
+                "calibration": {"ece": 0.04, "bins": [{"from": 0.6, "confidence": 0.65, "n": 10, "accuracy": 0.6},
+                                                      {"from": 0.8, "confidence": 0.9, "n": 30, "accuracy": 0.87}]}}
+    return {"generated_at": _ts(days[-1], 9, 56), "llm": None, "shadow": None,
+            "holdout": {"n": 40, "new_names": 7, "from": (days[-1] - timedelta(days=20)).isoformat(), "to": days[-1].isoformat()},
+            "methods": [method("live", "What the live flow does today", 0.88, 1.0),
+                        method("layered", "Memory, then the local model, then OpenAI", 0.9, 1.0),
+                        method("memory_live", "Merchant memory as it is today", 0.62, 0.7)]}
 
 
 def _ml_labels(days):
@@ -349,7 +370,10 @@ def _novelty_dates(days):
 
 
 def _ml_model_status(days):
-    return [{"model": "loc_novelty", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
+    return [{"model": "loc_place_clusters", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "place_match",
+             "reason": "Groups stops into places; shown beside the places you named.", "model_score": 0.78,
+             "simple_score": 0.64, "last_run_at": _ts(days[-1], 9, 50)},
+            {"model": "loc_novelty", "mode": "shadow", "can_train": 0, "can_show": 1, "metric": "mae",
              "reason": "A count of new ground, so there is nothing to train.", "last_run_at": _ts(days[-1], 9, 50)},
             {"model": "loc_routine", "mode": "shadow", "can_train": 1, "can_show": 1, "metric": "log_loss",
              "reason": "Predicts each waking hour from earlier days only.", "model_score": 0.41, "simple_score": 0.46,

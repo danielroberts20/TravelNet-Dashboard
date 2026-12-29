@@ -26,6 +26,15 @@ Location pages:
 - GET /api/v1/location/trips    {line, countries, flights, flight_summary, timezones, insights, review_count}
 - GET /api/v1/location/patterns {line, insights, review_count}
 
+Insights page:
+
+- GET /api/v1/insights/findings    {line, findings: [{key, title, sentence, date, mode, mode_label, page: {text, link},
+                                    model_link}], quiet: {text, models: [{key, title, link}]}}
+- GET /api/v1/insights/connections {line, note, lag, same_family, finished_at, run_text, links: [{x, y, title, sentence,
+                                    rho, days, direction}], empty_text}; ?lag=0|1&same_family=0|1
+- GET /api/v1/insights/models      {line, models: [{key, name, area, mode, mode_label, score, data_needed, last_run_at,
+                                    last_error, page, facts: [{label, value}]}]}
+
 ``insights`` is one entry per model registered for that page, in order; insights.py says what each holds. ``data`` in an
 entry is that model's picture: it follows the same rules, and is null when it could not be read (the entry's key is then
 also in ``unavailable``).
@@ -41,11 +50,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from flask import jsonify  # type: ignore
+from flask import jsonify, request  # type: ignore
 
 import finance_hub
 import health_hub
 import insights
+import insights_page
 import location_hub
 import location_ml
 import status_cards
@@ -171,6 +181,39 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
             return {**status_cards.location_patterns(s, now),
                     "insights": model_insights("location/patterns", now, unavailable)}
         return location_page(build)
+
+    def insights_route(build):
+        try:
+            now = now_utc()
+            unavailable = []
+            conn = get_db()
+            try:
+                got = build(conn, now)
+            finally:
+                conn.close()
+            body, failed = got if isinstance(got, tuple) else (got, [])
+            unavailable.extend(failed)
+            return answer(now, unavailable, **body)
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    @app.route("/api/v1/insights/findings")
+    @login_required
+    def v1_insights_findings():
+        return insights_route(lambda conn, now: insights_page.findings(conn, table_exists, now))
+
+    @app.route("/api/v1/insights/connections")
+    @login_required
+    def v1_insights_connections():
+        lag, same = request.args.get("lag", "0"), request.args.get("same_family", "0")
+        if lag not in ("0", "1") or same not in ("0", "1"):
+            return jsonify({"error": "lag and same_family must be 0 or 1"}), 400
+        return insights_route(lambda conn, now: insights_page.connections(conn, table_exists, int(lag), same == "1"))
+
+    @app.route("/api/v1/insights/models")
+    @login_required
+    def v1_insights_models():
+        return insights_route(lambda conn, now: insights_page.models(conn, table_exists, now))
 
     @app.route("/api/v1/health/cards")
     @login_required

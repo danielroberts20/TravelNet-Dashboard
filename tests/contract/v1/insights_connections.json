@@ -1,0 +1,26 @@
+{
+  "empty_text": "No link is strong enough yet. A pair needs 30 shared days, and has to hold in each country and in both halves of the trip.",
+  "finished_at": "2026-01-15T02:01:00Z",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "lag": 0,
+  "line": {
+    "link": null,
+    "status": "ok",
+    "text": "1 strong link on the same day"
+  },
+  "links": [
+    {
+      "days": 90,
+      "direction": "together",
+      "rho": 0.4,
+      "sentence": "On days your sleep ran above your normal, your steps tended to run higher than usual (ρ 0.40, 95% CI 0.20 to 0.55, 90 days).",
+      "title": "Sleep and Steps",
+      "x": "sleep",
+      "y": "steps"
+    }
+  ],
+  "note": "A link is not a cause: it says two things moved together, never that one made the other happen.",
+  "run_text": "90 days and 2 measures in the latest run.",
+  "same_family": false,
+  "unavailable": []
+}

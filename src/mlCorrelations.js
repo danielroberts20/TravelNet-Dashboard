@@ -127,21 +127,6 @@ export function describe(cell, fx, fy, { view = 'day_to_day', lag = 0, method = 
   return `${s} (${sym} ${formatR(r)}${ci}, ${cell.n} days).`
 }
 
-// Strongest robust relationships for the summary list. Same-family pairs (e.g. steps and active energy) are
-// left out unless asked for: they are true but unsurprising.
-export function strongestRobust(map, featuresByKey, { limit = 10, crossFamilyOnly = true, lag = 0 } = {}) {
-  const out = []
-  for (const c of map?.values() || []) {
-    if (!c.robust || c.structural || c.spearman_rho === null) continue
-    if (lag === 1 && c.feature_x === c.feature_y) continue
-    const fx = featuresByKey[c.feature_x], fy = featuresByKey[c.feature_y]
-    if (!fx || !fy) continue
-    if (crossFamilyOnly && fx.family === fy.family) continue
-    out.push(c)
-  }
-  return out.sort((a, b) => Math.abs(b.spearman_rho) - Math.abs(a.spearman_rho)).slice(0, limit)
-}
-
 // Scatter scales with a little padding; a degenerate range still gets a usable axis.
 export function extent(values, pad = 0.06) {
   const v = values.filter(n => n !== null && n !== undefined && Number.isFinite(n))

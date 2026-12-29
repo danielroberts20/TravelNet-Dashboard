@@ -6,6 +6,9 @@ import './ui.css'
 
 export { Icon }
 
+// A server status word ("ok", "warn", "bad", "unknown") as a colour.
+export const STATUS_TONE = { ok: 'green', warn: 'orange', bad: 'red', unknown: 'gray' }
+
 export const Screen = ({ theme, title, subtitle, children }) => (
   <div className="tn-ui" data-theme={theme}>
     <div className="tn-screen">

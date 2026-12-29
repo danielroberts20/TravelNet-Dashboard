@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams, Link } from 'react-router-dom'
 import { apiJson } from '../api'
 import { Card } from '../components/Card'
 import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
@@ -8,7 +8,6 @@ import { useToast } from '../components/Toast'
 import { usePolling } from '../hooks/usePolling'
 import { stripCards } from '../v1Cards'
 import CategoryReview from './CategoryReview'
-import CategoriserReport from '../components/CategoriserReport'
 import NameModal from './finance/NameModal'
 import NamesTab from './finance/NamesTab'
 import OverviewTab from './finance/OverviewTab'
@@ -110,7 +109,11 @@ export default function Finance() {
       {tab === 'categories' && (
         <>
           <CategoryReview embedded />
-          <CategoriserReport />
+          <p style={{ marginTop: 24 }}>
+            <Link to="/insights/models?model=categoriser" style={{ color: 'var(--accent)' }}>
+              Categoriser accuracy is under Insights, Models →
+            </Link>
+          </p>
         </>
       )}
       {tab === 'names' && <NamesTab onName={setNaming} refreshKey={refreshKey} showToast={showToast} onChange={changed} />}

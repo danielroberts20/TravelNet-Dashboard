@@ -28,6 +28,7 @@ def conn():
 def test_every_model_has_a_key_of_its_own_and_a_picture():
     keys = [x.key for x in insights.INSIGHTS]
     assert len(keys) == len(set(keys))
+    keys = [x.key for x in insights.INSIGHTS if x.section.startswith("location/")]   # the pages that draw cards
     pictures = (ROOT / "src" / "insights" / "pictures.js").read_text()
     assert [k for k in keys if f"{k}:" not in pictures] == []
 
