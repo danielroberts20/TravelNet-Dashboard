@@ -153,3 +153,22 @@ def test_domain_cards_take_their_worst_line():
     finance, _, card = sc.domain_cards(None, None, health, None, NOW)
     assert card["status"] == "bad" and card["link"] == "/health"
     assert [line["label"] for line in card["lines"]] == ["Last data", "Sleep last night", "Data gaps", "Review"]
+
+
+def test_the_location_line_is_quiet_when_all_is_well():
+    s = {"latest": {"timestamp": ago(0), "source": "overland"}, "points_today": {"total": 12}, "geocode_backlog": 0}
+    line = sc.location_line(s, NOW)
+    assert (line["status"], line["link"]) == ("ok", None) and "12 today" in line["text"]
+
+
+def test_the_location_line_names_the_worst_problem_and_counts_the_rest():
+    s = {"latest": {"timestamp": ago(30), "source": "overland"}, "points_today": {"total": 0}, "geocode_backlog": 3}
+    line = sc.location_line(s, NOW)
+    assert line["status"] == "bad" and line["link"] == "/location/quality"
+    assert line["text"] == "No location since 1d ago, and 1 more"
+
+
+def test_a_place_type_says_whether_you_confirmed_it():
+    guess = sc.place_type({"id": 1, "family": "food", "confidence": 0.724, "source": "model"})
+    assert guess == {"place_id": 1, "label": "Food and drink", "sure": "Guess, 72% sure", "confirmed": False}
+    assert sc.place_type({"id": 2, "family": "work", "confidence": 1, "source": "label"})["sure"] == "Confirmed by you"

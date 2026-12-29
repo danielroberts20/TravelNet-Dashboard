@@ -17,6 +17,7 @@ addresses:
   - /backups
   - /location
   - /location/live
+  - /location/now
   - /location/places
   - /location/trips
   - /location/patterns
@@ -169,14 +170,14 @@ features:
     marks: [ReadinessStrip, stripCards]
 
   # Location
-  - page: Location, Live
+  - page: Location, Now
     name: Map, date and window, scrubber, layers, all GPS points, coverage, add place or sub-place
-    routes: [GET /api/location-points, GET /api/location/coverage, GET /api/location/known-places,
+    routes: [GET /api/v1/location/now, GET /api/location-points, GET /api/location/coverage, GET /api/location/known-places,
              GET /api/config/map-key, POST /api/places/add-at]
-    marks: [TravelMap, scrubber, layers, "raw=1", AddHereModal]
+    marks: [NowPage, TravelMap, scrubber, loadCoverage, "raw=1", AddHereModal]
   - page: Location, Places
-    name: Map, list, search, filters, edit, move, resize, merge, look up address, delete, sub-places, visits, stops
-    routes: [GET /api/places, POST /api/places/add-current, GET /api/places/sub-place-types,
+    name: Map, list, search, filters, edit, move, resize, merge, look up address, delete, sub-places, visits, stops, place types, coverage
+    routes: [GET /api/v1/location/places, GET /api/places, POST /api/places/add-current, GET /api/places/sub-place-types,
              "GET /api/places/<int:place_id>/stops", "GET /api/places/<int:place_id>/sub-places",
              "POST /api/places/<int:place_id>/sub-places", "PATCH /api/places/sub-places/<int:sub_place_id>",
              "DELETE /api/places/sub-places/<int:sub_place_id>", "DELETE /api/places/<int:place_id>",

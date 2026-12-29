@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import TravelMap from '../../components/map/TravelMap'
 import { destination, overlaps, placesContaining } from '../../components/map/geo'
 import { stopPoints } from './stops'
-import { apiFetch } from '../../api'
+import { apiFetch, apiJson } from '../../api'
+import { Button } from '../../ui'
 
 const MAP_HEIGHT = 'clamp(260px, 42vh, 460px)'
 const MAP_TOGGLES = ['places', 'subs', 'stops']
@@ -18,6 +19,7 @@ const SUB_MAX_M = 500
 const PLACE_MIN_M = 25
 const PLACE_MAX_M = 3000
 const NO_POINTS = []
+const loadCoverage = (query) => apiJson(`/api/location/coverage?${query}`)
 
 const radiusOf = (p) => p.effective_radius_m ?? p.radius_m ?? 500
 const nameOf = (p) => p.label || `Place ${p.id}`
@@ -39,36 +41,27 @@ function EditBar({ target, draft, setDraft, onSave, onCancel, busy }) {
   const min = isSub ? 5 : PLACE_MIN_M
   const r = draft.radius_m
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '10px 2px 0', fontSize: 12 }}>
-      <span style={{ color: 'var(--text-hi)' }}>
-        {isSub ? 'Sub-place' : 'Place'}: <strong>{target.name}</strong>
-      </span>
-      <span style={{ fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--text-dim)' }}>
-        {draft.latitude.toFixed(5)}, {draft.longitude.toFixed(5)}
-      </span>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-dim)', flex: '1 1 220px' }}>
-        Radius
-        <input type="range" min={min} max={Math.max(max, r)} step={5} value={r} style={{ flex: 1, minHeight: 32 }}
+    <div className="tn-pad">
+      <p>
+        {isSub ? 'Sub-place' : 'Place'}: <strong>{target.name}</strong>{' '}
+        <span className="tn-foot">{draft.latitude.toFixed(5)}, {draft.longitude.toFixed(5)}</span>
+      </p>
+      <div className="tn-toolbar">
+        <input type="range" className="tn-range" aria-label="Radius" min={min} max={Math.max(max, r)} step={5} value={r}
           onChange={e => setDraft(d => ({ ...d, radius_m: Number(e.target.value), isDefault: false }))} />
-        <input type="number" min={min} max={max} value={r} style={{ width: 70, background: 'var(--bg)', color: 'var(--text-hi)',
-          border: '1px solid var(--border2)', borderRadius: 4, padding: '5px 6px', minHeight: 32 }}
-          onChange={e => setDraft(d => ({ ...d, radius_m: Number(e.target.value) || min, isDefault: false }))} />
-        m{draft.isDefault ? ' (default)' : ''}
-      </label>
-      {!isSub && !draft.isDefault && (
-        <button className="btn btn-ghost btn-sm" onClick={() => setDraft(d => ({ ...d, radius_m: target.defaultRadius, isDefault: true }))}>
-          Use default
-        </button>
-      )}
-      <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-        <button className="btn btn-ghost btn-sm" onClick={onCancel} disabled={busy} style={{ minHeight: 34 }}>Cancel</button>
-        <button className="btn btn-primary btn-sm" onClick={onSave} disabled={busy || r < min || r > max} style={{ minHeight: 34 }}>
-          {busy ? 'Saving…' : 'Save'}
-        </button>
+        <label className="tn-field" style={{ flex: '0 0 120px', minWidth: 120 }}>Radius (m){draft.isDefault ? ', default' : ''}
+          <input type="number" min={min} max={max} value={r}
+            onChange={e => setDraft(d => ({ ...d, radius_m: Number(e.target.value) || min, isDefault: false }))} />
+        </label>
       </div>
-      <div style={{ flexBasis: '100%', fontSize: 11, color: 'var(--text-dim)' }}>
-        Drag the centre dot to move it, and the edge dot to resize. Past visits are not re-checked.
+      <div className="tn-actions">
+        <Button onClick={onSave} disabled={busy || r < min || r > max}>{busy ? 'Saving…' : 'Save'}</Button>
+        <Button kind="plain" onClick={onCancel} disabled={busy}>Cancel</Button>
+        {!isSub && !draft.isDefault && (
+          <Button kind="plain" onClick={() => setDraft(d => ({ ...d, radius_m: target.defaultRadius, isDefault: true }))}>Use default</Button>
+        )}
       </div>
+      <p className="tn-foot">Drag the centre dot to move it, and the edge dot to resize. Past visits are not re-checked.</p>
     </div>
   )
 }
@@ -193,58 +186,48 @@ export function PlacesMap({
   const byId = Object.fromEntries(places.map(p => [p.id, p]))
 
   return (
-    <div style={{ background: 'var(--surface)', border: '1px solid var(--border2)', borderRadius: 8, padding: 10, marginBottom: 16 }}>
+    <section className="tn-card tn-card-flush" aria-label="Places map">
       <TravelMap
         places={shownPlaces} subPlaces={shownSubs} edit={edit} points={points} onStops={setStopsOn}
-        fitTo={fitTo} fitKey={fitKey} contextMenu={contextMenu}
+        fitTo={fitTo} fitKey={fitKey} contextMenu={contextMenu} loadCoverage={loadCoverage}
         onPlaceClick={id => { if (!editTarget) onSelect(id) }}
         height={MAP_HEIGHT} toggles={MAP_TOGGLES}
-      >
-        <div style={{ position: 'absolute', left: 8, bottom: 38, zIndex: 2, background: 'rgba(13,15,20,.85)', border: '1px solid #2a3045',
-          borderRadius: 6, padding: '5px 8px', fontSize: 11, color: '#c8cfe0', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <span><span style={{ color: '#3d8ef0' }}>◯</span> {multi ? 'ticked' : 'selected'}</span>
-          {!multi && <span><span style={{ color: '#34c47c' }}>◯</span> place</span>}
-          {!multi && <span><span style={{ color: '#b78cf2' }}>◌</span> sub-place</span>}
-          {stopsNote && <span><span style={{ color: '#f0b83d' }}>●</span> {stopsNote}</span>}
-          <span style={{ color: '#5a6480' }}>right-click / long-press to add</span>
+      />
+      <div className="tn-pad">
+        <div className="tn-legend">
+          <span className="tn-tone-blue"><i />{multi ? 'Ticked' : 'Selected'}</span>
+          {!multi && <span className="tn-tone-green"><i />Place</span>}
+          {!multi && <span className="tn-tone-indigo"><i />Sub-place</span>}
+          {stopsNote && <span className="tn-tone-orange"><i />{stopsNote}</span>}
+          <span>Press and hold, or right-click, to add</span>
         </div>
-      </TravelMap>
+      </div>
 
       {target && draft && (
         <EditBar target={target} draft={draft} setDraft={setDraft} onSave={save} onCancel={() => setEditTarget(null)} busy={busy} />
       )}
 
       {!target && multi && (
-        <div style={{ padding: '10px 2px 0', fontSize: 12 }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <strong style={{ color: 'var(--text-hi)' }}>{checked.length} places ticked</strong>
-            <span style={{ color: 'var(--text-dim)' }}>
-              {pairs.length ? `${pairs.length} overlapping pair${pairs.length === 1 ? '' : 's'}` : 'no overlaps'}
-            </span>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-              <button className="btn btn-ghost btn-sm" onClick={onClearChecked} style={{ minHeight: 34 }}>Clear</button>
-              <button className="btn btn-primary btn-sm" onClick={onMerge} style={{ minHeight: 34 }}>Merge into a larger place…</button>
-            </div>
+        <div className="tn-pad">
+          <p><strong>{checked.length} places ticked</strong>{' '}
+            <span className="tn-foot">{pairs.length ? `${pairs.length} overlapping pair${pairs.length === 1 ? '' : 's'}` : 'no overlaps'}</span></p>
+          <div className="tn-actions">
+            <Button onClick={onMerge}>Merge into a larger place…</Button>
+            <Button kind="plain" onClick={onClearChecked}>Clear</Button>
           </div>
           {pairs.length > 0 && (
-            <ul style={{ margin: '8px 0 0', paddingLeft: 18, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+            <div className="tn-foot">
               {pairs.slice(0, 12).map(o => (
-                <li key={`${o.a}-${o.b}`}>
-                  <span style={{ color: 'var(--text-hi)' }}>{nameOf(byId[o.a])}</span> and{' '}
-                  <span style={{ color: 'var(--text-hi)' }}>{nameOf(byId[o.b])}</span>: overlap {o.overlap_m} m
-                  {' '}(centres {o.distance_m} m apart)
-                </li>
+                <p key={`${o.a}-${o.b}`}>
+                  {nameOf(byId[o.a])} and {nameOf(byId[o.b])}: overlap {o.overlap_m} m (centres {o.distance_m} m apart)
+                </p>
               ))}
-              {pairs.length > 12 && <li>and {pairs.length - 12} more</li>}
-            </ul>
+              {pairs.length > 12 && <p>and {pairs.length - 12} more</p>}
+            </div>
           )}
         </div>
       )}
-      {!target && checked.length === 1 && (
-        <div style={{ padding: '10px 2px 0', fontSize: 12, color: 'var(--text-dim)' }}>
-          Tick one more place to compare circles or merge them.
-        </div>
-      )}
-    </div>
+      {!target && checked.length === 1 && <p className="tn-foot tn-pad">Tick one more place to compare circles or merge them.</p>}
+    </section>
   )
 }

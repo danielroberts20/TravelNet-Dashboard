@@ -4,40 +4,33 @@ import { apiJson } from '../api'
 import { Card } from '../components/Card'
 import { HubHeader, ReadinessStrip } from '../components/hub/HubShell'
 import ReviewQueue from '../components/hub/ReviewQueue'
-import { StatTile } from '../components/StatTile'
 import { useToast } from '../components/Toast'
 import { usePolling } from '../hooks/usePolling'
 import { stripCards } from '../v1Cards'
-import Location from './Location'
-import Places from './Places'
+import { locationTabs } from './location/LocationScreen'
+import NowPage from './location/NowPage'
+import PlacesPage from './location/PlacesPage'
 import PatternsTab from './location/PatternsTab'
 import QualityTab from './location/QualityTab'
 import TripsTab from './location/TripsTab'
 
-const TAB_KEYS = ['live', 'places', 'trips', 'patterns', 'quality', 'review']
-
-/** Live tab header: the distances and place counts, above the map. */
-function LiveStats({ s }) {
-  if (!s) return null
-  const { distance_km: d, country, places } = s
-  return (
-    <div className="grid grid-4" style={{ marginBottom: 16 }}>
-      <StatTile label="Distance today" value={`${d.today} km`} sub={`${d.week} km in ${d.days} days`} />
-      <StatTile label="Days in country" value={country ? String(country.days + 1) : '—'} sub={country ? country.country : ''} />
-      <StatTile label="Places, 30 days" value={String(places.visited_30d)} sub={`${places.known} known in total`} />
-      <StatTile label="Right now" value={places.current ? (places.current.label || 'Unnamed place') : 'Between places'}
-                sub={places.current ? `since ${String(places.current.arrived_at).slice(11, 16)} UTC` : ''} valueStyle={{ fontSize: 17 }} />
-    </div>
-  )
-}
+const TAB_KEYS = ['now', 'places', 'trips', 'patterns', 'quality', 'review']
 
 /**
- * Location hub: is the phone reporting and is the data clean (status cards), the live map (Live), places and their
- * sub-places (Places), countries, flights and timezones (Trips), what the models see (Patterns), gaps and noise (Data quality) and things to check
+ * Location: where you are (Now), the places you have been (Places), and the sections still to be moved: countries,
+ * flights and timezones (Trips), what the models see (Patterns), gaps and noise (Data quality) and things to check
  * (Review).
  */
 export default function LocationHub() {
   const { tab } = useParams()
+  if (!TAB_KEYS.includes(tab)) return <Navigate to="/location/now" replace />
+  if (tab === 'now') return <NowPage />
+  if (tab === 'places') return <PlacesPage />
+  return <OldSections tab={tab} />
+}
+
+/** Trips, Patterns, Data quality and Review, under the status cards, until they move. */
+function OldSections({ tab }) {
   const summary = usePolling('/api/hub/location', 30000)
   const status = usePolling('/api/v1/location/cards', 30000)
   const [scanning, setScanning] = useState(false)
@@ -61,19 +54,10 @@ export default function LocationHub() {
     }
   }, [reloadSummary, showToast])
 
-  if (!TAB_KEYS.includes(tab)) return <Navigate to="/location/live" replace />
-
   const s = summary.data
   const cards = stripCards(status.data)
 
-  const tabs = [
-    { key: 'live', label: 'Live' },
-    { key: 'places', label: 'Places' },
-    { key: 'trips', label: 'Trips' },
-    { key: 'patterns', label: 'Patterns' },
-    { key: 'quality', label: 'Data quality' },
-    { key: 'review', label: 'Review', badge: s?.queue?.total },
-  ]
+  const tabs = locationTabs(s?.queue?.total).map((t) => ({ ...t, key: t.to.split('/').pop() }))
 
   return (
     <div>
@@ -82,8 +66,6 @@ export default function LocationHub() {
       {summary.error && !s && <Card><span style={{ color: 'var(--red)' }}>Could not load the Location summary: {summary.error}</span></Card>}
       {s && <ReadinessStrip cards={cards} />}
 
-      {tab === 'live' && (<><LiveStats s={s} /><Location embedded /></>)}
-      {tab === 'places' && <Places embedded />}
       {tab === 'trips' && <TripsTab />}
       {tab === 'patterns' && <PatternsTab />}
       {tab === 'quality' && <QualityTab />}
@@ -99,7 +81,7 @@ export default function LocationHub() {
                        actions={(item) => item.kind === 'unnamed_place' && item.payload ? (
                          <Link className="btn btn-ghost btn-sm" to={`/location/places?place=${item.payload.known_place_id}`}>Name it…</Link>
                        ) : item.kind === 'suspicious_jump' && item.payload ? (
-                         <Link className="btn btn-ghost btn-sm" to={`/location/live?date=${String(item.payload.timestamp).slice(0, 10)}`}>View on map</Link>
+                         <Link className="btn btn-ghost btn-sm" to={`/location/now?date=${String(item.payload.timestamp).slice(0, 10)}`}>View on map</Link>
                        ) : null} />
         </>
       )}

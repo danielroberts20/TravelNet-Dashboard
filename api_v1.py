@@ -19,6 +19,14 @@ Card routes (each answers {generated_at, unavailable, ...}; ``unavailable`` name
 - GET /api/v1/location/cards    the same shape
 - GET /api/v1/health/cards      the same shape
 
+Location pages:
+
+- GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
+- GET /api/v1/location/places   {line, summary, types: [{place_id, label, sure, confirmed}], review_count}
+
+``line`` is {status, text, link}; ``link`` is null when there is nothing wrong. A tile's ``note`` and ``since`` (a moment)
+can be null.
+
 ``lines`` are cards of that same shape. ``detail`` and ``link`` can be null. ``link`` is a web app path or "#anchor".
 Words such as "5m ago" are worked out at ``generated_at``.
 """
@@ -32,6 +40,7 @@ from flask import jsonify  # type: ignore
 import finance_hub
 import health_hub
 import location_hub
+import location_ml
 import status_cards
 from plain_errors import plain
 
@@ -97,6 +106,36 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
     @login_required
     def v1_location_cards():
         return hub(location_hub.build_summary, lambda s, now, _: status_cards.location_cards(s, now))
+
+    def location_page(build):
+        try:
+            now = now_utc()
+            unavailable = []
+            return answer(now, unavailable, **build(summary(location_hub.build_summary, now), now, unavailable))
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 500
+
+    @app.route("/api/v1/location/now")
+    @login_required
+    def v1_location_now():
+        return location_page(lambda s, now, _: status_cards.location_now(s, now))
+
+    def place_types(conn, exists, _now):
+        known = exists(conn, "ml_place_types") and exists(conn, "known_places")
+        return location_ml.current_place_types(conn) if known else []
+
+    @app.route("/api/v1/location/places")
+    @login_required
+    def v1_location_places():
+        def build(s, now, unavailable):
+            try:
+                types = summary(place_types, now)
+            except Exception:  # the page still works without the model's types
+                app.logger.warning("Location places: place types could not be read", exc_info=True)
+                types = []
+                unavailable.append("place_types")
+            return status_cards.location_places(s, types, now)
+        return location_page(build)
 
     @app.route("/api/v1/health/cards")
     @login_required

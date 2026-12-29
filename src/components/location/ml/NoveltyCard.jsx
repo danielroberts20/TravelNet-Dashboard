@@ -9,7 +9,7 @@ import { Card } from '../../Card'
 const dim = { color: 'var(--text-dim)', fontSize: 12 }
 const heading = { ...dim, fontFamily: 'var(--mono)', textTransform: 'uppercase', letterSpacing: '.06em', margin: '18px 0 8px' }
 const BAR_HEIGHT = 80
-const mapLink = (date) => `/location/live?date=${date}`
+const mapLink = (date) => `/location/now?date=${date}`
 
 function Split({ latest }) {
   return (

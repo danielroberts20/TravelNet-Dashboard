@@ -39,7 +39,7 @@ function Surprise({ days }) {
       <div style={heading}>How surprising each day was</div>
       <div style={row}>
         {days.map((d) => (
-          <Link key={d.date} to={`/location/live?date=${d.date}`} title={surpriseTitle(d, dayLabel(d.date))} aria-label={surpriseTitle(d, dayLabel(d.date))}
+          <Link key={d.date} to={`/location/now?date=${d.date}`} title={surpriseTitle(d, dayLabel(d.date))} aria-label={surpriseTitle(d, dayLabel(d.date))}
                 style={{ ...column, background: d.rank == null ? 'var(--border)' : 'transparent' }}>
             {d.rank != null && <span style={bar(barHeight(d))} />}
           </Link>
