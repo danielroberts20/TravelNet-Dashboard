@@ -19,6 +19,18 @@ Card routes (each answers {generated_at, unavailable, ...}; ``unavailable`` name
 - GET /api/v1/location/cards    the same shape
 - GET /api/v1/health/cards      the same shape
 
+Journal pages (built in journal_pages.py; writing still goes to /api/journal/... and /api/photos/...):
+
+- GET /api/v1/journal/days?mode=gaps|all  {mode, modes, rule, count_label, empty_text, max_entry_days, days: [{date,
+                              title, month, place, facts, badges: [{label, tone}], weak_text, photo_ids, photos_total,
+                              photos_more, locked, completed, facts_text}]}
+- GET /api/v1/journal/days/<date>  {date, title, timezone, locked, completed, badges, facts: [{label, value}],
+                              photos_title, photos, photos_pending_text, map: {track, places}, visits, flights,
+                              spending_title, spending, entries, facts_text}
+- GET /api/v1/journal/entries?q&provenance&source&offset  {total, range_label, newer_offset, older_offset, provenances,
+                              sources: [{key, label}], empty_text, entries: [{id, span_label, local_date, covers_start,
+                              covers_end, badges, note, text, preview, rating, energy, tags, locked, hidden}]}
+
 Today page (built in today_page.py):
 
 - GET /api/v1/today          {date, timezone, attention: [{key, severity, text, link}], attention_line: {status, text}|null,
@@ -141,7 +153,8 @@ Words such as "5m ago" are worked out at ``generated_at``.
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from urllib.parse import urlencode
 
 from flask import jsonify, request  # type: ignore
 
@@ -151,6 +164,7 @@ import health_hub
 import health_pages
 import insights
 import insights_page
+import journal_pages
 import location_hub
 import location_ml
 import review_inbox
@@ -477,6 +491,38 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
     @login_required
     def v1_review_history(item_id):
         return one_read("history", f"/upload/review-queue/{item_id}", review_inbox.history)
+
+    def journal_read(path, timeout, build):
+        """One read from TravelNet's journal, worded by ``build``. Nothing about it is kept or logged."""
+        now = now_utc()
+        try:
+            body = build(travelnet(f"/upload/journal{path}", timeout))
+        except Exception as e:  # a failed read must not crash the page
+            return jsonify({"error": plain(e)}), 503
+        return answer(now, [], **body)
+
+    @app.route("/api/v1/journal/days")
+    @login_required
+    def v1_journal_days():
+        mode = "all" if request.args.get("mode") == "all" else "gaps"
+        return journal_read(f"/days?mode={mode}", 20, lambda got: journal_pages.days(got, mode))
+
+    @app.route("/api/v1/journal/days/<day>")
+    @login_required
+    def v1_journal_day(day):
+        try:
+            day = date.fromisoformat(day).isoformat()
+        except ValueError:
+            return jsonify({"error": "The day must be a date"}), 400
+        return journal_read(f"/days/{day}", 30, journal_pages.day)
+
+    @app.route("/api/v1/journal/entries")
+    @login_required
+    def v1_journal_entries():
+        offset = max(0, request.args.get("offset", 0, type=int))
+        asked = {"limit": journal_pages.PAGE_SIZE, "offset": offset}
+        asked.update({k: request.args[k] for k in ("q", "provenance", "source") if request.args.get(k)})
+        return journal_read(f"/entries?{urlencode(asked)}", 20, lambda got: journal_pages.entries(got, offset))
 
     @app.route("/api/v1/health/cards")
     @login_required

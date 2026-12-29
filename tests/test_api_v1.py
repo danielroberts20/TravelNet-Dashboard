@@ -30,7 +30,8 @@ ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "
           "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief",
           "finance_spending", "finance_transactions", "finance_merchants", "finance_sources", "health_today",
           "health_trends", "health_body", "health_gaps", "health_recover", "health_sources", "system_watchdog",
-          "system_watchdog_log")
+          "system_watchdog_log",
+          "journal_days", "journal_days_2026-01-10", "journal_entries")
 SAVED = Path(os.environ["DASHBOARD_STATE_DIR"]) / "watchdog.json"
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
@@ -156,6 +157,42 @@ TREVOR = {
     "/insights/explain/recent": {"items": [{"id": 4, "subject": "weekly:2026-01-11", "created_at": "2026-01-14T06:00:00Z", "explanation": {
         "summary": "The invented job failed. It will run again tonight.", "reasons": [{"text": "A timeout."}]}}]},
 }
+
+
+_PHOTO = {"id": 1, "taken_at": "2026-01-10T18:30:00Z", "latitude": 64.14, "longitude": -21.94, "has_file": 1, "hidden": 0,
+          "comment": "Invented comment", "comment_trevor": 1, "description": "An invented harbour.",
+          "description_status": "ok", "description_keywords": ["harbour"], "description_version": "v1",
+          "redescribe_queued": False}
+_DAY = {"date": "2026-01-10", "timezone": "Atlantic/Reykjavik", "city": "Reykjavik", "country": "Iceland", "steps": 6200,
+        "distance_km": 4.25, "temp_max_c": 2.6, "weathercode": 3, "sleep_hours": 7.25, "was_in_transit": 0,
+        "avg_valence": 0.4, "photo_count": 1, "transaction_count": 1}
+_SPEND = [{"currency": "AUD", "local": 80.0, "gbp": 40.0, "count": 1}]
+TRAVELNET.update({
+    "/upload/journal/days?mode=gaps": {"mode": "gaps", "count": 2, "days": [
+        {**_DAY, "counted": False, "locked": False, "spend": _SPEND, "photos": [1], "photos_total": 1, "entries": [
+            {"id": "e1", "provenance": "retro", "source": "retro", "lag_days": 5, "covers_start": "2026-01-10",
+             "covers_end": "2026-01-10", "snippet": "An invented line."}]},
+        {"date": "2025-12-31", "counted": False, "locked": True, "spend": [], "photos": [], "photos_total": 0,
+         "entries": []}]},
+    "/upload/journal/days/2026-01-10": {
+        "date": "2026-01-10", "summary": _DAY, "locked": False, "spend": _SPEND,
+        "track": [[-21.94, 64.14], [-21.93, 64.15]],
+        "visits": [{"arrived_at": "2026-01-10T09:00:00Z", "departed_at": "2026-01-10T10:30:00Z", "duration_mins": 90,
+                    "label": "Invented Cafe", "latitude": 64.14, "longitude": -21.94, "city": "Reykjavik",
+                    "locality": None}],
+        "transactions": [{"timestamp": "2026-01-10T09:10:00Z", "merchant": "Invented Cafe", "description": None,
+                          "amount": -80.0, "currency": "AUD", "amount_gbp": -40.0, "category": "Food"}],
+        "photos": [_PHOTO, {**_PHOTO, "id": 2, "has_file": 0, "comment": None, "description": None,
+                            "description_status": None}],
+        "flights": [{"origin_city": "Here", "destination_city": "There", "origin_iata": "AAA", "destination_iata": "BBB",
+                     "departed_at": "2026-01-10T05:00:00Z", "arrived_at": "2026-01-10T08:00:00Z"}],
+        "entries": [{"id": "e1", "provenance": "retro", "lag_days": 5, "local_date": "2026-01-15",
+                     "covers_start": "2026-01-10", "covers_end": "2026-01-10", "text": "An invented line."}]},
+    "/upload/journal/entries?limit=25&offset=0": {"total": 1, "entries": [
+        {"id": "e1", "local_date": "2026-01-15", "covers_start": "2026-01-08", "covers_end": "2026-01-10",
+         "provenance": "retro", "source": "retro", "lag_days": 5, "text": "An invented entry. " * 20, "rating": 7,
+         "energy": None, "tags": "invented", "mood_self": 4, "trevor_visible": 0, "locked": True}]},
+})
 
 
 def _card(item_id, domain, kind, **extra):
@@ -377,7 +414,32 @@ _REVIEW_BODIES = {
 }
 
 
+_JOURNAL_KEYS = {
+    "journal_days": {"mode", "modes", "rule", "count_label", "empty_text", "max_entry_days", "days"},
+    "journal_days_2026-01-10": {"date", "title", "timezone", "locked", "completed", "badges", "facts", "photos_title",
+                                "photos", "photos_pending_text", "map", "visits", "flights", "spending_title",
+                                "spending", "entries", "facts_text"},
+    "journal_entries": {"total", "range_label", "newer_offset", "older_offset", "provenances", "sources", "empty_text",
+                        "entries"},
+}
+
+
+def _check_journal(route, answer):
+    assert set(answer) == {"generated_at", "unavailable"} | _JOURNAL_KEYS[route]
+    for d in answer["days"] if route == "journal_days" else []:
+        assert set(d) == {"date", "title", "month", "place", "facts", "badges", "weak_text", "photo_ids", "photos_total",
+                          "photos_more", "locked", "completed", "facts_text"}
+        assert d["locked"] in (True, False) and d["completed"] in (True, False)
+    for p in answer.get("photos", []):
+        assert all(p[k] in (True, False) for k in ("has_file", "hidden", "comment_trevor", "redescribe_queued"))
+    for e in answer["entries"] if route == "journal_entries" else []:
+        assert e["locked"] in (True, False) and e["hidden"] in (True, False)
+
+
 def _check_shape(route, answer):
+    if route.startswith("journal_"):
+        _check_journal(route, answer)
+        return
     datetime.strptime(answer["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
     assert all(isinstance(name, str) for name in answer["unavailable"])
     if route == "review":
@@ -521,7 +583,10 @@ def test_the_answer_matches_its_saved_example(ask, route):
 def test_the_shape_holds_with_nothing_to_report(ask, route):
     empty = {"queue": {}}
     _check_shape(route, ask(route, travelnet={"/metadata/backups": {}, "/metadata/status": {},
-                                              "/upload/review-queue/counts": {}},
+                                              "/upload/review-queue/counts": {},
+                                              "/upload/journal/days?mode=gaps": {"days": []},
+                                              "/upload/journal/days/2026-01-10": {"date": "2026-01-10"},
+                                              "/upload/journal/entries?limit=25&offset=0": {}},
                             summaries=(empty, empty, empty), watchdog={}))
 
 
@@ -684,3 +749,21 @@ def test_the_line_on_today(status, heartbeat, expected):
     item = watchdog_page.attention(status, {"last_watchdog_heartbeat": heartbeat}, NOW)
     assert (item and (item["severity"], item["text"])) == expected
     assert watchdog_page.attention(None, None, NOW) is None         # TravelNet could not be read: nothing is claimed
+
+
+# ── Journal ─────────────────────
+
+def test_the_journal_says_what_each_day_still_needs(ask):
+    days = ask("journal_days")
+    weak, empty = days["days"]
+    assert days["count_label"] == "2 days with no entry"
+    assert weak["weak_text"] == "An invented line." and weak["completed"]
+    assert weak["facts"][:3] == ["6,200 steps", "4.2 km", "A$80.00 (£40.00)"]
+    assert "Spend: A$80.00 (£40.00) across 1 transactions" in weak["facts_text"]
+    assert empty["locked"] and empty["place"] == "No location summary yet" and empty["weak_text"] is None
+
+
+def test_a_journal_day_that_is_not_a_date_is_refused():
+    client = dashboard.app.test_client()
+    client.set_cookie(dashboard.COOKIE_NAME, signed_in())
+    assert client.get("/api/v1/journal/days/yesterday").status_code == 400

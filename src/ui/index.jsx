@@ -137,7 +137,7 @@ export const Sheet = ({ title, onClose, wide, children }) => {
   }, [])
   return (
     <dialog ref={ref} className={wide ? 'tn-sheet tn-sheet-wide' : 'tn-sheet'} aria-label={title}
-      onCancel={(e) => { e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
+      onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <div className="tn-sheet-body">
         <div className="tn-card-head">
           <h2 className="tn-title-2">{title}</h2>

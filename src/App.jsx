@@ -55,7 +55,7 @@ export default function App() {
           <Route path="/location/:tab?"  element={<LocationHub />} />
           <Route path="/finance/:tab?"   element={<Finance />} />
           <Route path="/health/:tab?"    element={<Health />} />
-          <Route path="/journal"         element={<Journal />} />
+          <Route path="/journal/:tab?"   element={<Journal />} />
           <Route path="/insights/:tab?"  element={<Insights />} />
           <Route path="/trevor"          element={<Trevor />} />
           <Route path="/system"                 element={<System />} />

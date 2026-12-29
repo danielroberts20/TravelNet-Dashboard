@@ -40,6 +40,8 @@ addresses:
   - /finance/names
   - /finance/sources
   - /journal
+  - /journal/days
+  - /journal/entries
   - /trevor
   - /ml
   - /codex
@@ -78,6 +80,10 @@ not_called:
   - GET /api/photos/<int:photo_id>/<kind>
   # On the server, but nothing in the web app calls them today
   - GET /api/fastapi-health
+  # The Journal pages read /api/v1/journal/... instead; the old reads stay for other clients
+  - GET /api/journal/days
+  - GET /api/journal/days/<day>
+  - GET /api/journal/entries
   - GET /api/finance/similar
   - GET /api/ml/meta
   # The old model list; Insights, Models reads GET /api/v1/insights/models instead
@@ -280,10 +286,10 @@ features:
   # Journal
   - page: Journal, Days
     name: Missing and all days, filters, day card, write, draft, interview, multi-day, lock, previous and next
-    routes: [GET /api/journal/days, "GET /api/journal/days/<day>", "GET /api/journal/days/<day>/brief",
+    routes: [GET /api/v1/journal/days, "GET /api/v1/journal/days/<day>", "GET /api/journal/days/<day>/brief",
              "PUT /api/journal/days/<day>/lock", "DELETE /api/journal/days/<day>/lock", POST /api/journal/entry,
              POST /api/journal/draft, POST /api/journal/interview]
-    marks: [DaysTab, DayModal, WriteForm, InterviewModal, openMulti, journalNav]
+    marks: [DaysPage, DaySheet, WriteForm, InterviewSheet, openMulti, journalNav]
   - page: Journal, Photos
     name: Gallery, hide, delete, comment, AI description, describe again
     routes: ["POST /api/photos/<int:photo_id>/hide",
@@ -292,10 +298,10 @@ features:
     marks: [PhotoGallery, photoDescription, thumbUrl, fullUrl, "/thumb", "/full"]
   - page: Journal, Entries
     name: Search, filters, edit, change dates, hide from Trevor, sync, export
-    routes: [GET /api/journal/entries, "PATCH /api/journal/entries/<path:entry_id>",
+    routes: [GET /api/v1/journal/entries, "PATCH /api/journal/entries/<path:entry_id>",
              "DELETE /api/journal/entries/<path:entry_id>", "PUT /api/journal/entries/<path:entry_id>/trevor",
              POST /api/journal/sync, GET /api/journal/export]
-    marks: [EntriesTab]
+    marks: [EntriesPage, EditSheet]
 
   # Assistants
   - page: Trevor

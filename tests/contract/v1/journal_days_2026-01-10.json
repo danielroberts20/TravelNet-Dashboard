@@ -1,0 +1,139 @@
+{
+  "badges": [
+    {
+      "label": "Has an entry",
+      "tone": "green"
+    }
+  ],
+  "completed": true,
+  "date": "2026-01-10",
+  "entries": [
+    {
+      "badge": {
+        "label": "Written later",
+        "tone": "orange"
+      },
+      "id": "e1",
+      "note": "written 5 days later",
+      "span_label": "Sat 10 Jan 2026",
+      "text": "An invented line."
+    }
+  ],
+  "facts": [
+    {
+      "label": "Where",
+      "value": "Reykjavik, Iceland"
+    },
+    {
+      "label": "Steps",
+      "value": "6,200"
+    },
+    {
+      "label": "Distance",
+      "value": "4.2 km"
+    },
+    {
+      "label": "Spend",
+      "value": "A$80.00 (£40.00)"
+    },
+    {
+      "label": "Photos",
+      "value": "1"
+    },
+    {
+      "label": "Weather",
+      "value": "3°C · overcast"
+    },
+    {
+      "label": "Sleep",
+      "value": "7.2 h"
+    }
+  ],
+  "facts_text": "Date: Sat 10 Jan 2026\nPlace: Reykjavik, Iceland\nSteps: 6,200, distance 4.2 km\nSpend: A$80.00 (£40.00) across 1 transactions\nPhotos taken: 1\nWeather: max 3°C, overcast\nSleep: 7.2 h\nMood check-in average: 0.4 (-1 to 1)\nKnown places visited: Invented Cafe (90 min)\nSpending: Invented Cafe A$80.00 (£40.00) [Food]\nFlights: AAA → BBB",
+  "flights": [
+    {
+      "departed_at": "2026-01-10T05:00:00Z",
+      "route": "Here → There"
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "locked": false,
+  "map": {
+    "places": [
+      {
+        "label": "Invented Cafe · 90 min",
+        "latitude": 64.14,
+        "longitude": -21.94,
+        "name": "Invented Cafe"
+      }
+    ],
+    "track": [
+      [
+        -21.94,
+        64.14
+      ],
+      [
+        -21.93,
+        64.15
+      ]
+    ]
+  },
+  "photos": [
+    {
+      "comment": "Invented comment",
+      "comment_trevor": true,
+      "description": "An invented harbour.",
+      "description_keywords": [
+        "harbour"
+      ],
+      "description_status": "ok",
+      "description_version": "v1",
+      "has_file": true,
+      "hidden": false,
+      "id": 1,
+      "latitude": 64.14,
+      "longitude": -21.94,
+      "redescribe_queued": false,
+      "taken_at": "2026-01-10T18:30:00Z"
+    },
+    {
+      "comment": null,
+      "comment_trevor": true,
+      "description": null,
+      "description_keywords": [
+        "harbour"
+      ],
+      "description_status": null,
+      "description_version": "v1",
+      "has_file": false,
+      "hidden": false,
+      "id": 2,
+      "latitude": 64.14,
+      "longitude": -21.94,
+      "redescribe_queued": false,
+      "taken_at": "2026-01-10T18:30:00Z"
+    }
+  ],
+  "photos_pending_text": "1 photo from this day not uploaded yet.",
+  "photos_title": "Photos (1)",
+  "spending": [
+    {
+      "amount": "A$80.00 (£40.00)",
+      "at": "2026-01-10T09:10:00Z",
+      "category": "Food",
+      "name": "Invented Cafe"
+    }
+  ],
+  "spending_title": "Spending",
+  "timezone": "Atlantic/Reykjavik",
+  "title": "Sat 10 Jan 2026",
+  "unavailable": [],
+  "visits": [
+    {
+      "arrived_at": "2026-01-10T09:00:00Z",
+      "departed_at": "2026-01-10T10:30:00Z",
+      "duration_label": "90 min",
+      "name": "Invented Cafe"
+    }
+  ]
+}

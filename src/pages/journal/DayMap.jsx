@@ -1,56 +1,32 @@
 import { useMemo } from 'react'
-import { useTime } from '../../contexts/TimeContext'
 import TravelMap from '../../components/map/TravelMap'
+import { useTime } from '../../contexts/TimeContext'
+import { Legend } from '../../ui'
 
-/** Map of one day: the GPS track, known-place visits and geotagged photos. */
-export function DayMap({ detail, timeZone }) {
+/** Map of one day: the GPS track, known places visited and photos with a location. */
+export default function DayMap({ detail }) {
   const { fmt } = useTime()
-  const hasTrack = (detail?.track?.length ?? 0) > 1
+  const { track, places } = detail.map
+  const hasTrack = track.length > 1
 
   // The day track is coordinates only (no times), so it draws without the time-on-hover readout.
-  const segments = useMemo(() => (hasTrack ? [detail.track.map(([longitude, latitude]) => ({ longitude, latitude }))] : []),
-    [detail, hasTrack])
+  const segments = useMemo(() => (hasTrack ? [track.map(([longitude, latitude]) => ({ longitude, latitude }))] : []),
+    [track, hasTrack])
+  const points = useMemo(() => [
+    // Photos: no permanent labels (there can be dozens); pick one for when it was taken.
+    ...detail.photos.filter((p) => p.latitude != null && p.longitude != null)
+      .map((p) => ({ latitude: p.latitude, longitude: p.longitude, label: `Photo · ${fmt(p.taken_at, { tz: detail.timezone, dateless: true })}` })),
+    ...places.map((p) => ({ ...p, color: '#34c47c' })),
+  ], [detail, places, fmt])
+  const fitTo = useMemo(() => [...track, ...points.map((p) => [p.longitude, p.latitude])], [track, points])
 
-  const points = useMemo(() => {
-    if (!detail) return []
-    // One labelled dot per known place (a place visited twice in a day gets one dot with the total time).
-    const seen = new Map()
-    for (const v of detail.visits || []) {
-      if (v.latitude == null) continue
-      const key = `${v.latitude.toFixed(5)},${v.longitude.toFixed(5)}`
-      const prev = seen.get(key)
-      if (prev) { prev.minutes += v.duration_mins || 0; continue }
-      seen.set(key, { v, minutes: v.duration_mins || 0 })
-    }
-    const places = [...seen.values()].map(({ v, minutes }) => {
-      const name = v.label || v.locality || v.city || 'Unlabelled place'
-      return { latitude: v.latitude, longitude: v.longitude, color: '#34c47c', name,
-               label: `${name}${minutes ? ` · ${minutes} min` : ''}` }
-    })
-    // Photos: no permanent labels (there can be dozens); click one for when it was taken.
-    const photos = (detail.photos || []).filter(p => p.latitude != null && p.longitude != null)
-      .map(p => ({ latitude: p.latitude, longitude: p.longitude, label: `Photo · ${fmt(p.taken_at, { tz: timeZone, dateless: true })}` }))
-    return [...photos, ...places]
-  }, [detail, fmt, timeZone])
-
-  const fitTo = useMemo(() => [...(detail?.track || []), ...points.map(p => [p.longitude, p.latitude])], [detail, points])
-
-  if (!hasTrack) {
-    return (
-      <div style={{ height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text-dim)', fontSize: 12 }}>
-        No location data for this day
-      </div>
-    )
-  }
+  if (!hasTrack) return <p className="tn-foot">No location data for this day.</p>
   return (
-    <TravelMap segments={segments} points={points} fitTo={fitTo} fitKey={detail} maxFitZoom={15} timeZone={timeZone}>
-      <div style={{ position: 'absolute', left: 8, top: 8, zIndex: 2, display: 'flex', gap: 10, fontSize: 10,
-        background: 'rgba(13,15,20,.8)', color: '#e8edf8', padding: '4px 8px', borderRadius: 4, fontFamily: 'var(--mono)' }}>
-        <span><span style={{ color: '#3d8ef0' }}>━</span> route</span>
-        <span><span style={{ color: '#34c47c' }}>●</span> known place</span>
-        <span><span style={{ color: '#f0b83d' }}>●</span> photo</span>
+    <div className="tn-editor">
+      <TravelMap segments={segments} points={points} fitTo={fitTo} fitKey={detail} maxFitZoom={15} timeZone={detail.timezone} />
+      <div className="tn-pad-x">
+        <Legend items={[{ label: 'Route', tone: 'blue' }, { label: 'Known place', tone: 'green' }, { label: 'Photo', tone: 'orange' }]} />
       </div>
-    </TravelMap>
+    </div>
   )
 }

@@ -1,0 +1,88 @@
+{
+  "empty_text": "No entries match.",
+  "entries": [
+    {
+      "badges": [
+        {
+          "label": "Written later",
+          "tone": "orange"
+        },
+        {
+          "label": "Catch-up",
+          "tone": "gray"
+        },
+        {
+          "label": "Locked",
+          "tone": "orange"
+        },
+        {
+          "label": "Hidden from Trevor",
+          "tone": "trevor"
+        }
+      ],
+      "covers_end": "2026-01-10",
+      "covers_start": "2026-01-08",
+      "energy": null,
+      "hidden": true,
+      "id": "e1",
+      "local_date": "2026-01-15",
+      "locked": true,
+      "note": "written 5 days later · rating 7 · mood tap 4 · #invented",
+      "preview": "An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented en…",
+      "rating": 7,
+      "span_label": "Thu 8 Jan 2026 → Sat 10 Jan 2026",
+      "tags": "invented",
+      "text": "An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. An invented entry. "
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "newer_offset": null,
+  "older_offset": null,
+  "provenances": [
+    {
+      "key": "",
+      "label": "Any"
+    },
+    {
+      "key": "contemporaneous",
+      "label": "At the time"
+    },
+    {
+      "key": "retro",
+      "label": "Written later"
+    },
+    {
+      "key": "drafted_from_telemetry",
+      "label": "Drafted from data"
+    }
+  ],
+  "range_label": "1–1 of 1",
+  "sources": [
+    {
+      "key": "",
+      "label": "Any"
+    },
+    {
+      "key": "quick",
+      "label": "Quick"
+    },
+    {
+      "key": "full",
+      "label": "Full"
+    },
+    {
+      "key": "retro",
+      "label": "Catch-up"
+    },
+    {
+      "key": "drafted",
+      "label": "Drafted"
+    },
+    {
+      "key": "import",
+      "label": "Imported"
+    }
+  ],
+  "total": 1,
+  "unavailable": []
+}
