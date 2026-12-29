@@ -98,6 +98,15 @@ def test_private_replies_are_not_stored(client):
     assert "no-store" not in client.get("/sw.js").headers["Cache-Control"]
 
 
+def test_the_watchdog_log_is_read_with_the_read_only_key(client):
+    ok = MagicMock(ok=True, json=lambda: {"lines": ["one"]})
+    with patch.object(dashboard, "WATCHDOG_IP", "watchdog.test"), patch.object(dashboard, "WATCHDOG_READ_TOKEN", "read-key"), \
+         patch.object(dashboard.requests, "get", return_value=ok) as get:
+        assert client.get("/api/watchdog/logs").get_json() == {"lines": ["one"]}
+    assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer read-key"}
+    assert not hasattr(dashboard, "WATCHDOG_ADMIN_TOKEN")          # the control token never reaches this service
+
+
 def test_links_come_from_the_environment(client, monkeypatch):
     with patch.object(dashboard, "WATCHDOG_UI_URL", "https://watchdog.example"), patch.object(dashboard, "PREFECT_UI_URL", ""):
         assert client.get("/api/links").get_json() == {"watchdog": "https://watchdog.example", "prefect": ""}

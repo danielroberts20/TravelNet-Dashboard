@@ -206,7 +206,7 @@ def test_trevor_demo_shows_every_part_of_the_page(client):
 
 
 def test_no_real_credentials_are_loaded(demo):
-    for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_ADMIN_TOKEN", "PREFECT_API_AUTH_STRING"):
+    for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_READ_TOKEN", "PREFECT_API_AUTH_STRING"):
         assert k not in os.environ
     assert demo.dash.ADMIN_TOKEN == "" and demo.dash.FASTAPI_API_KEY == ""
 

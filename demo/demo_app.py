@@ -48,7 +48,7 @@ os.environ.update({
     "WATCHDOG_IP": "192.0.2.10", "CSP_MODE": "enforce", "MAPTILER_API_KEY": "",
     "DASHBOARD_ORIGIN": os.environ.get("DEMO_ORIGIN", ""), "ACCESS_CHECK": "off",
 })
-for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_ADMIN_TOKEN", "PREFECT_API_AUTH_STRING"):
+for k in ("ADMIN_TOKEN", "FASTAPI_API_KEY", "TREVOR_API_KEY", "WATCHDOG_READ_TOKEN", "PREFECT_API_AUTH_STRING"):
     os.environ.pop(k, None)                                              # a demo server never holds real credentials
 
 import build_demo_db  # noqa: E402
