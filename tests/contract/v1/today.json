@@ -208,7 +208,7 @@
     },
     {
       "key": "uploads",
-      "link": "/system/backups",
+      "link": "/system/data",
       "severity": "warn",
       "text": "No recent upload: Location (Overland), Workouts"
     },

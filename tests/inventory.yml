@@ -22,6 +22,7 @@ addresses:
   - /location/trips
   - /location/patterns
   - /location/quality
+  - /system/data
   - /location/review
   - /health
   - /health/today
@@ -121,6 +122,8 @@ not_called:
   # The server hands the Health gaps page these two addresses, one for each gap
   - POST /api/health/gaps/<int:event_id>/exported
   - POST /api/health/gaps/<int:event_id>/dismiss
+  # System, Data health gets this inside /api/v1/data-health/location
+  - GET /api/location/quality
 
 features:
   # Every page
@@ -212,10 +215,14 @@ features:
     routes: [GET /api/v1/finance/merchants, POST /api/finance/aliases, "DELETE /api/finance/aliases/<int:rule_id>",
              POST /api/finance/aliases/apply, POST /api/trevor/propose-names]
     marks: [MerchantsPage]
-  - page: Finance, Sources
+  - page: System, Data health
+    name: One row per source, worst first, with a filter per area and what waits in Review
+    routes: [GET /api/v1/data-health]
+    marks: [DataHealth, "setSearch(", "Waiting in Review"]
+  - page: System, Data health
     name: Status cards, bank connections, consent, uploads and backup freshness
     routes: [GET /api/v1/finance/sources, GET /api/v1/finance/cards]
-    marks: [SourcesPage]
+    marks: [BankDetail, UploadsDetail, consent_status, covered_to]
   - page: Finance, Location, Health
     name: Status cards along the top of each hub, worked out on the server
     routes: [GET /api/hub/finance, GET /api/hub/location, GET /api/hub/health,
@@ -257,10 +264,10 @@ features:
     name: Where the time goes (place types by week and leg)
     routes: [GET /api/v1/location/places]
     marks: [loc_place_types, "Include sleep"]
-  - page: Location, Data quality
+  - page: System, Data health
     name: Gaps with reasons, fixes per day, noise flags, unnamed places, address backlog
-    routes: [GET /api/location/quality]
-    marks: [QualityTab]
+    routes: [GET /api/v1/data-health/location]
+    marks: [LocationDetail, UnnamedDetail, noise_title]
   - page: Location, Review
     name: Queue, scan now, recent actions
     routes: [POST /api/location/scan, GET /api/review-queue/recent,
@@ -280,15 +287,15 @@ features:
     name: Totals, workouts, mood trend and entries
     routes: [GET /api/v1/health/body]
     marks: [BodyPage]
-  - page: Health, Coverage and gaps
+  - page: System, Data health
     name: Gap list, mark exported, can't recover, recover from phone
     routes: [GET /api/v1/health/gaps, GET /api/v1/health/recover, "POST /api/health/gaps/<int:event_id>/exported",
              "POST /api/health/gaps/<int:event_id>/dismiss"]
-    marks: [GapsPage, mark_exported, g.dismiss, recoverPost]
-  - page: Health, Sources
+    marks: [GapsDetail, mark_exported, g.dismiss, recoverPost]
+  - page: System, Data health
     name: Rows and last report for each device and measurement
     routes: [GET /api/v1/health/sources]
-    marks: ["/api/v1/health/sources"]
+    marks: ["/api/v1/health/sources", HealthDetail]
   - page: Health, Review
     name: Queue, scan now, remove duplicate sleep records
     routes: [POST /api/health/scan]

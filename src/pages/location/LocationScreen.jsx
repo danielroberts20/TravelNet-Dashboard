@@ -5,7 +5,6 @@ export const locationTabs = (reviewCount) => [
   { to: '/location/places', label: 'Places' },
   { to: '/location/trips', label: 'Trips' },
   { to: '/location/patterns', label: 'Patterns' },
-  { to: '/location/quality', label: 'Data quality' },
   { to: '/review?area=location', label: 'Review', badge: reviewCount },
 ]
 

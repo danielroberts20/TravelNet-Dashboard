@@ -570,7 +570,7 @@ def _check_shape(route, answer):
     if route.startswith("finance_") and route != "finance_cards":
         line = answer["line"]
         assert line["status"] in STATUSES and line["text"] and isinstance(answer["review_count"], int)
-        assert line["link"] is None or line["link"] == "/finance/sources"
+        assert line["link"] is None or line["link"] == "/system/data?area=finance"
         own = {
             "finance_spending": {"days", "spent", "overall", "tiles", "daily", "peak", "categories", "merchants", "story"},
             "finance_transactions": {"filters", "items", "total", "range_text", "newer_offset", "older_offset", "notes"},
@@ -824,3 +824,8 @@ def test_a_journal_day_that_is_not_a_date_is_refused():
     client = dashboard.app.test_client()
     client.set_cookie(dashboard.COOKIE_NAME, signed_in())
     assert client.get("/api/v1/journal/days/yesterday").status_code == 400
+
+
+def test_the_cards_the_old_pages_read_link_only_to_addresses_the_old_pages_had():
+    for route in ("overview_cards", "finance_cards", "location_cards", "health_cards"):
+        assert "/system/data" not in (CONTRACT / f"{route}.json").read_text(), route

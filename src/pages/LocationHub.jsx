@@ -11,15 +11,14 @@ import { locationTabs } from './location/LocationScreen'
 import NowPage from './location/NowPage'
 import PatternsPage from './location/PatternsPage'
 import PlacesPage from './location/PlacesPage'
-import QualityTab from './location/QualityTab'
 import TripsPage from './location/TripsPage'
 
-const TAB_KEYS = ['now', 'places', 'trips', 'patterns', 'quality', 'review']
+const TAB_KEYS = ['now', 'places', 'trips', 'patterns', 'review']
 
 /**
  * Location: where you are (Now), the places you have been (Places), how the trip has unfolded (Trips), what is
- * unusual or typical (Patterns), and the two sections still to be moved: gaps and noise (Data quality) and things to
- * check (Review).
+ * unusual or typical (Patterns), and the old Review tab, kept behind ?old=1. Gaps and noise are in System, Data
+ * health.
  */
 export default function LocationHub() {
   const { tab } = useParams()
@@ -30,11 +29,11 @@ export default function LocationHub() {
   if (tab === 'places') return <PlacesPage />
   if (tab === 'trips') return <TripsPage />
   if (tab === 'patterns') return <PatternsPage />
-  return <OldSections tab={tab} />
+  return <OldReview />
 }
 
-/** Data quality and Review, under the status cards, until they move. */
-function OldSections({ tab }) {
+/** The old Review tab, under the status cards. */
+function OldReview() {
   const summary = usePolling('/api/hub/location', 30000)
   const status = usePolling('/api/v1/location/cards', 30000)
   const [scanning, setScanning] = useState(false)
@@ -70,8 +69,6 @@ function OldSections({ tab }) {
       {summary.error && !s && <Card><span style={{ color: 'var(--red)' }}>Could not load the Location summary: {summary.error}</span></Card>}
       {s && <ReadinessStrip cards={cards} />}
 
-      {tab === 'quality' && <QualityTab />}
-      {tab === 'review' && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
             <button className="btn btn-ghost" onClick={scan} disabled={scanning}>{scanning ? 'Scanning…' : '🔎 Scan now'}</button>
@@ -86,7 +83,6 @@ function OldSections({ tab }) {
                          <Link className="btn btn-ghost btn-sm" to={`/location/now?date=${String(item.payload.timestamp).slice(0, 10)}`}>View on map</Link>
                        ) : null} />
         </>
-      )}
       <Toast />
     </div>
   )

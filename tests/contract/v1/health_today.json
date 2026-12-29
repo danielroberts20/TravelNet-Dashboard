@@ -8,7 +8,7 @@
     "lo": 52
   },
   "line": {
-    "link": "/health/gaps",
+    "link": "/system/data?area=health&open=gaps",
     "status": "warn",
     "text": "1 data gap open"
   },

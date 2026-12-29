@@ -321,7 +321,7 @@ def _status(db):
                             "location_overland": last("SELECT MAX(timestamp) FROM location_overland"),
                             "health": last("SELECT MAX(timestamp) FROM health_quantity"),
                             "transactions": last("SELECT MAX(timestamp) FROM transactions"),
-                            "fx_rates": last("SELECT MAX(date) FROM fx_rates"), "workouts": None},
+                            "fx_rates": last("SELECT MAX(date) FROM fx_rates"), "workouts": last("SELECT MAX(start_ts) FROM workouts")},
             "last_watchdog_heartbeat": last("SELECT MAX(received_at) FROM watchdog_heartbeat"),
             "row_counts": rows, "fx_latest_date": last("SELECT MAX(date) FROM fx_rates"),
             "fx_api_usage": {"service": "exchangerate.host", "count": 3, "month": NOW().strftime("%Y-%m")},

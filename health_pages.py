@@ -27,13 +27,13 @@ def line(s, now):
         return {"status": UNKNOWN, "text": "No health data yet", "link": None}
     problems = []
     if sync["status"] in (WARN, BAD):
-        problems.append((sync["status"], f"Newest health reading: {sync['headline']}", "/health/sources"))
+        problems.append((sync["status"], f"Newest health reading: {sync['headline']}", "/system/data?area=health&open=health"))
     gaps = data_gaps(s.get("gaps"))
     if gaps["status"] in (WARN, BAD):
         g = s.get("gaps") or {}
         count, critical = _gap_count(g), g.get("critical_open") or 0
         text = f"{count} data gap{'' if count == 1 else 's'} open" + (f", {critical} critical" if critical else "")
-        problems.append((gaps["status"], text, "/health/gaps"))
+        problems.append((gaps["status"], text, "/system/data?area=health&open=gaps"))
     if not problems:
         return {"status": OK, "text": f"Up to date. Newest reading {sync['headline']}", "link": None}
     problems.sort(key=lambda p: -_RANK[p[0]])

@@ -173,7 +173,7 @@
   "days": 30,
   "generated_at": "2026-01-15T12:00:00Z",
   "line": {
-    "link": "/finance/sources",
+    "link": "/system/data?area=finance",
     "status": "bad",
     "text": "Backups: 1 of 5 stale, and 2 more"
   },

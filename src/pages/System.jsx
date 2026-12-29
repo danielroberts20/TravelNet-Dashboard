@@ -12,6 +12,7 @@ export default function System() {
       <div className="tn-card tn-rows tn-wrap">
         <Row icon="check" tone="green" title="Status" sub="The verdict, the Pi, restarts, the Compute PC and credit" to="/system/status" />
         <Row icon="shield" tone="gray" title="Watchdog" sub="What it checks, incidents and its log" to="/system/watchdog" />
+        <Row icon="list" tone="teal" title="Data health" sub="Is every source arriving and complete?" to="/system/data" />
         <Row icon="calendar" tone="blue" title="Automation" sub="Jobs, logs and the log digest" to="/system/automation" />
         <Row icon="save" tone="green" title="Backups" sub="Status and restore" to="/system/backups" />
         <Row icon="database" tone="teal" title="Database" to="/system/db" />

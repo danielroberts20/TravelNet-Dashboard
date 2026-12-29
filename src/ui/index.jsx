@@ -261,8 +261,8 @@ export const DayChart = ({ kind, series, points, label }) => {
 }
 
 // A part of a card that opens on demand. `note` sits beside the heading, so it shows while the part is closed.
-export const Fold = ({ label, note, children }) => (
-  <details className="tn-how">
+export const Fold = ({ label, note, open, children }) => (
+  <details className="tn-how" open={open || undefined}>
     <summary>
       <span>{label}{note && <span className="tn-how-note">{note}</span>}</span>
       <Icon name="chevron" size={16} className="tn-chevron" />

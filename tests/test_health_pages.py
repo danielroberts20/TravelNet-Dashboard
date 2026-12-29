@@ -72,7 +72,7 @@ def test_the_line_is_quiet_when_all_is_well_and_links_to_the_worst_problem():
     s = summary()
     assert health_pages.line(s, NOW) == {"status": "ok", "text": "Up to date. Newest reading 1h ago", "link": None}
     s["gaps"] = {"open": 1, "confirmed": 1, "critical_open": 1}
-    assert health_pages.line(s, NOW) == {"status": "bad", "text": "2 data gaps open, 1 critical", "link": "/health/gaps"}
+    assert health_pages.line(s, NOW) == {"status": "bad", "text": "2 data gaps open, 1 critical", "link": "/system/data?area=health&open=gaps"}
     assert health_pages.line({}, NOW)["text"] == "No health data yet"
 
 

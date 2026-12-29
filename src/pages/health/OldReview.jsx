@@ -33,10 +33,8 @@ export default function OldReview() {
   const s = summary.data
   const tabs = [
     { key: 'today', label: 'Today' },
-    { key: 'gaps', label: 'Coverage and gaps', badge: (s?.gaps?.open || 0) + (s?.gaps?.confirmed || 0) },
     { key: 'trends', label: 'Trends' },
     { key: 'body', label: 'Workouts and mood' },
-    { key: 'sources', label: 'Sources' },
     { key: 'review', label: 'Review', badge: s?.queue?.total, to: '/review?area=health' },
   ]
 
