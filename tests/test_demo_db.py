@@ -41,6 +41,13 @@ def test_foreign_keys_hold_and_views_return_rows(db):
         assert conn.execute(f"SELECT COUNT(*) FROM {view}").fetchone()[0] >= 1, view
 
 
+def test_health_rows_use_the_names_the_health_pages_read(db):
+    conn = sqlite3.connect(db)
+    metrics = {r[0] for r in conn.execute("SELECT DISTINCT metric FROM health_quantity")}
+    assert metrics == {"Step Count", "Apple Exercise Time", "Resting Heart Rate"}
+    assert {r[0] for r in conn.execute("SELECT DISTINCT stage FROM health_sleep")} == {"Core", "Deep", "REM"}
+
+
 def test_trip_is_five_days_ending_at_anchor(db):
     conn = sqlite3.connect(db)
     lo, hi = conn.execute("SELECT MIN(date), MAX(date) FROM daily_summary").fetchone()

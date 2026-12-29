@@ -24,7 +24,7 @@ CC, COUNTRY, TZ = "XX", "Exampleland", "Etc/UTC"
 ROW_CAPS = {
     "places": 3, "location_overland": 144, "location_shortcuts": 6, "known_places": 2,
     "place_visits": 2, "journal_entries": 4, "daily_summary": 5, "transactions": 4, "spend_notes": 3,
-    "fx_rates": 5, "health_quantity": 5, "health_heart_rate": 6, "health_sleep": 5,
+    "fx_rates": 5, "health_quantity": 15, "health_heart_rate": 6, "health_sleep": 15,
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
     "watchdog_heartbeat": 6, "power_daily": 5, "weather_daily": 5, "upload_log": 2, "transition_timezone": 2,
     # Feature correlations: one invented run (demo/ml_correlations.json, 120 invented days, 8 features)
@@ -202,9 +202,13 @@ def _fx(days):
              "timestamp": _ts(d, 0), "created_at": _ts(d, 0)} for i, d in enumerate(days)]
 
 
-def _steps(days):
-    return [{"id": i + 1, "timestamp": _ts(d, 23), "metric": "step_count", "value": 6000.0 + 1500 * i, "unit": "count",
-             "source": "demo", "created_at": _ts(d, 23)} for i, d in enumerate(days)]
+def _quantity(days):
+    """Metric names as Apple Health sends them: the Health pages ask for these exact strings."""
+    metrics = (("Step Count", "count", 6000.0, 1500), ("Apple Exercise Time", "min", 20.0, 8),
+               ("Resting Heart Rate", "count/min", 56.0, 1))
+    return [{"id": len(metrics) * i + j + 1, "timestamp": _ts(d, 23), "metric": metric, "value": start + step * i,
+             "unit": unit, "source": "demo", "created_at": _ts(d, 23)}
+            for i, d in enumerate(days) for j, (metric, unit, start, step) in enumerate(metrics)]
 
 
 def _heart_rate(days):
@@ -214,8 +218,24 @@ def _heart_rate(days):
 
 
 def _sleep(days):
-    return [{"id": i + 1, "start_ts": _ts(d - timedelta(days=1), 23), "end_ts": _ts(d, 6, 30), "stage": "asleep",
-             "duration_hr": 7.5, "source": "demo", "created_at": _ts(d, 7)} for i, d in enumerate(days)]
+    """One night per day in the watch's stage names, 23:00 to 06:30."""
+    rows = []
+    for d in days:
+        start = datetime.fromisoformat(_ts(d - timedelta(days=1), 23).replace("Z", "+00:00"))
+        for stage, hours in (("Core", 4.5), ("Deep", 1.25), ("REM", 1.75)):
+            end = start + timedelta(hours=hours)
+            rows.append({"id": len(rows) + 1, "start_ts": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                         "end_ts": end.strftime("%Y-%m-%dT%H:%M:%SZ"), "stage": stage, "duration_hr": hours,
+                         "source": "demo", "created_at": _ts(d, 7)})
+            start = end
+    return rows
+
+
+def _workouts(days):
+    d = days[-1]
+    return [{"id": "demo-workout-1", "name": "Walking", "start_ts": _ts(d, 12), "end_ts": _ts(d, 12, 35),
+             "duration_s": 2100, "is_indoor": 0, "active_energy_kcal": 140.0, "distance_m": 2800.0, "hr_avg": 104.0,
+             "hr_max": 128.0}]
 
 
 def _mood(days):
@@ -580,8 +600,8 @@ TRIP_BUILDERS = {
     "ml_stay_points": _ml_stay_points, "ml_place_types": _ml_place_types, "ml_place_groupings": _ml_place_groupings,
     "places": _places, "location_overland": _overland, "location_shortcuts": _shortcuts, "known_places": _known_places,
     "place_visits": _place_visits, "journal_entries": _journal, "daily_summary": _daily_summary,
-    "transactions": _transactions, "spend_notes": _spend_notes, "fx_rates": _fx, "health_quantity": _steps, "health_heart_rate": _heart_rate,
-    "health_sleep": _sleep, "state_of_mind": _mood, "mood_labels": _mood_labels, "cron_results": _crons,
+    "transactions": _transactions, "spend_notes": _spend_notes, "fx_rates": _fx, "health_quantity": _quantity, "health_heart_rate": _heart_rate,
+    "health_sleep": _sleep, "workouts": _workouts, "state_of_mind": _mood, "mood_labels": _mood_labels, "cron_results": _crons,
     "log_digest": _logs, "watchdog_heartbeat": _heartbeat, "power_daily": _power, "weather_daily": _weather,
     "upload_log": _upload_log, "ml_model_status": _ml_model_status, "ml_day_facts": _ml_day_facts,
     "ml_cell_days": _ml_cell_days, "ml_predictions": _ml_predictions, "ml_runs": _ml_runs, "ml_feature_correlations": _ml_correlations,
