@@ -67,6 +67,7 @@ export default function App() {
           <Route path="/system/tools"           element={<Tools />} />
           <Route path="/system/codex"           element={<Codex />} />
           {/* Old addresses */}
+          <Route path="/location/live"   element={<Moved to="/location/now" />} />
           <Route path="/ml"              element={<Moved to="/insights" />} />
           <Route path="/crons"           element={<Moved to="/system/schedule" />} />
           <Route path="/logs"            element={<Moved to="/system/logs" />} />

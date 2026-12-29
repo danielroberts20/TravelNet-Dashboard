@@ -30,20 +30,20 @@ const CSS = `
 .tm-wrap { position: relative; }
 .tm-tip { position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); z-index: 3;
   background: rgba(13,15,20,.92); color: #e8edf8; border: 1px solid #2a3045; border-radius: 5px;
-  padding: 3px 7px; font: 11px var(--mono, monospace); white-space: nowrap; }
+  padding: 3px 7px; font: 12px var(--mono, monospace); white-space: nowrap; }
 .tm-menu { position: absolute; z-index: 4; min-width: 170px; background: #141720; border: 1px solid #2a3045;
   border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 .tm-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; color: #c8cfe0;
   font: 12px var(--sans, sans-serif); padding: 9px 10px; border-radius: 4px; cursor: pointer; min-height: 36px; }
 .tm-menu button:hover:not(:disabled) { background: rgba(61,142,240,.12); color: #e8edf8; }
 .tm-menu button:disabled { color: #5a6480; cursor: default; }
-.tm-menu .tm-menu-head { font: 10px var(--mono, monospace); color: #5a6480; padding: 4px 10px 6px; }
+.tm-menu .tm-menu-head { font: 12px var(--mono, monospace); color: #5a6480; padding: 4px 10px 6px; }
 .tm-layers { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .tm-layers > button, .tm-layers-panel { background: rgba(13,15,20,.9); border: 1px solid #2a3045; border-radius: 6px; color: #c8cfe0; font: 12px var(--sans, sans-serif); }
 .tm-layers > button { padding: 6px 10px; min-height: 34px; cursor: pointer; }
 .tm-layers-panel { padding: 4px 10px; }
 .tm-layers-panel label { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; white-space: nowrap; }
-.tm-cov-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 2px 0; font: 11px var(--mono, monospace); color: #5a6480; }
+.tm-cov-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 2px 0; font: 12px var(--mono, monospace); color: #5a6480; }
 .tm-cov-key span { display: inline-flex; align-items: center; gap: 4px; }
 .tm-cov-key i { width: 11px; height: 11px; border-radius: 2px; }
 .tm-cov-popup { color: #141720; }
@@ -55,8 +55,13 @@ const CSS = `
 @keyframes tm-pulse { 0% { transform: translate(-50%,-50%) scale(1); opacity: .8 } 100% { transform: translate(-50%,-50%) scale(1.9); opacity: 0 } }
 .tm-scrub { display: flex; align-items: center; gap: 10px; padding: 8px 2px 0; }
 .tm-scrub input { flex: 1; accent-color: #3d8ef0; min-height: 32px; }
-.tm-scrub span { font: 11px var(--mono, monospace); color: #5a6480; min-width: 110px; text-align: right; }
+.tm-scrub span { font: 12px var(--mono, monospace); color: #5a6480; min-width: 110px; text-align: right; }
 .maplibregl-popup-content { padding: 10px 12px !important; border-radius: 8px !important; }
+@media (max-width: 899px) {
+  .tm-layers > button, .tm-layers-panel label, .tm-menu button, .tm-scrub input { min-height: 44px; }
+  .tm-wrap .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+}
+@media (pointer: coarse) { .tm-handle::after { content: ''; position: absolute; inset: -14px; border-radius: 50%; } }
 `
 
 const fc = (features) => ({ type: 'FeatureCollection', features })

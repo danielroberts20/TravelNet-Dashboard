@@ -3,20 +3,14 @@
 // places are hidden, not erased. A dry run shows the counts first; Merge only unlocks after a dry run
 // of exactly what is on screen.
 import { useEffect, useMemo, useState } from 'react'
-import { Modal } from '../../components/Modal'
 import TravelMap from '../../components/map/TravelMap'
 import { coverCircle, destination, haversineM, suggestSubRadii } from '../../components/map/geo'
 import { apiFetch } from '../../api'
+import { Button, Check, Field, Sheet } from '../../ui'
 
 const radiusOf = (p) => p.effective_radius_m ?? p.radius_m ?? 500
 const nameOf = (p) => p.label || `Place ${p.id}`
 const errText = (d) => d?.detail?.message ?? (typeof d?.detail === 'string' ? d.detail : null) ?? d?.error ?? 'Failed'
-const input = {
-  background: 'var(--bg)', border: '1px solid var(--border2)', color: 'var(--text-hi)', borderRadius: 5,
-  padding: '7px 9px', fontSize: 13, minHeight: 36, boxSizing: 'border-box',
-}
-const lbl = { display: 'block', fontSize: 11, color: 'var(--text-dim)', margin: '12px 0 4px', fontFamily: 'var(--mono)' }
-
 export function MergeModal({ open, places, onClose, onMerged, showToast }) {
   const [label, setLabel] = useState('')
   const [circle, setCircle] = useState(null)
@@ -67,11 +61,11 @@ export function MergeModal({ open, places, onClose, onMerged, showToast }) {
 
   const s = preview?.summary
   return (
-    <Modal open onClose={busy ? () => {} : onClose} title={`Merge ${places.length} places`} width="760px">
-      <div style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
+    <Sheet title={`Merge ${places.length} places`} onClose={busy ? () => {} : onClose} wide>
+      <p className="tn-foot">
         The white outline is the new place. Drag its centre or edge to fit; the purple circles are the sub-places
         the merged places become.
-      </div>
+      </p>
       <TravelMap
         places={places.map(p => ({ ...p, selected: false }))}
         subPlaces={places.map(p => ({ id: p.id, latitude: p.latitude, longitude: p.longitude, radius_m: radii[p.id], name: nameOf(p) }))}
@@ -83,63 +77,45 @@ export function MergeModal({ open, places, onClose, onMerged, showToast }) {
         fitKey={`merge:${places.map(p => p.id).join(',')}`}
         height="clamp(220px, 36vh, 340px)"
       />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px', gap: 10 }}>
-        <div>
-          <label style={lbl}>New place name</label>
-          <input style={{ ...input, width: '100%' }} value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Summer camp" />
-        </div>
-        <div>
-          <label style={lbl}>Radius (m)</label>
-          <input style={{ ...input, width: '100%' }} type="number" min={25} max={3000} value={Math.round(circle.radius_m)}
-            onChange={e => setCircle(c => ({ ...c, radius_m: Number(e.target.value) || 25 }))} />
-        </div>
+      <div className="tn-fields">
+        <Field label="New place name" value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Summer camp" />
+        <Field label="Radius (m)" type="number" min={25} max={3000} value={Math.round(circle.radius_m)}
+          onChange={e => setCircle(c => ({ ...c, radius_m: Number(e.target.value) || 25 }))} />
       </div>
       {outside.length > 0 && (
-        <div style={{ fontSize: 11, color: 'var(--yellow)', marginTop: 6 }}>
-          ⚠ The centre of {outside.map(c => nameOf(places.find(p => p.id === c.id))).join(', ')} is outside the new radius.
-        </div>
+        <p className="tn-note tn-tone-orange">
+          The centre of {outside.map(c => nameOf(places.find(p => p.id === c.id))).join(', ')} is outside the new radius.
+        </p>
       )}
 
-      <label style={lbl}>Sub-place radius for each merged place (m)</label>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {places.map(p => (
-          <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12 }}>
-            <span style={{ flex: 1, color: 'var(--text-hi)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {nameOf(p)} <span style={{ color: 'var(--text-dim)' }}>· {p.visit_count} visit{p.visit_count === 1 ? '' : 's'} · now {radiusOf(p)} m</span>
-            </span>
-            <input style={{ ...input, width: 90 }} type="number" min={5} max={500} value={radii[p.id] ?? ''}
-              onChange={e => setRadii(r => ({ ...r, [p.id]: Number(e.target.value) || 5 }))} />
-          </div>
-        ))}
-      </div>
+      <p className="tn-note">Sub-place radius for each merged place (m)</p>
+      {places.map(p => (
+        <Field key={p.id} type="number" min={5} max={500} value={radii[p.id] ?? ''}
+          label={`${nameOf(p)} · ${p.visit_count} visit${p.visit_count === 1 ? '' : 's'} · now ${radiusOf(p)} m`}
+          onChange={e => setRadii(r => ({ ...r, [p.id]: Number(e.target.value) || 5 }))} />
+      ))}
 
       {s && previewed && (
-        <div style={{ marginTop: 14, border: '1px solid var(--border2)', borderRadius: 6, padding: '10px 12px', fontSize: 12, lineHeight: 1.6 }}>
-          <div style={{ color: 'var(--text-hi)', fontWeight: 600 }}>Dry run</div>
-          <div>{s.places_merged} places become {s.sub_places_created} sub-places; {s.sub_places_moved} existing sub-place{s.sub_places_moved === 1 ? '' : 's'} move across.</div>
-          <div>{s.visits_before} visits become {s.visits_after} visits of the new place (back-to-back visits are joined).</div>
-          {s.open_visit && <div>You are there now: the open visit carries over.</div>}
-          <div style={{ color: 'var(--text-dim)' }}>The old places are hidden and their visits marked as replaced; nothing is erased.</div>
+        <div className="tn-item">
+          <p className="tn-headline">Dry run</p>
+          <p>{s.places_merged} places become {s.sub_places_created} sub-places; {s.sub_places_moved} existing sub-place{s.sub_places_moved === 1 ? '' : 's'} move across.</p>
+          <p>{s.visits_before} visits become {s.visits_after} visits of the new place (back-to-back visits are joined).</p>
+          {s.open_visit && <p>You are there now: the open visit carries over.</p>}
+          <p className="tn-foot">The old places are hidden and their visits marked as replaced; nothing is erased.</p>
         </div>
       )}
-      {error && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 10 }}>✗ {error}</div>}
+      {error && <p className="tn-note tn-tone-red" role="alert">{error}</p>}
 
-      {previewed && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 12, fontSize: 13, cursor: 'pointer' }}>
-          <input type="checkbox" checked={understood} onChange={e => setUnderstood(e.target.checked)} style={{ marginTop: 3 }} />
-          <span>Merge these places. There is no undo button yet.</span>
-        </label>
-      )}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
-        <button className="btn btn-ghost" onClick={onClose} disabled={busy} style={{ minHeight: 40 }}>Cancel</button>
-        <button className="btn" onClick={() => send(true)} disabled={busy || !label.trim()} style={{ minHeight: 40 }}>
+      {previewed && <Check label="Merge these places. There is no undo button yet." checked={understood} onChange={setUnderstood} />}
+      <div className="tn-actions">
+        <Button kind="tinted" onClick={() => send(true)} disabled={busy || !label.trim()}>
           {busy && !previewed ? 'Checking…' : previewed ? 'Dry run again' : 'Dry run'}
-        </button>
-        <button className="btn btn-primary" onClick={() => send(false)} disabled={busy || !previewed || !understood}
-          style={{ minHeight: 40, opacity: previewed && understood ? 1 : 0.5 }}>
+        </Button>
+        <Button onClick={() => send(false)} disabled={busy || !previewed || !understood}>
           {busy && previewed ? 'Merging…' : 'Merge'}
-        </button>
+        </Button>
+        <Button kind="plain" onClick={onClose} disabled={busy}>Cancel</Button>
       </div>
-    </Modal>
+    </Sheet>
   )
 }

@@ -1,5 +1,6 @@
 // Shared parts of the new design. Pages import from here and keep no styles of their own.
-import { Link } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Link, NavLink } from 'react-router-dom'
 import Icon from './icons'
 import './ui.css'
 
@@ -78,9 +79,60 @@ const Choice = ({ className, label, options, value, onChange }) => (
 export const Segmented = (props) => <Choice className="tn-segmented" {...props} />
 export const Chips = (props) => <Choice className="tn-chips" {...props} />
 
-export const Field = ({ label, ...rest }) => (
-  <label className="tn-field">{label}<input type="text" {...rest} /></label>
+// `as` is 'input' (default), 'textarea' or 'select' (give a select its options as children).
+export const Field = ({ label, as: Tag = 'input', ...rest }) => (
+  <label className="tn-field">{label}<Tag {...(Tag === 'input' ? { type: 'text' } : {})} {...rest} /></label>
 )
+
+export const Check = ({ label, checked, onChange, ...rest }) => (
+  <label className="tn-check">
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} {...rest} />
+    {label}
+  </label>
+)
+
+// Filters that can be on together. `options` are [{ key, label }]; `on` is a Set of keys.
+export const Toggles = ({ label, options, on, onToggle }) => (
+  <div className="tn-chips" role="group" aria-label={label}>
+    {options.map((o) => (
+      <button key={o.key} type="button" aria-pressed={on.has(o.key)} onClick={() => onToggle(o.key)}>{o.label}</button>
+    ))}
+  </div>
+)
+
+// The sections of one destination: links, so each has its own address.
+export const SectionTabs = ({ label, tabs }) => (
+  <nav className="tn-chips tn-tabs" aria-label={label}>
+    {tabs.map((t) => (
+      <NavLink key={t.to} to={t.to} end>
+        {t.label}
+        {t.badge > 0 && <span className="tn-badge">{t.badge}</span>}
+      </NavLink>
+    ))}
+  </nav>
+)
+
+// A dialog over the page: from the bottom on a phone, in the middle on a desktop. Escape or a tap outside closes it.
+export const Sheet = ({ title, onClose, wide, children }) => {
+  const ref = useRef(null)
+  useEffect(() => {
+    const d = ref.current
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog ref={ref} className={wide ? 'tn-sheet tn-sheet-wide' : 'tn-sheet'} aria-label={title}
+      onCancel={(e) => { e.preventDefault(); onClose() }} onClick={(e) => { if (e.target === ref.current) onClose() }}>
+      <div className="tn-sheet-body">
+        <div className="tn-card-head">
+          <h2 className="tn-title-2">{title}</h2>
+          <Button kind="plain" onClick={onClose}>Close</Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
 
 export const Switch = ({ label, checked, onChange }) => (
   <div className="tn-switch-row">
@@ -124,9 +176,13 @@ export const Insight = ({ sentence, picture, sure, howSure }) => (
   </Card>
 )
 
-export const StatusLine = ({ tone = 'green', children }) => (
-  <p className={`tn-status-line tn-tone-${tone}`}><span className="tn-dot" />{children}</p>
-)
+// `to` makes the whole line a link, for a line that reports a problem.
+export const StatusLine = ({ tone = 'green', to, children }) => {
+  const line = <><span className="tn-dot" />{children}</>
+  return to
+    ? <Link to={to} className={`tn-status-line tn-status-link tn-tone-${tone}`}>{line}<Icon name="chevron" size={16} className="tn-chevron" /></Link>
+    : <p className={`tn-status-line tn-tone-${tone}`}>{line}</p>
+}
 
 export const Skeleton = ({ width = '100%' }) => <div className="tn-skeleton" style={{ width }} />
 

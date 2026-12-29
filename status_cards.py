@@ -240,6 +240,96 @@ def where(country, tz, places):
     return _card(OK, country["country"], (f"at {here} · " if here else "") + " · ".join(bits))
 
 
+# ── Location pages: Now and Places ───────────────────────────────────────────
+
+def location_line(s, now):
+    """The one line at the top of Now and Places: quiet when the data is arriving, a link to the problem when not."""
+    latest = s.get("latest")
+    fix = last_fix(latest, now)["status"]
+    today = (s.get("points_today") or {}).get("total") or 0
+    backlog = s.get("geocode_backlog") or 0
+    problems = []
+    if not latest:
+        problems.append((UNKNOWN, "No location fixes yet"))
+    elif fix in (WARN, BAD):
+        problems.append((fix, f"No location since {_ago(latest.get('timestamp'), now)}"))
+    elif fixes_today(s.get("points_today"), s.get("source_mix_7d"), now)["status"] == WARN:
+        problems.append((WARN, "No fixes yet today"))
+    geo = geocode(backlog)["status"]
+    if geo != OK:
+        problems.append((geo, f"{_plural(backlog, 'place')} waiting for an address"))
+    if not problems:
+        battery = latest.get("battery")
+        charge = "" if battery is None else f", battery {_round(battery)}%"
+        return {"status": OK, "text": f"Up to date. Last fix {_ago(latest.get('timestamp'), now)}{charge}, {today:,} today",
+                "link": None}
+    problems.sort(key=lambda p: -_RANK[p[0]])          # the sort is stable, so the fix comes first among equals
+    status, text = problems[0]
+    if len(problems) > 1:
+        text += f", and {len(problems) - 1} more"
+    return {"status": status, "text": text, "link": "/location/quality"}
+
+
+def _moment(ts):
+    """The contract's form of a moment, "2026-12-06T05:00:00Z", or None."""
+    t = _epoch(ts)
+    return None if t is None else datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _tile(key, label, value, note=None, since=None):
+    return {"key": key, "label": label, "value": value, "note": note or None, "since": since}
+
+
+def location_now(s, now):
+    """The line, the three figures under the live map and how many questions wait in Review."""
+    distance, country, places = s.get("distance_km") or {}, s.get("country"), s.get("places") or {}
+    here = places.get("current")
+    tz = (s.get("timezone") or {}).get("to_tz")
+    return {
+        "line": location_line(s, now),
+        "tiles": [
+            _tile("distance", "Distance today", f"{_number(distance.get('today') or 0)} km",
+                  f"{_number(distance.get('week') or 0)} km in {distance.get('days') or 7} days"),
+            _tile("country", "Days in country", str(country["days"] + 1) if country else "—",
+                  " · ".join(x for x in (country["country"], tz) if x) if country else None),
+            _tile("place", "Current place", (here.get("label") or "Unnamed place") if here else "Between places",
+                  since=_moment(here.get("arrived_at")) if here else None),
+        ],
+        "review_count": (s.get("queue") or {}).get("total") or 0,
+    }
+
+
+# What each place type from the model is called (ml/location place types in TravelNet).
+PLACE_FAMILIES = {
+    "sleep": "Sleep", "food": "Food and drink", "shopping": "Shopping", "transport": "Transport",
+    "outdoors": "Outdoors and exercise", "culture": "Culture", "work": "Work", "social": "Seeing people",
+    "other": "Something else", "unknown": "Unknown",
+}
+
+
+def place_type(row):
+    """One place's type, saying whether you confirmed it or the model guessed."""
+    confirmed = row.get("source") == "label"
+    confidence = row.get("confidence")
+    sure = "Confirmed by you" if confirmed else "Guess" if confidence is None else f"Guess, {_round(confidence * 100)}% sure"
+    return {"place_id": row["id"], "label": PLACE_FAMILIES.get(row["family"], _words(row["family"])), "sure": sure,
+            "confirmed": confirmed}
+
+
+def location_places(s, types, now):
+    """The line, the counts above the list and each place's type."""
+    places = s.get("places") or {}
+    parts = [_plural(places.get("known") or 0, "place"), f"{places.get('visited_30d') or 0} visited in 30 days"]
+    if places.get("unnamed"):
+        parts.append(f"{places['unnamed']} unnamed")
+    return {
+        "line": location_line(s, now),
+        "summary": " · ".join(parts),
+        "types": [place_type(r) for r in types or []],
+        "review_count": (s.get("queue") or {}).get("total") or 0,
+    }
+
+
 # ── Health ───────────────────────────────────────────────────────────────────
 
 def health_sync(latest, now):
@@ -315,7 +405,7 @@ def finance_cards(s, backups, now):
 
 def location_cards(s, now):
     return [
-        _place("fix", "Last fix", last_fix(s.get("latest"), now), "/location/live"),
+        _place("fix", "Last fix", last_fix(s.get("latest"), now), "/location/now"),
         _place("points", "Fixes today", fixes_today(s.get("points_today"), s.get("source_mix_7d"), now),
                "/location/quality"),
         _place("where", "Where", where(s.get("country"), s.get("timezone"), s.get("places")), "/location/trips"),

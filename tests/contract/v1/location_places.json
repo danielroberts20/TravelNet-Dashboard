@@ -1,0 +1,19 @@
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "line": {
+    "link": "/location/quality",
+    "status": "warn",
+    "text": "5 places waiting for an address"
+  },
+  "review_count": 0,
+  "summary": "40 places · 6 visited in 30 days · 2 unnamed",
+  "types": [
+    {
+      "confirmed": false,
+      "label": "Food and drink",
+      "place_id": 7,
+      "sure": "Guess, 60% sure"
+    }
+  ],
+  "unavailable": []
+}

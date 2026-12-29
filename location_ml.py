@@ -221,6 +221,15 @@ def _hours(totals: dict) -> dict:
     return {family: round(minutes / 60, 1) for family, minutes in totals.items()}
 
 
+def current_place_types(conn) -> list[dict]:
+    """The type of each place that is still shown: what it is, how sure, and whether it came from your answer."""
+    return [dict(r) for r in conn.execute(
+        "SELECT t.known_place_id AS id, k.label AS name, t.family, t.confidence, t.source FROM ml_place_types t "
+        "JOIN known_places k ON k.id = t.known_place_id "
+        "WHERE t.valid_to IS NULL AND k.merged_into IS NULL AND k.deleted_at IS NULL "
+        "ORDER BY t.family, k.label COLLATE NOCASE")]
+
+
 def build_place_types(conn, table_exists) -> dict:
     """Each place's type, and the time at stops by type for the latest weeks and for each leg."""
     out = {"status": None, "places": [], "weeks": [], "legs": [], "grouping": None}
@@ -238,11 +247,7 @@ def build_place_types(conn, table_exists) -> dict:
             place = merged[place]
         return place
 
-    out["places"] = [dict(r) for r in conn.execute(
-        "SELECT t.known_place_id AS id, k.label AS name, t.family, t.confidence, t.source FROM ml_place_types t "
-        "JOIN known_places k ON k.id = t.known_place_id "
-        "WHERE t.valid_to IS NULL AND k.merged_into IS NULL AND k.deleted_at IS NULL "
-        "ORDER BY t.family, k.label COLLATE NOCASE")]
+    out["places"] = current_place_types(conn)
     family = {p["id"]: p["family"] for p in out["places"]}
 
     periods = conn.execute("SELECT name, start_date, end_date FROM periods ORDER BY start_date").fetchall() \

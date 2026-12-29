@@ -20,10 +20,11 @@ import api_v1
 import finance_hub
 import health_hub
 import location_hub
+import location_ml
 from conftest import signed_in
 
 CONTRACT = Path(__file__).parent / "contract" / "v1"
-ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards")
+ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -46,7 +47,9 @@ LOCATION = {
     "source_mix_7d": {"shortcuts": 12, "overland": 9000},
     "country": {"country": "Iceland", "days": 3},
     "timezone": {"to_tz": "Atlantic/Reykjavik"},
-    "places": {"current": {"label": "Harbour Hostel"}, "unnamed": 2, "known": 40},
+    "places": {"current": {"label": "Harbour Hostel", "arrived_at": "2026-01-15T09:30:00Z"}, "unnamed": 2, "known": 40,
+               "visited_30d": 6},
+    "distance_km": {"today": 3.2, "week": 41.5, "days": 7},
     "geocode_backlog": 5,
     "queue": {"total": 0, "kinds": {}},
 }
@@ -95,6 +98,10 @@ def ask(tmp_path, monkeypatch):
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE log_digest (ts TEXT, level TEXT, message TEXT)")
     db.execute("INSERT INTO log_digest VALUES ('2026-01-15T08:00:00Z', 'ERROR', 'invented')")
+    db.execute("CREATE TABLE known_places (id INTEGER, label TEXT, merged_into INTEGER, deleted_at TEXT)")
+    db.execute("CREATE TABLE ml_place_types (known_place_id INTEGER, family TEXT, confidence REAL, source TEXT, valid_to TEXT)")
+    db.execute("INSERT INTO known_places VALUES (7, 'Invented Bakery', NULL, NULL)")
+    db.execute("INSERT INTO ml_place_types VALUES (7, 'food', 0.6, 'model', NULL)")
     db.commit()
     db.close()
     monkeypatch.setattr(dashboard, "DB_PATH", str(path))
@@ -135,6 +142,21 @@ def _check_card(card, extra=()):
 def _check_shape(route, answer):
     datetime.strptime(answer["generated_at"], "%Y-%m-%dT%H:%M:%SZ")
     assert all(isinstance(name, str) for name in answer["unavailable"])
+    if route in ("location_now", "location_places"):
+        line = answer["line"]
+        assert line["status"] in STATUSES and line["text"] and (line["link"] is None) == (line["status"] == "ok")
+        assert isinstance(answer["review_count"], int)
+        if route == "location_now":
+            assert set(answer) == {"generated_at", "unavailable", "line", "tiles", "review_count"}
+            assert [t["key"] for t in answer["tiles"]] == ["distance", "country", "place"]
+            for tile in answer["tiles"]:
+                assert set(tile) == {"key", "label", "value", "note", "since"} and tile["value"]
+                assert tile["since"] is None or datetime.strptime(tile["since"], "%Y-%m-%dT%H:%M:%SZ")
+        else:
+            assert set(answer) == {"generated_at", "unavailable", "line", "summary", "types", "review_count"}
+            for kind in answer["types"]:
+                assert set(kind) == {"place_id", "label", "sure", "confirmed"} and isinstance(kind["confirmed"], bool)
+        return
     if route != "overview_cards":
         assert set(answer) == {"generated_at", "unavailable", "cards"}
         for card in answer["cards"]:
@@ -192,3 +214,12 @@ def test_a_summary_that_cannot_be_read(ask, monkeypatch):
 @pytest.mark.parametrize("route", ROUTES)
 def test_the_routes_need_a_sign_in(route):
     assert dashboard.app.test_client().get("/api/v1/" + route.replace("_", "/")).status_code == 401
+
+
+def test_places_page_still_answers_without_the_place_types(ask, monkeypatch):
+    def broken(_conn):
+        raise sqlite3.OperationalError("no such column")
+
+    monkeypatch.setattr(location_ml, "current_place_types", broken)
+    answer = ask("location_places")
+    assert answer["types"] == [] and answer["unavailable"] == ["place_types"]

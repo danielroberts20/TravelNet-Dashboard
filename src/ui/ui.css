@@ -124,12 +124,13 @@ a.tn-row { color: inherit; text-decoration: none; }
 
 /* Form parts */
 .tn-ui .tn-field { display: block; font-size: var(--tn-footnote); color: var(--tn-text-2); margin: var(--tn-3) 0 0; }
-.tn-ui .tn-field input {
+.tn-ui .tn-field input, .tn-ui .tn-field textarea, .tn-ui .tn-field select {
   display: block; width: 100%; min-height: var(--tn-touch); margin-top: var(--tn-1); padding: 0 var(--tn-3);
   font-family: var(--tn-font); font-size: var(--tn-body); color: var(--tn-text);
   background: var(--tn-surface-2); border: 1px solid transparent; border-radius: var(--tn-radius-control);
 }
-.tn-ui .tn-field input:focus { border-color: var(--tn-blue); }
+.tn-ui .tn-field textarea { padding: var(--tn-2) var(--tn-3); resize: vertical; }
+.tn-ui .tn-field input:focus, .tn-ui .tn-field textarea:focus, .tn-ui .tn-field select:focus { border-color: var(--tn-blue); }
 .tn-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--tn-3); min-height: var(--tn-touch); margin-top: var(--tn-3); }
 .tn-ui .tn-switch { width: 64px; height: var(--tn-touch); border: 0; background: none; display: grid; place-items: center; }
 .tn-switch span { position: relative; width: 56px; height: 32px; border-radius: 999px; background: var(--tn-surface-2); transition: background .2s; }
@@ -165,6 +166,76 @@ a.tn-row { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .tn-ui * { animation: none !important; transition: none !important; } }
 .tn-empty { text-align: center; padding: var(--tn-5) var(--tn-4); }
 
+/* Section tabs: links that look like the chips */
+.tn-tabs a {
+  flex: none; display: inline-flex; align-items: center; gap: var(--tn-2); min-height: var(--tn-touch); padding: 0 16px;
+  border-radius: var(--tn-radius-control); background: var(--tn-surface); color: var(--tn-text); text-decoration: none;
+  font-size: var(--tn-subhead);
+}
+.tn-tabs a[aria-current="page"] { background: var(--tn-action); color: #fff; font-weight: 600; }
+.tn-badge { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--tn-danger); color: #fff; font-size: var(--tn-caption); font-weight: 600; text-align: center; }
+.tn-status-link { min-height: var(--tn-touch); color: var(--tn-text); text-decoration: none; }
+
+/* A column of blocks down the whole page */
+.tn-page { display: flex; flex-direction: column; gap: var(--tn-3); min-width: 0; }
+.tn-card-flush { padding: var(--tn-2); }
+.tn-card-flush > .tn-pad { padding: var(--tn-2) var(--tn-2) 0; }
+.tn-card-flush .tn-legend { padding: 0 0 var(--tn-2); }
+.tn-stat .tn-num { overflow-wrap: anywhere; }
+.tn-stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .tn-stats-3 { grid-template-columns: repeat(3, 1fr); }
+  .tn-stats-3 > :last-child:nth-child(odd) { grid-column: auto; }
+}
+
+/* A list beside the thing picked from it. A phone shows one or the other. */
+.tn-split { display: grid; gap: var(--tn-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.tn-split.tn-split-picked > :first-child, .tn-split:not(.tn-split-picked) > :last-child, .tn-ui .tn-split .tn-back { display: none; }
+.tn-split.tn-split-picked .tn-back { display: inline-block; }
+@media (min-width: 900px) {
+  .tn-split { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .tn-split.tn-split-picked > :first-child, .tn-split:not(.tn-split-picked) > :last-child { display: flex; }
+  .tn-split.tn-split-picked .tn-back { display: none; }
+}
+.tn-scroll { max-height: 640px; overflow-y: auto; }
+
+/* Rows that can be ticked: the box is beside the row, not inside it */
+.tn-pick { display: flex; align-items: center; gap: var(--tn-1); }
+.tn-pick > .tn-row { flex: 1; min-width: 0; }
+.tn-pick-on { background: color-mix(in srgb, var(--tn-blue) 12%, transparent); }
+.tn-pick > label { display: grid; place-items: center; flex: none; width: var(--tn-touch); height: var(--tn-touch); cursor: pointer; }
+.tn-rows input[type="checkbox"], .tn-check input { width: 22px; height: 22px; accent-color: var(--tn-action); }
+.tn-check { display: flex; align-items: center; gap: var(--tn-3); min-height: var(--tn-touch); margin: var(--tn-2) 0 0; cursor: pointer; font-size: var(--tn-subhead); color: var(--tn-text); text-transform: none; letter-spacing: normal; }
+.tn-row-sub { overflow-wrap: anywhere; }
+.tn-item { padding: var(--tn-3) 0; }
+.tn-item + .tn-item { border-top: 1px solid var(--tn-separator); }
+.tn-item .tn-actions { margin-top: var(--tn-1); gap: var(--tn-1); }
+.tn-item .tn-actions .tn-btn { padding: 0 12px; font-size: var(--tn-subhead); }
+
+/* Small controls that sit in a line */
+.tn-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--tn-2); margin-top: var(--tn-3); }
+.tn-toolbar > .tn-field { flex: 1; min-width: 140px; margin: 0; }
+.tn-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0 var(--tn-3); }
+.tn-ui .tn-range { flex: 1; min-width: 140px; min-height: var(--tn-touch); accent-color: var(--tn-action); }
+.tn-legend { display: flex; flex-wrap: wrap; gap: var(--tn-1) var(--tn-3); padding-top: var(--tn-2); font-size: var(--tn-caption); color: var(--tn-text-2); }
+.tn-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: var(--tn-1); background: var(--tone); }
+.tn-title-2 a, .tn-foot a { color: var(--tn-blue-text); }
+.tn-note { font-size: var(--tn-subhead); margin-top: var(--tn-3); color: var(--tone-text, var(--tn-text-2)); }
+
+/* The map inside a card follows the card's type and colours */
+.tn-ui .tm-scrub span, .tn-ui .tm-cov-key { font-family: var(--tn-font); font-size: var(--tn-caption); color: var(--tn-text-2); }
+
+/* Dialog */
+.tn-sheet {
+  width: min(520px, 100%); max-width: 100%; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0;
+  border-radius: var(--tn-radius-card) var(--tn-radius-card) 0 0; background: var(--tn-surface); color: var(--tn-text);
+}
+.tn-sheet::backdrop { background: rgb(0 0 0 / .5); }
+.tn-sheet-body { padding: var(--tn-4) var(--tn-4) calc(var(--tn-5) + env(safe-area-inset-bottom, 0px)); }
+.tn-sheet-wide { width: min(780px, 100%); }
+@media (min-width: 900px) { .tn-sheet { margin: auto; border-radius: var(--tn-radius-card); } }
+.tn-sheet .tn-field input, .tn-sheet .tn-field textarea, .tn-sheet .tn-field select { background: var(--tn-surface-2); }
+
 /* Phone bottom bar. A desktop gets the sidebar instead (a later step). */
 .tn-tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr);
@@ -179,3 +250,10 @@ a.tn-row { color: inherit; text-decoration: none; }
 }
 .tn-ui .tn-tabbar button[aria-current="page"] { color: var(--tn-blue-text); font-weight: 600; }
 @media (min-width: 900px) { .tn-tabbar { display: none; } .tn-screen { padding: var(--tn-6) var(--tn-6) var(--tn-6); } }
+
+/* Chips on a card need their own shade; selects and dates need to be drawn by us to reach the touch height */
+.tn-ui .tn-card .tn-chips button[aria-pressed="false"] { background: var(--tn-surface-2); }
+.tn-ui .tn-field select { -webkit-appearance: menulist-button; }
+.tn-ui .tn-field input[type="date"] { -webkit-appearance: none; display: flex; align-items: center; }
+.tn-ui .tn-field input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.tn-facts a { display: inline-block; min-height: var(--tn-touch); line-height: var(--tn-touch); margin: -12px 0; color: var(--tn-blue-text); }
