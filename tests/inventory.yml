@@ -51,6 +51,7 @@ addresses:
   - /insights/connections
   - /insights/models
   - /system
+  - /system/status
   - /system/schedule
   - /system/logs
   - /system/backups
@@ -79,7 +80,10 @@ not_called:
   - GET /api/ml/models
   - POST /api/places/<int:place_id>/restore
   - POST /api/review-queue/rules/preview
-  # The Overview's counts now come inside /api/v1/overview/cards
+  # Today gets these inside /api/v1/today and /api/v1/today/brief; the old routes stay for other clients
+  - GET /api/trevor/brief
+  - GET /api/trevor/triage
+  - GET /api/v1/overview/cards
   # The inbox gets its counts inside /api/v1/review
   - GET /api/review-queue/counts
 
@@ -123,19 +127,18 @@ features:
 
   # Overview
   - page: Today
-    name: Brief, failures explained, needs attention, domain cards, Ask Trevor to explain
-    routes: [GET /api/overview, GET /api/trevor/brief, GET /api/trevor/triage, POST /api/trevor/explain,
-             GET /api/v1/overview/cards]
-    marks: [NeedsAttention, DomainCards, TrevorBriefCard, TriageCard, ExplainRow]
-  - page: Today
+    name: Brief, failures explained, needs attention, the day so far in each area, data status, Ask Trevor to explain
+    routes: [GET /api/v1/today, GET /api/v1/today/brief, POST /api/trevor/explain]
+    marks: [Attention, AreaCard, BriefCard, FailuresCard, Explain]
+  - page: System, Status
     name: Watchdog, server status, CPU, memory, disks, temperatures, OpenAI credit with balance updates
-    routes: [GET /api/watchdog/status, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
+    routes: [GET /api/overview, GET /api/backups, GET /api/watchdog/status, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
     marks: [WatchdogCard, temperature]
-  - page: Today
+  - page: System, Status
     name: Database tables and recent log events
     routes: [GET /api/overview]
     marks: ["/db/table/"]
-  - page: Today, Compute PC
+  - page: System, Status, Compute PC
     name: State, wake, keep on for, end lease, shut down, progress, power guard
     routes: [GET /api/compute/state, POST /api/compute/wake, POST /api/compute/lease, DELETE /api/compute/lease,
              POST /api/compute/shutdown]

@@ -522,7 +522,7 @@ def attention(*, counts=None, watchdog=None, status=None, backups=None, logs=Non
     checks = (watchdog or {}).get("checks") or {}
     failing = sorted(k for k, v in checks.items() if v.get("ok") is False)
     if failing:
-        add("watchdog", BAD, f"Watchdog: {_plural(len(failing), 'check')} failing ({', '.join(failing)})", "#watchdog")
+        add("watchdog", BAD, f"Watchdog: {_plural(len(failing), 'check')} failing ({', '.join(failing)})", "/system/status")
 
     if backups is not None:
         local = backups.get("local") or {}

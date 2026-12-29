@@ -35,6 +35,7 @@ export default function System() {
         </Card>
         <div className="tn-stack">
           <div className="tn-card tn-rows">
+            <Row icon="shield" tone="green" title="Server status" sub="Watchdog, load, Compute PC, usage and backups" to="/system/status" />
             <Row icon="calendar" tone="blue" title="Schedule" sub="Jobs and the log digest" to="/system/schedule" />
             <Row icon="list" tone="indigo" title="Logs" to="/system/logs" />
             <Row icon="save" tone="green" title="Backups" sub="Status and restore" to="/system/backups" />

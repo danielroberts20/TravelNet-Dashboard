@@ -3151,9 +3151,37 @@ def _watchdog_json():
     return requests.get(f"http://{WATCHDOG_IP}:9001/status", timeout=5).json()
 
 
+def _trevor_json(path, params):
+    """Trevor's parsed answer; raises when it cannot be reached or refuses."""
+    resp = requests.get(f"{TREVOR_URL}{path}", headers=trevor_headers(), params=params, timeout=8)
+    if not resp.ok:
+        raise RuntimeError(f"Trevor answered {resp.status_code} for {path}")
+    return resp.json()
+
+
+def _server_checks():
+    """What could be wrong with the machine: how full the disks are, drive health and temperatures."""
+    disks = {"SSD": _disk_pct("/data"), "HDD": _disk_pct("/data/backups")}
+    smart = None
+    try:
+        with open(SMART_DATA_PATH) as f:
+            smart = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return {"disks": disks, "smart": smart, "temps": _read_system_health()["temps"]}
+
+
+def _disk_pct(path):
+    try:
+        usage = shutil.disk_usage(path)
+    except OSError:
+        return None
+    return round(usage.used / usage.total * 100, 1)
+
+
 # The versioned routes, in api_v1.py (its docstring holds their rules).
 api_v1.register(app, get_db=get_db, table_exists=table_exists, login_required=login_required,
-                travelnet=_travelnet_json, watchdog=_watchdog_json)
+                travelnet=_travelnet_json, watchdog=_watchdog_json, server_checks=_server_checks, trevor=_trevor_json)
 
 
 @app.route("/api/photos/<int:photo_id>/<kind>")

@@ -1,4 +1,4 @@
-// Pure helpers for the OpenAI credit card on the Overview page (kept free of React so node:test can run them).
+// Pure helpers for the OpenAI credit card on the Status page (kept free of React so node:test can run them).
 
 const usd = (n) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toFixed(2)
 

@@ -2,7 +2,7 @@
   "attention": [
     {
       "key": "watchdog",
-      "link": "#watchdog",
+      "link": "/system/status",
       "severity": "bad",
       "text": "Watchdog: 1 check failing (api)"
     },

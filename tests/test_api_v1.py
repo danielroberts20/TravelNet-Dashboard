@@ -26,7 +26,7 @@ from conftest import signed_in
 CONTRACT = Path(__file__).parent / "contract" / "v1"
 ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "location_now", "location_places", "location_trips",
           "location_patterns", "insights_findings", "insights_connections", "insights_models", "review", "review_groups",
-          "review_recent", "review_rules", "review_auto", "review_items_1_history")
+          "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief")
 STATUSES = {"ok", "warn", "bad", "unknown"}
 NOW = datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -75,6 +75,15 @@ TRAVELNET = {
     "/upload/review-queue/counts": {"finance": {"total": 2}, "location": {"total": 0}, "health": {"total": 1}},
 }
 WATCHDOG = {"checks": {"internet": {"ok": True}, "api": {"ok": False}}}
+SERVER = {"disks": {"SSD": 41.0, "HDD": 91.4}, "smart": {"ssd": {"health": "PASSED"}}, "temps": {"cpu": 52.0}}
+TRAVELNET["/metadata/openai-budget"] = {"configured": True, "low": True, "remaining": 1.5}
+TREVOR = {
+    "/insights/brief/latest": {"paused": False, "insight": {"subject": "2026-01-14", "created_at": "2026-01-15T07:00:00Z",
+        "brief": {"headline": "An invented quiet day.", "highlight": "A long walk.", "items": [
+            {"text": "Slept 5h 30m.", "fact": "sleep_hours"}, {"text": "One item needs you.", "fact": "needs_you"}]}}},
+    "/insights/explain/recent": {"items": [{"id": 4, "created_at": "2026-01-14T06:00:00Z", "explanation": {
+        "summary": "The invented job failed. It will run again tonight.", "reasons": [{"text": "A timeout."}]}}]},
+}
 
 
 def _card(item_id, domain, kind, **extra):
@@ -150,6 +159,11 @@ def ask(tmp_path, monkeypatch):
     db.execute("CREATE TABLE log_digest (ts TEXT, level TEXT, message TEXT)")
     db.execute("INSERT INTO log_digest VALUES ('2026-01-15T08:00:00Z', 'ERROR', 'invented')")
     db.execute("CREATE TABLE known_places (id INTEGER, label TEXT, merged_into INTEGER, deleted_at TEXT)")
+    db.execute("CREATE TABLE transactions (timestamp TEXT, amount_gbp REAL, is_internal INTEGER, state TEXT)")
+    db.executemany("INSERT INTO transactions VALUES (?, ?, 0, NULL)",
+                   [("2026-01-15T09:00:00Z", -12.5), ("2026-01-12T09:00:00Z", -40.0), ("2025-12-01T09:00:00Z", -99.0)])
+    db.execute("CREATE TABLE api_usage (service TEXT, count INTEGER, month TEXT)")
+    db.execute("INSERT INTO api_usage VALUES ('exchangerate.host', 90, '2026-01')")
     db.execute("CREATE TABLE ml_place_types (known_place_id INTEGER, family TEXT, confidence REAL, source TEXT, valid_to TEXT)")
     db.execute("INSERT INTO known_places VALUES (7, 'Invented Bakery', NULL, NULL)")
     db.execute("INSERT INTO ml_place_types VALUES (7, 'food', 0.6, 'model', NULL)")
@@ -181,16 +195,25 @@ def ask(tmp_path, monkeypatch):
     monkeypatch.setattr(dashboard, "WATCHDOG_IP", "watchdog.test")
     monkeypatch.setattr(api_v1, "datetime", _Fixed)
     monkeypatch.setattr(api_v1, "BACKUPS_KEPT_SECONDS", 0)
+    monkeypatch.setattr(api_v1, "BUDGET_KEPT_SECONDS", 0)
+    # The route holds on to the function it was given, so what that function reads is what is faked.
+    monkeypatch.setattr(dashboard, "_disk_pct", lambda path: SERVER["disks"]["HDD" if "backups" in path else "SSD"])
+    monkeypatch.setattr(dashboard, "_read_system_health", lambda: {"temps": SERVER["temps"]})
+    smart = tmp_path / "smart.json"
+    smart.write_text(json.dumps(SERVER["smart"]))
+    monkeypatch.setattr(dashboard, "SMART_DATA_PATH", str(smart))
     client = dashboard.app.test_client()
     client.set_cookie(dashboard.COOKIE_NAME, signed_in())
 
-    def run(route, travelnet=TRAVELNET, summaries=(FINANCE, LOCATION, HEALTH), watchdog=WATCHDOG):
+    def run(route, travelnet=TRAVELNET, summaries=(FINANCE, LOCATION, HEALTH), watchdog=WATCHDOG, trevor=TREVOR):
         for module, summary in zip((finance_hub, location_hub, health_hub), summaries):
             monkeypatch.setattr(module, "build_summary", lambda *a, _s=summary: _s)
 
         def get(url, **kw):
             if url.startswith("http://watchdog.test"):
                 return _Answer(watchdog)
+            if url.startswith(dashboard.TREVOR_URL):
+                return _Answer(trevor[url[len(dashboard.TREVOR_URL):]])
             return _Answer(travelnet[url[len(dashboard.FASTAPI_URL):]])      # KeyError stands for "unreachable"
 
         monkeypatch.setattr(dashboard.requests, "get", get)
@@ -283,6 +306,17 @@ def _check_shape(route, answer):
             for kind in answer["types"]:
                 assert set(kind) == {"place_id", "label", "sure", "confirmed"} and isinstance(kind["confirmed"], bool)
         return
+    if route == "today":
+        assert set(answer) == {"generated_at", "unavailable", "date", "timezone", "attention", "attention_line", "areas"}
+        assert [a["key"] for a in answer["areas"]] == ["finance", "location", "health"]
+        for area in answer["areas"]:
+            assert set(area) == {"key", "title", "link", "status", "lines", "check", "figures"}
+            for figure in area["figures"]:
+                assert set(figure) == {"key", "label", "value", "note", "since"} and isinstance(figure["value"], str)
+        return
+    if route == "today_brief":
+        assert set(answer) == {"generated_at", "unavailable", "brief", "brief_note", "failures"}
+        return
     if route != "overview_cards":
         assert set(answer) == {"generated_at", "unavailable", "cards"}
         for card in answer["cards"]:
@@ -349,3 +383,22 @@ def test_places_page_still_answers_without_the_place_types(ask, monkeypatch):
     monkeypatch.setattr(location_ml, "current_place_types", broken)
     answer = ask("location_places")
     assert answer["types"] == [] and answer["unavailable"] == ["place_types"]
+
+
+def test_today_reports_server_trouble_on_one_line_each(ask):
+    today = ask("today")
+    text = {i["key"]: i for i in today["attention"]}
+    for key in ("disk-hdd", "openai", "quota-exchangerate.host", "watchdog"):
+        assert text[key]["link"] == "/system/status"
+    assert "disk-ssd" not in text
+
+
+def test_today_never_says_all_clear_when_a_check_could_not_be_read(ask):
+    today = ask("today", travelnet={})
+    assert today["attention_line"]["status"] == "unknown"
+
+
+def test_today_says_when_trevor_cannot_be_reached(ask):
+    brief = ask("today_brief", trevor={})
+    assert brief["brief"] is None and brief["brief_note"] == "Trevor is not reachable." and brief["failures"] == []
+    assert brief["unavailable"] == ["brief", "failures"]
