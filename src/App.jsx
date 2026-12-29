@@ -10,11 +10,10 @@ import { lazyPage }     from './lazyPage'
 // Each page is its own file, fetched when first opened.
 const Login         = lazyPage(() => import('./pages/Login'))
 const Today         = lazyPage(() => import('./pages/Today'))
-const SystemStatus  = lazyPage(() => import('./pages/SystemStatus'))
+const Status        = lazyPage(() => import('./pages/system/Status'))
 const Database      = lazyPage(() => import('./pages/Database'))
 const DatabaseTable = lazyPage(() => import('./pages/DatabaseTable'))
-const Schedule      = lazyPage(() => import('./pages/Schedule'))
-const Logs          = lazyPage(() => import('./pages/Logs'))
+const Automation    = lazyPage(() => import('./pages/system/Automation'))
 const Backups       = lazyPage(() => import('./pages/Backups'))
 const LocationHub   = lazyPage(() => import('./pages/LocationHub'))
 const Health        = lazyPage(() => import('./pages/Health'))
@@ -59,10 +58,9 @@ export default function App() {
           <Route path="/insights/:tab?"  element={<Insights />} />
           <Route path="/trevor"          element={<Trevor />} />
           <Route path="/system"                 element={<System />} />
-          <Route path="/system/status"          element={<SystemStatus />} />
+          <Route path="/system/status"          element={<Status />} />
           <Route path="/system/watchdog"        element={<Watchdog />} />
-          <Route path="/system/schedule"        element={<Schedule />} />
-          <Route path="/system/logs"            element={<Logs />} />
+          <Route path="/system/automation/:tab?" element={<Automation />} />
           <Route path="/system/backups"         element={<Backups />} />
           <Route path="/system/db"              element={<Database />} />
           <Route path="/system/db/table/:table" element={<DatabaseTable />} />
@@ -71,8 +69,10 @@ export default function App() {
           {/* Old addresses */}
           <Route path="/location/live"   element={<Moved to="/location/now" />} />
           <Route path="/ml"              element={<Moved to="/insights" />} />
-          <Route path="/crons"           element={<Moved to="/system/schedule" />} />
-          <Route path="/logs"            element={<Moved to="/system/logs" />} />
+          <Route path="/system/schedule" element={<Moved to="/system/automation" />} />
+          <Route path="/system/logs"     element={<Moved to="/system/automation/logs" />} />
+          <Route path="/crons"           element={<Moved to="/system/automation" />} />
+          <Route path="/logs"            element={<Moved to="/system/automation/logs" />} />
           <Route path="/backups"         element={<Moved to="/system/backups" />} />
           <Route path="/db"              element={<Moved to="/system/db" />} />
           <Route path="/db/table/:table" element={<Moved to="/system/db/table/:table" />} />

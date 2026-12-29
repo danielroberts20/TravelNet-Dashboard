@@ -30,7 +30,8 @@ ROUTES = ("overview_cards", "finance_cards", "location_cards", "health_cards", "
           "review_recent", "review_rules", "review_auto", "review_items_1_history", "today", "today_brief",
           "finance_spending", "finance_transactions", "finance_merchants", "finance_sources", "health_today",
           "health_trends", "health_body", "health_gaps", "health_recover", "health_sources", "system_watchdog",
-          "system_watchdog_log",
+          "system_watchdog_log", "system_status", "system_pi", "system_compute", "system_jobs", "system_jobs_runs_r1",
+          "system_digest",
           "journal_days", "journal_days_2026-01-10", "journal_entries")
 SAVED = Path(os.environ["DASHBOARD_STATE_DIR"]) / "watchdog.json"
 STATUSES = {"ok", "warn", "bad", "unknown"}
@@ -272,8 +273,38 @@ def _health_rows(db):
     db.execute("INSERT INTO mood_labels VALUES ('m2', 'Calm')")
 
 
+TRAVELNET.update({
+    "/compute/lease": {"woken_at": "2026-01-15T10:00:00Z", "lease_until": "2026-01-15T16:00:00Z",
+                       "lease_reason": "invented training", "shutdown_requested_at": None, "lease_max_hours": 168.0},
+    "/compute/pc-status": {"active": True, "polling": True, "changed_at": "2026-01-15T10:01:00Z"},
+})
+
+
+def _ran(run_id, state, at):
+    return {"flow_run_id": run_id, "state_type": state, "start_time_iso": at, "duration_human": "9s"}
+
+
+def _job(job_id, name, cron, label, daily=False, auto=None, manual=None, paused=False):
+    schedule = {"cron": cron, "label": label, "timezone": "UTC", "is_daily": daily,
+                "next_run_epoch": NOW.timestamp() + 7500} if cron else None
+    return {"id": job_id, "name": name, "description": "An invented job.", "paused": paused, "schedule": schedule,
+            "last_auto_run": auto, "last_manual_run": manual}
+
+
+JOBS = [_job("d1", "Invented ping", "*/5 * * * *", "Every 5 minutes", auto=_ran("r1", "COMPLETED", "2026-01-15T11:55:00Z")),
+        _job("d2", "Invented backup", "0 3 * * *", "Daily at 03:00", daily=True,
+             auto=_ran("r2", "FAILED", "2026-01-15T03:00:00Z")),
+        _job("d3", "Invented report", "0 9 * * 1", "Mondays at 09:00", paused=True),
+        _job("d4", "Invented backfill", None, None, manual=_ran("r4", "COMPLETED", "2026-01-15T11:50:00Z"))]
+FLOW_RUN = {"id": "r1", "name": "invented-run", "state": {"type": "COMPLETED", "name": "Completed"},
+            "start_time": "2026-01-15T11:55:00Z", "total_run_time": 69.0, "auto_scheduled": True}
+
+
 class _Answer:
     ok, status_code = True, 200
+
+    def raise_for_status(self):
+        pass
 
     def __init__(self, body):
         self.body = body
@@ -347,10 +378,16 @@ def ask(tmp_path, monkeypatch):
                "'2026-01-15T02:01:00Z', 'success', 90, '{}', ?)", (json.dumps({"features": features}),))
     db.execute("INSERT INTO ml_feature_correlations VALUES (1, 'day_to_day', 0, 'sleep', 'steps', 90, 0.4, 0.2, 0.55, 1, 0)")
     _health_rows(db)
+    db.execute("CREATE TABLE compute_power (id INTEGER PRIMARY KEY, last_heartbeat_at TEXT, last_heartbeat_json TEXT)")
+    db.execute("INSERT INTO compute_power VALUES (1, '2026-01-15T11:55:00Z', ?)",
+               (json.dumps({"mode": "live", "guard_version": "1", "deadline": "2026-01-15T16:00:00Z", "reason": "lease"}),))
     db.commit()
     db.close()
     monkeypatch.setattr(dashboard, "DB_PATH", str(path))
-    monkeypatch.setattr(dashboard, "_prefect_deployment_list", lambda: [])
+    monkeypatch.setattr(dashboard, "_prefect_cache", {"at": 0.0, "data": None})
+    monkeypatch.setattr(dashboard, "_disk", lambda path: {"used_gb": 41.0, "total_gb": 100.0, "pct": 41.0}
+                        if "backups" not in path else {"used_gb": 914.0, "total_gb": 1000.0, "pct": 91.4})
+    monkeypatch.setattr(dashboard, "_read_flow_result", lambda run_id: {"rows": 3})
     monkeypatch.setattr(dashboard, "WATCHDOG_IP", "watchdog.test")
     monkeypatch.setattr(api_v1, "datetime", _Fixed)
     monkeypatch.setattr(api_v1, "BACKUPS_KEPT_SECONDS", 0)
@@ -360,7 +397,8 @@ def ask(tmp_path, monkeypatch):
     SAVED.unlink(missing_ok=True)
     # The route holds on to the function it was given, so what that function reads is what is faked.
     monkeypatch.setattr(dashboard, "_disk_pct", lambda path: SERVER["disks"]["HDD" if "backups" in path else "SSD"])
-    monkeypatch.setattr(dashboard, "_read_system_health", lambda: {"temps": SERVER["temps"]})
+    monkeypatch.setattr(dashboard, "_read_system_health", lambda: {
+        "temps": SERVER["temps"], "cpu_pct": 12.0, "ram_pct": 40.0, "ram_used_gb": 3.2, "ram_total_gb": 8.0})
     smart = tmp_path / "smart.json"
     smart.write_text(json.dumps(SERVER["smart"]))
     monkeypatch.setattr(dashboard, "SMART_DATA_PATH", str(smart))
@@ -376,10 +414,15 @@ def ask(tmp_path, monkeypatch):
         for module, summary in zip((finance_hub, location_hub, health_hub), summaries):
             monkeypatch.setattr(module, "build_summary", lambda *a, _s=summary: _s)
 
+        if route.startswith("system_"):     # elsewhere the scheduler stays unreachable
+            monkeypatch.setattr(dashboard, "_build_prefect_deployments", lambda: JOBS)
+
         def get(url, **kw):
             if url.startswith("http://watchdog.test"):
                 path = url.split(":9001")[1].split("?")[0]
                 return _Answer(watchdog if path == "/status" else parts[path])
+            if url.startswith(dashboard.PREFECT_API_URL):
+                return _Answer(FLOW_RUN)
             if url.startswith(dashboard.TREVOR_URL):
                 return _Answer(trevor[url[len(dashboard.TREVOR_URL):]])
             return _Answer(travelnet[url[len(dashboard.FASTAPI_URL):]])      # KeyError stands for "unreachable"
@@ -408,6 +451,15 @@ _CARD_KEYS = {"id", "area", "area_label", "kind", "kind_label", "headline", "rea
               "actions", "bulk"}
 _ACTION_KEYS = {"id", "label", "consequence", "suggested", "chip", "highlight", "confirm", "direct", "post", "body",
                 "fields", "done"}
+_SYSTEM_BODIES = {
+    "system_status": {"verdict", "attention", "facts", "watchdog", "backups", "usage", "credit"},
+    "system_pi": {"bars", "temperatures", "drives", "drives_note"},
+    "system_compute": {"status", "status_text", "tone", "woken_at", "guard", "deadline", "lease", "has_lease",
+                       "max_lease_hours", "can_wake", "can_shutdown", "guard_off", "hint", "error", "transitions"},
+    "system_jobs": {"line", "groups"},
+    "system_jobs_runs_r1": {"run"},
+    "system_digest": {"line", "rows", "empty_text"},
+}
 _REVIEW_BODIES = {
     "review_groups": {"groups", "note", "empty"}, "review_recent": {"items", "more", "empty"},
     "review_rules": {"rules", "empty"}, "review_auto": {"days", "items", "empty"}, "review_items_1_history": {"rows"},
@@ -454,6 +506,11 @@ def _check_shape(route, answer):
         return
     if route in _REVIEW_BODIES:
         assert set(answer) == {"generated_at", "unavailable"} | _REVIEW_BODIES[route]
+        return
+    if route.startswith("system_") and route in _SYSTEM_BODIES:
+        assert set(answer) == {"generated_at", "unavailable"} | _SYSTEM_BODIES[route]
+        lines = [answer[k] for k in ("verdict", "watchdog", "backups", "line") if k in answer]
+        assert all(x["status"] in STATUSES and (x.get("text") or x.get("title")) for x in lines)
         return
     if route.startswith("insights_"):
         line = answer["line"]

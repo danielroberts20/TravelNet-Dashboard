@@ -76,6 +76,25 @@ Watchdog page (built in watchdog_page.py). It reads only, and holds no address, 
       incident = {key, signals, title, started_at, ended_at, length, facts: [text], actions: [{at, text}]}
 - GET /api/v1/system/watchdog/log?lines=   {lines: [{at: moment|null, level: info|warning|error, text}]|null}
 
+System pages (built in system_pages.py). The buttons post to the older routes (/api/restart, /api/compute/...,
+/api/prefect/run/<id>, POST /api/openai/budget):
+
+- GET /api/v1/system/status?fresh=1  {verdict: {status, title, text}, attention: [{key, severity, text, link|null}],
+      facts: [{key, label, value, note, status|null}], watchdog: line, backups: line,
+      usage: [{service, calls, limit, month, value, share, text, status}],
+      credit: {status, message, remaining, spent, since, starting, share, text, as_of, note, history: [{at, text}]}|null}
+- GET /api/v1/system/pi        {bars: [{key, label, value, share, status}], temperatures: [same], drives_note,
+                                drives: [{key, name, health, status, facts: [text]}]}
+- GET /api/v1/system/compute   {status: on|off|unknown, status_text, tone, woken_at, guard, deadline: {text, at, note,
+      status}|null, lease: {text, at, note}|null, has_lease, max_lease_hours, can_wake, can_shutdown, guard_off, hint,
+      error, transitions: {wake|shutdown|shutdown_requested: {target, expected_s, limit_s, label, usual, late}}}
+- GET /api/v1/system/jobs      {line, groups: [{key, label, jobs: [{id, name, description, paused, status,
+      status_label, group, schedule, timezone, next_at, next_in, last_run: {at, ago, duration, kind, label}|null,
+      run_id, can_run}]}]}
+- GET /api/v1/system/jobs/runs/<id>  {run: {status, status_label, done, kind_label, started_at, duration, result,
+      ui_url}|null}
+- GET /api/v1/system/digest    {line, empty_text, rows: [{id, at, level, status|null, logger, message}]}
+
 Location pages:
 
 - GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
@@ -169,6 +188,7 @@ import location_hub
 import location_ml
 import review_inbox
 import status_cards
+import system_pages
 import today_page
 import watchdog_page
 from plain_errors import plain
@@ -180,10 +200,12 @@ BUDGET_KEPT_SECONDS = 600
 
 
 def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, server_checks, trevor, deployments,
-             watchdog_source):
+             watchdog_source, machine, compute_state, job_run):
     """``travelnet(path, timeout)`` returns TravelNet's JSON answer and ``watchdog()`` the Watchdog's (None when there
     is no Watchdog). ``trevor(path, params)`` returns Trevor's JSON answer. All three raise when the service cannot be
-    reached. ``server_checks()`` returns the disks, drive health and temperatures of the machine, and ``deployments()``
+    reached. ``machine()`` gives (load and
+    temperatures, disks, drive health), ``compute_state()`` what /api/compute/state answers and ``job_run(id)`` what
+    /api/prefect/flow-run/<id> answers (raising when it cannot). ``server_checks()`` returns the disks, drive health and temperatures of the machine, and ``deployments()``
     the scheduled jobs. ``watchdog_source`` is a watchdog_page.Source."""
     kept = {}
     kept_budget = {}
@@ -590,6 +612,95 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
         unavailable = []
         jobs = fetch({"jobs": deployments}, unavailable)["jobs"]
         return answer(now, unavailable, **health_pages.recover(jobs))
+
+    def api_usage():
+        conn = get_db()
+        try:
+            if not table_exists(conn, "api_usage"):
+                return []
+            rows = (conn.execute("SELECT * FROM api_usage WHERE service = ? ORDER BY month DESC LIMIT 1", (s,)).fetchone()
+                    for s in today_page.API_QUOTAS)
+            return [dict(r) for r in rows if r]
+        finally:
+            conn.close()
+
+    @app.route("/api/v1/system/status")
+    @login_required
+    def v1_system_status():
+        now = now_utc()
+        unavailable = []
+        if request.args.get("fresh"):      # just after a balance was entered
+            kept_budget.clear()
+        got = fetch({"status": lambda: travelnet("/metadata/status", 5), "backups": backups, "watchdog": watchdog,
+                     "server": server_checks, "budget": budget}, unavailable)
+        rows, logs = [], None
+        try:
+            logs, rows = recent_logs(), api_usage()
+        except Exception:
+            app.logger.warning("System status: the database could not be read", exc_info=True)
+            unavailable.append("database")
+        seen = None
+        if got["watchdog"] is not None or "watchdog" in unavailable:
+            seen = watchdog_page.attention(got["watchdog"], got["status"], now)
+        items = status_cards.attention(watchdog=seen, status=got["status"], backups=got["backups"], logs=logs, now=now)
+        calls = {r["service"]: int(r.get("count") or 0) for r in rows if r.get("month") == now.strftime("%Y-%m")}
+        items += today_page.server_attention(server=got["server"], budget=got["budget"], usage=calls)
+        items = sorted(items, key=lambda i: i["severity"] != status_cards.BAD)
+        # This page is where the server's own items point, so they carry no link; each is shown further down.
+        items = [{**i, "link": None if i["link"] == "/system/status" else i["link"]} for i in items]
+        money = {"error": "TravelNet unavailable"} if "budget" in unavailable else got["budget"]
+        return answer(now, unavailable, verdict=system_pages.verdict(items, unavailable), attention=items,
+                      facts=system_pages.facts(got["status"], now),
+                      watchdog=system_pages.watchdog_line(seen, got["watchdog"] is not None),
+                      backups=system_pages.backups_line(items, got["backups"] is not None),
+                      usage=system_pages.usage(rows), credit=system_pages.credit(money))
+
+    @app.route("/api/v1/system/pi")
+    @login_required
+    def v1_system_pi():
+        return answer(now_utc(), [], **system_pages.pi(*machine()))
+
+    @app.route("/api/v1/system/compute")
+    @login_required
+    def v1_system_compute():
+        now = now_utc()
+        return answer(now, [], **system_pages.compute(compute_state(), now))
+
+    @app.route("/api/v1/system/jobs")
+    @login_required
+    def v1_system_jobs():
+        now = now_utc()
+        unavailable = []
+        got = fetch({"jobs": deployments}, unavailable)["jobs"]
+        return answer(now, unavailable, **system_pages.jobs(got, now))
+
+    @app.route("/api/v1/system/jobs/runs/<run_id>")
+    @login_required
+    def v1_system_job_run(run_id):
+        unavailable = []
+        try:
+            got = job_run(run_id)
+        except Exception:
+            app.logger.warning("Automation: a run could not be read", exc_info=True)
+            got, unavailable = None, ["run"]
+        return answer(now_utc(), unavailable, run=None if got is None else system_pages.job_run(got))
+
+    @app.route("/api/v1/system/digest")
+    @login_required
+    def v1_system_digest():
+        unavailable = []
+        status = fetch({"status": lambda: travelnet("/metadata/status", 5)}, unavailable)["status"]
+        try:
+            conn = get_db()
+            try:
+                rows = [dict(r) for r in conn.execute("SELECT * FROM log_digest ORDER BY rowid DESC LIMIT 500")] \
+                    if table_exists(conn, "log_digest") else []
+            finally:
+                conn.close()
+        except Exception as e:
+            return jsonify({"error": plain(e)}), 500
+        pending = None if status is None else status.get("pending_digest_records") or 0
+        return answer(now_utc(), unavailable, **system_pages.digest(rows, pending))
 
     @app.route("/api/v1/system/watchdog")
     @login_required

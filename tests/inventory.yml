@@ -56,6 +56,9 @@ addresses:
   - /insights/models
   - /system
   - /system/status
+  - /system/automation
+  - /system/automation/logs
+  - /system/automation/digest
   - /system/watchdog
   - /system/schedule
   - /system/logs
@@ -74,6 +77,15 @@ not_called:
   - GET /assets/<path:filename>
   - GET /healthz
   - GET /api/watchdog/status       # the pages use /api/v1/system/watchdog; kept for older clients
+  # The System pages read /api/v1/system/... instead; the old reads stay for other clients
+  - GET /api/overview
+  - GET /api/crons
+  - GET /api/status
+  - GET /api/system-health
+  - GET /api/compute/state
+  - GET /api/openai/budget
+  - GET /api/prefect/deployments
+  - GET /api/prefect/flow-run/<flow_run_id>
   - GET /manifest.json
   - GET /sw.js
   # Built at run time (.../thumb and .../full); the Journal photos marks cover it
@@ -143,10 +155,10 @@ features:
     routes: [POST /login, POST /logout, GET /api/devices, "POST /api/devices/<int:session_id>/sign-out",
              POST /api/devices/sign-out-others]
     marks: [handleLogout]
-  - page: System
-    name: Uptimes, database size, pending digest, last location, restart Server and Dashboard
-    routes: [GET /api/status, POST /api/restart]
-    marks: [useSidebarStats, digest, restartContainer]
+  - page: System, Status
+    name: Verdict, what needs a look, uptimes, database size, pending digest, last location, restart Server and Dashboard
+    routes: [GET /api/v1/system/status, POST /api/restart]
+    marks: [verdict, attention, restartContainer]
 
   # Overview
   - page: Today
@@ -154,18 +166,17 @@ features:
     routes: [GET /api/v1/today, GET /api/v1/today/brief, POST /api/trevor/explain]
     marks: [Attention, AreaCard, BriefCard, FailuresCard, Explain]
   - page: System, Status
-    name: Watchdog, server status, CPU, memory, disks, temperatures, OpenAI credit with balance updates
-    routes: [GET /api/overview, GET /api/backups, GET /api/v1/system/watchdog, GET /api/system-health, GET /api/openai/budget, POST /api/openai/budget]
-    marks: [WatchdogLine, temperature]
+    name: Watchdog line, processor, memory, disks, drive health, temperatures, API usage, OpenAI credit with balance updates
+    routes: [GET /api/v1/system/pi, GET /api/v1/system/status, POST /api/openai/budget]
+    marks: [PiCard, CreditCard, UsageCard]
   - page: System, Status
-    name: Database tables and recent log events
-    routes: [GET /api/overview]
-    marks: ["/db/table/"]
+    name: Ways in to the database tables and the backups
+    marks: [/system/db, /system/backups]
   - page: System, Status, Compute PC
     name: State, wake, keep on for, end lease, shut down, progress, power guard
-    routes: [GET /api/compute/state, POST /api/compute/wake, POST /api/compute/lease, DELETE /api/compute/lease,
+    routes: [GET /api/v1/system/compute, POST /api/compute/wake, POST /api/compute/lease, DELETE /api/compute/lease,
              POST /api/compute/shutdown]
-    marks: [ComputePcCard]
+    marks: [ComputeCard]
 
   # Finance
   - page: Finance, Spending
@@ -333,19 +344,21 @@ features:
     marks: [VITE_DOCS_URL]
 
   # System
-  - page: System, Schedule
-    name: Jobs, next and last runs, run now, digest history
-    routes: [GET /api/crons, GET /api/prefect/deployments, "POST /api/prefect/run/<deployment_id>",
-             "GET /api/prefect/flow-run/<flow_run_id>"]
-    marks: [RunModal, digest]
-  - page: System, Schedule
+  - page: System, Automation
+    name: Jobs, next and last runs, run now, run details
+    routes: [GET /api/v1/system/jobs, "POST /api/prefect/run/<deployment_id>", "GET /api/v1/system/jobs/runs/<run_id>"]
+    marks: [RunSheet, JobRow]
+  - page: System, Automation
+    name: Log digest history and recent log events
+    routes: [GET /api/v1/system/digest]
+    marks: [DigestPage]
+  - page: System, Status
     name: API usage
-    routes: []
-    marks: [API]
-  - page: System, Logs
+    marks: [UsageCard]
+  - page: System, Automation
     name: API, Trevor, Watchdog and Compute PC logs, filters, auto-scroll
     routes: [GET /logs/stream, GET /api/logs/config, GET /api/watchdog/logs, GET /api/compute/logs]
-    marks: [ComputeLogs, autoScroll, prefectOnly, minRank]
+    marks: [ComputeLogs, setFollow, prefectOnly, minRank]
   - page: System, Backups
     name: Status, dry run, stage, review, restore, discard
     routes: [GET /api/backups, GET /api/database/restore/list, GET /api/database/restore/stream,

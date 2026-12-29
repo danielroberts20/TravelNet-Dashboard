@@ -1,0 +1,60 @@
+{
+  "bars": [
+    {
+      "key": "cpu",
+      "label": "Processor",
+      "share": 0.12,
+      "status": "ok",
+      "value": "12.0%"
+    },
+    {
+      "key": "ram",
+      "label": "Memory",
+      "share": 0.4,
+      "status": "ok",
+      "value": "40.0% · 3.2 of 8.0 GB"
+    },
+    {
+      "key": "ssd",
+      "label": "SSD space",
+      "share": 0.41,
+      "status": "ok",
+      "value": "41.0% · 41.0 of 100.0 GB"
+    },
+    {
+      "key": "hdd",
+      "label": "HDD space",
+      "share": 0.914,
+      "status": "warn",
+      "value": "91.4% · 914.0 of 1000.0 GB"
+    }
+  ],
+  "drives": [
+    {
+      "facts": [],
+      "health": "Healthy",
+      "key": "ssd",
+      "name": "SSD",
+      "status": "ok"
+    },
+    {
+      "facts": [],
+      "health": "No drive health",
+      "key": "hdd",
+      "name": "HDD",
+      "status": "unknown"
+    }
+  ],
+  "drives_note": null,
+  "generated_at": "2026-01-15T12:00:00Z",
+  "temperatures": [
+    {
+      "key": "cpu",
+      "label": "cpu temperature",
+      "share": 0.612,
+      "status": "ok",
+      "value": "52.0°C"
+    }
+  ],
+  "unavailable": []
+}

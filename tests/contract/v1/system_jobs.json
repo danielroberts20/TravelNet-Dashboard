@@ -1,0 +1,117 @@
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "groups": [
+    {
+      "jobs": [
+        {
+          "can_run": true,
+          "description": "An invented job.",
+          "group": "frequent",
+          "id": "d1",
+          "last_run": {
+            "ago": "5m ago",
+            "at": "2026-01-15T11:55:00Z",
+            "duration": "9s",
+            "kind": "scheduled",
+            "label": "Last scheduled run"
+          },
+          "name": "Invented ping",
+          "next_at": "2026-01-15T14:05:00Z",
+          "next_in": "in 2h 5m",
+          "paused": false,
+          "run_id": "r1",
+          "schedule": "Every 5 minutes",
+          "status": "ok",
+          "status_label": "Completed",
+          "timezone": "UTC"
+        }
+      ],
+      "key": "frequent",
+      "label": "Frequent"
+    },
+    {
+      "jobs": [
+        {
+          "can_run": true,
+          "description": "An invented job.",
+          "group": "daily",
+          "id": "d2",
+          "last_run": {
+            "ago": "9h ago",
+            "at": "2026-01-15T03:00:00Z",
+            "duration": "9s",
+            "kind": "scheduled",
+            "label": "Last scheduled run"
+          },
+          "name": "Invented backup",
+          "next_at": "2026-01-15T14:05:00Z",
+          "next_in": "in 2h 5m",
+          "paused": false,
+          "run_id": "r2",
+          "schedule": "Daily at 03:00",
+          "status": "bad",
+          "status_label": "Failed",
+          "timezone": "UTC"
+        }
+      ],
+      "key": "daily",
+      "label": "Daily"
+    },
+    {
+      "jobs": [
+        {
+          "can_run": false,
+          "description": "An invented job.",
+          "group": "scheduled",
+          "id": "d3",
+          "last_run": null,
+          "name": "Invented report",
+          "next_at": "2026-01-15T14:05:00Z",
+          "next_in": "in 2h 5m",
+          "paused": true,
+          "run_id": null,
+          "schedule": "Mondays at 09:00",
+          "status": "warn",
+          "status_label": "Paused",
+          "timezone": "UTC"
+        }
+      ],
+      "key": "scheduled",
+      "label": "Scheduled"
+    },
+    {
+      "jobs": [
+        {
+          "can_run": true,
+          "description": "An invented job.",
+          "group": "manual",
+          "id": "d4",
+          "last_run": {
+            "ago": "10m ago",
+            "at": "2026-01-15T11:50:00Z",
+            "duration": "9s",
+            "kind": "manual",
+            "label": "Last manual run"
+          },
+          "name": "Invented backfill",
+          "next_at": null,
+          "next_in": null,
+          "paused": false,
+          "run_id": "r4",
+          "schedule": null,
+          "status": "ok",
+          "status_label": "Completed",
+          "timezone": null
+        }
+      ],
+      "key": "manual",
+      "label": "Manual only"
+    }
+  ],
+  "line": {
+    "link": null,
+    "status": "bad",
+    "text": "1 job failed lately: Invented backup"
+  },
+  "unavailable": []
+}

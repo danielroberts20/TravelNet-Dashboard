@@ -21,7 +21,7 @@
       "headline": "1 of 5 stale",
       "key": "backups",
       "label": "Backups",
-      "link": "/backups",
+      "link": "/system/backups",
       "status": "bad"
     },
     {
