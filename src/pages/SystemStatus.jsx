@@ -6,15 +6,8 @@ import { StatTile } from '../components/StatTile'
 import OpenAiBudgetCard from '../components/OpenAiBudgetCard'
 import ComputePcCard from '../components/ComputePcCard'
 import { Card } from '../components/Card'
-import TrevorBriefCard from '../components/TrevorBriefCard'
-import TriageCard from '../components/TriageCard'
-import ExplainRow from '../components/overview/ExplainRow'
 import { useTime } from '../contexts/TimeContext'
 import { groupTablesByDomain, defaultGroupExpanded } from '../utils'
-import { usePolling } from '../hooks/usePolling'
-import { PENDING_DOMAINS } from '../v1Cards'
-import NeedsAttention from '../components/overview/NeedsAttention'
-import DomainCards from '../components/overview/DomainCards'
 import WatchdogCard from '../components/overview/WatchdogCard'
 import Collapsible from '../components/overview/Collapsible'
 
@@ -90,7 +83,7 @@ function DiskRow({ label, pct, usedGb, totalGb, smart, isSsd }) {
   )
 }
 
-function OverviewDbGroups({ tables }) {
+function DbGroups({ tables }) {
   const navigate = useNavigate()
   const [expanded, setExpanded] = useState(defaultGroupExpanded)
   const groups = groupTablesByDomain(tables)
@@ -164,7 +157,8 @@ function OverviewDbGroups({ tables }) {
   )
 }
 
-export default function Overview() {
+/** The Pi, the Watchdog, usage, the Compute PC, backups, tables and logs. These were on the Overview. */
+export default function SystemStatus() {
   const [overview,   setOverview]   = useState(null)
   const { fmt } = useTime()
   const [status,     setStatus]     = useState(null)
@@ -173,7 +167,6 @@ export default function Overview() {
   const [sysHealth,  setSysHealth]  = useState(null)
   const [fetchError, setFetchError] = useState(null)
   const [openaiBudget, setOpenaiBudget] = useState(null)
-  const statusCards = usePolling('/api/v1/overview/cards', 30000)
 
   useEffect(() => {
     apiJson('/api/overview').then(setOverview).catch(() => setFetchError('Failed to load overview data'))
@@ -196,18 +189,13 @@ export default function Overview() {
   const now = overview?.now ? new Date(overview.now) : new Date()
   const nowStr = fmt(now)
 
-  const attention = statusCards.data?.attention || []
-  // Never "All clear" without the review counts or the logs: both can hide something that needs a look.
-  const attentionReady = Boolean(statusCards.data)
-    && !statusCards.data.unavailable.some((s) => s === 'reviews' || s === 'logs')
-  const cards = statusCards.data?.domains || PENDING_DOMAINS
   const errorLogs = (overview?.recent_logs || []).length
 
   return (
     <>
       <div className="page-header">
-        <h1>Overview</h1>
-        <p>What needs a look, then Finance, Location and Health, the Pi and the Watchdog — {nowStr}</p>
+        <h1>Status</h1>
+        <p>The Pi, the Watchdog, usage and backups, {nowStr}</p>
       </div>
 
       {fetchError && (
@@ -215,12 +203,6 @@ export default function Overview() {
           {fetchError}
         </div>
       )}
-
-      <TrevorBriefCard />
-      <TriageCard />
-      <NeedsAttention items={attention} ready={attentionReady} />
-      <DomainCards cards={cards} />
-      <ExplainRow cards={cards} />
 
       {/* Watchdog and Server status side by side */}
       <div className="grid grid-2" style={{ marginBottom: '24px', alignItems: 'start' }}>
@@ -374,7 +356,7 @@ export default function Overview() {
       <Collapsible title="Database Tables" hint={overview ? `${(overview.tables || []).length} tables` : ''}>
         {!overview
           ? <Card><span className="dim">Loading…</span></Card>
-          : <OverviewDbGroups tables={overview.tables || []} />
+          : <DbGroups tables={overview.tables || []} />
         }
       </Collapsible>
 

@@ -13,7 +13,7 @@ export function timeSince(ts) {
   return Math.floor(mins / 1440) + 'd ago'
 }
 
-// Domain groupings for the Database page and Overview DB summary.
+// Domain groupings for the Database page and the Status page.
 // Any table not listed here falls into an "Other" group at render time.
 export const DOMAIN_GROUPS = [
   { label: 'Daily Summary', tables: ['daily_summary'] },

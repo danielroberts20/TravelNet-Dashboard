@@ -127,7 +127,7 @@ def test_attention_lists_what_is_wrong_worst_first():
     assert [i["key"] for i in items] == ["watchdog", "backups", "uploads", "errors", "digest",
                                          "review-finance", "review-location"]
     assert [i["severity"] for i in items] == ["bad", "bad", "warn", "warn", "warn", "warn", "warn"]
-    assert items[0]["text"] == "Watchdog: 2 checks failing (api, shelly)" and items[0]["link"] == "#watchdog"
+    assert items[0]["text"] == "Watchdog: 2 checks failing (api, shelly)" and items[0]["link"] == "/system/status"
     assert items[1]["text"] == "Stale backups: database, Wise"
     assert items[2]["text"] == "No recent upload: Location (Overland)"
     assert items[3]["text"] == "2 errors in the logs in the last day"

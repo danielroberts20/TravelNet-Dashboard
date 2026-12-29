@@ -6,7 +6,3 @@ export function stripCards(data) {
     key: c.key, label: c.label, status: c.status, value: c.headline, sub: c.detail, to: c.link || undefined,
   }))
 }
-
-/** The three domain cards before the first answer arrives. */
-export const PENDING_DOMAINS = [['finance', 'Finance'], ['location', 'Location'], ['health', 'Health']]
-  .map(([key, title]) => ({ key, title, link: `/${key}`, status: 'unknown', lines: [] }))

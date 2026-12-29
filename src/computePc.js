@@ -1,5 +1,5 @@
 import { dayLabel } from './time.js'
-// Pure helpers for the Overview page's Compute PC card (tested in tests/js/computePc.test.mjs).
+// Pure helpers for the Compute PC card on the Status page (tested in tests/js/computePc.test.mjs).
 // Input: GET /api/compute/state → { lease, ssh_reachable, heartbeat, error }.
 
 export const FRESH_MINUTES = 20   // a guard report newer than this describes the PC now (it reports every 10 min)

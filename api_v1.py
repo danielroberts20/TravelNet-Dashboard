@@ -19,6 +19,14 @@ Card routes (each answers {generated_at, unavailable, ...}; ``unavailable`` name
 - GET /api/v1/location/cards    the same shape
 - GET /api/v1/health/cards      the same shape
 
+Today page (built in today_page.py):
+
+- GET /api/v1/today          {date, timezone, attention: [{key, severity, text, link}], attention_line: {status, text}|null,
+                              areas: [{key, title, link, status, check, lines, figures: [{key, label, value, note, since}]}]}
+- GET /api/v1/today/brief    {brief: {day, made_at, made_ago, paused, headline, highlight,
+                              items: [{text, icon, tone}]}|null, brief_note,
+                              failures: [{id, title, summary, reasons: [text], at, ago}]}
+
 Location pages:
 
 - GET /api/v1/location/now      {line, tiles: [{key, label, value, note, since}], review_count}
@@ -88,16 +96,28 @@ import location_hub
 import location_ml
 import review_inbox
 import status_cards
+import today_page
 from plain_errors import plain
 
 # TravelNet asks the remote store about its backups on every call, and the cards are polled, so one answer is kept.
 BACKUPS_KEPT_SECONDS = 60
+# TravelNet works the OpenAI figure out from OpenAI's usage pages, too slow to ask for on every poll.
+BUDGET_KEPT_SECONDS = 600
 
 
-def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
+def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, server_checks, trevor):
     """``travelnet(path, timeout)`` returns TravelNet's JSON answer and ``watchdog()`` the Watchdog's (None when there
-    is no Watchdog). Both raise when the service cannot be reached."""
+    is no Watchdog). ``trevor(path, params)`` returns Trevor's JSON answer. All three raise when the service cannot be
+    reached. ``server_checks()`` returns the disks, drive health and temperatures of the machine."""
     kept = {}
+    kept_budget = {}
+
+    def budget():
+        if kept_budget and time.monotonic() - kept_budget["at"] < BUDGET_KEPT_SECONDS:
+            return kept_budget["answer"]
+        answer = travelnet("/metadata/openai-budget", 8)
+        kept_budget.update(at=time.monotonic(), answer=answer)
+        return answer
 
     def backups():
         if kept and time.monotonic() - kept["at"] < BACKUPS_KEPT_SECONDS:
@@ -360,16 +380,14 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
         finally:
             conn.close()
 
-    @app.route("/api/v1/overview/cards")
-    @login_required
-    def v1_overview_cards():
-        now = now_utc()
-        unavailable = []
+    def overview(now, unavailable, extra=None):
+        """Everything the status cards are built from. ``extra`` are more calls to run beside the usual ones."""
         got = fetch({
             "status": lambda: travelnet("/metadata/status", 5),
             "reviews": lambda: travelnet("/upload/review-queue/counts", 20),
             "backups": backups,
             "watchdog": watchdog,
+            **(extra or {}),
         }, unavailable)
         # Database reads stay on this thread.
         for name, read in (("finance", lambda: summary(finance_hub.build_summary, now)),
@@ -382,8 +400,61 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog):
                 app.logger.warning("Status cards: %s could not be read", name, exc_info=True)
                 got[name] = None
                 unavailable.append(name)
-        return answer(
-            now, unavailable,
-            attention=status_cards.attention(counts=got["reviews"], watchdog=got["watchdog"], status=got["status"],
-                                             backups=got["backups"], logs=got["logs"], now=now),
-            domains=status_cards.domain_cards(got["finance"], got["location"], got["health"], got["backups"], now))
+        items = status_cards.attention(counts=got["reviews"], watchdog=got["watchdog"], status=got["status"],
+                                       backups=got["backups"], logs=got["logs"], now=now)
+        domains = status_cards.domain_cards(got["finance"], got["location"], got["health"], got["backups"], now)
+        return got, items, domains
+
+    @app.route("/api/v1/overview/cards")
+    @login_required
+    def v1_overview_cards():
+        now = now_utc()
+        unavailable = []
+        _, items, domains = overview(now, unavailable)
+        return answer(now, unavailable, attention=items, domains=domains)
+
+    @app.route("/api/v1/today")
+    @login_required
+    def v1_today():
+        now = now_utc()
+        unavailable = []
+        got, items, domains = overview(now, unavailable, {"server": server_checks, "budget": budget})
+        conn = get_db()
+        try:
+            tz = health_hub.current_tz(conn, table_exists)
+            figures, usage = {}, None
+            for name, read in (
+                    ("location", lambda: today_page.location_figures(got["location"], now)),
+                    ("finance", lambda: today_page.finance_figures(conn, table_exists, tz, now)),
+                    ("health", lambda: today_page.health_figures(got["health"], tz, now))):
+                if got[name] is None:
+                    continue
+                try:
+                    figures[name] = read()
+                except Exception:
+                    app.logger.warning("Today: the %s figures could not be read", name, exc_info=True)
+                    unavailable.append(name)
+            try:
+                usage = today_page.api_calls(conn, table_exists, now)
+            except Exception:
+                app.logger.warning("Today: API usage could not be read", exc_info=True)
+        finally:
+            conn.close()
+        trouble = today_page.server_attention(server=got["server"], budget=got["budget"], usage=usage)
+        items = sorted(items + trouble, key=lambda i: i["severity"] != status_cards.BAD)
+        return answer(now, unavailable, date=today_page.day(tz, now), timezone=str(tz), attention=items,
+                      attention_line=today_page.attention_line(items, unavailable),
+                      areas=today_page.areas(domains, figures))
+
+    @app.route("/api/v1/today/brief")
+    @login_required
+    def v1_today_brief():
+        now = now_utc()
+        unavailable = []
+        got = fetch({
+            "brief": lambda: trevor("/insights/brief/latest", None),
+            "failures": lambda: trevor("/insights/explain/recent", {"feature": "triage", "limit": 5, "hours": 48}),
+        }, unavailable)
+        brief, note = today_page.brief(got["brief"], now)
+        return answer(now, unavailable, brief=brief, brief_note=note,
+                      failures=today_page.failures(got["failures"], now))

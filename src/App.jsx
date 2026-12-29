@@ -9,7 +9,8 @@ import { lazyPage }     from './lazyPage'
 
 // Each page is its own file, fetched when first opened.
 const Login         = lazyPage(() => import('./pages/Login'))
-const Overview      = lazyPage(() => import('./pages/Overview'))
+const Today         = lazyPage(() => import('./pages/Today'))
+const SystemStatus  = lazyPage(() => import('./pages/SystemStatus'))
 const Database      = lazyPage(() => import('./pages/Database'))
 const DatabaseTable = lazyPage(() => import('./pages/DatabaseTable'))
 const Schedule      = lazyPage(() => import('./pages/Schedule'))
@@ -49,7 +50,7 @@ export default function App() {
         <Route path="/design" element={<PageBoundary><DesignSample /></PageBoundary>} />
         <Route element={<Layout />}>
           {/* The nine destinations */}
-          <Route path="/"                element={<Overview />} />
+          <Route path="/"                element={<Today />} />
           <Route path="/review"          element={<Review />} />
           <Route path="/location/:tab?"  element={<LocationHub />} />
           <Route path="/finance/:tab?"   element={<Finance />} />
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="/insights/:tab?"  element={<Insights />} />
           <Route path="/trevor"          element={<Trevor />} />
           <Route path="/system"                 element={<System />} />
+          <Route path="/system/status"          element={<SystemStatus />} />
           <Route path="/system/schedule"        element={<Schedule />} />
           <Route path="/system/logs"            element={<Logs />} />
           <Route path="/system/backups"         element={<Backups />} />

@@ -1,0 +1,37 @@
+{
+  "brief": {
+    "day": "2026-01-14",
+    "headline": "An invented quiet day.",
+    "highlight": "A long walk.",
+    "items": [
+      {
+        "icon": "moon",
+        "text": "Slept 5h 30m.",
+        "tone": "indigo"
+      },
+      {
+        "icon": "list",
+        "text": "One item needs you.",
+        "tone": "blue"
+      }
+    ],
+    "made_ago": "5h ago",
+    "made_at": "2026-01-15T07:00:00Z",
+    "paused": false
+  },
+  "brief_note": null,
+  "failures": [
+    {
+      "ago": "1d ago",
+      "at": "2026-01-14T06:00:00Z",
+      "id": 4,
+      "reasons": [
+        "A timeout."
+      ],
+      "summary": "The invented job failed. It will run again tonight.",
+      "title": "The invented job failed."
+    }
+  ],
+  "generated_at": "2026-01-15T12:00:00Z",
+  "unavailable": []
+}
