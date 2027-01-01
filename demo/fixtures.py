@@ -22,7 +22,7 @@ CC, COUNTRY, TZ = "XX", "Exampleland", "Etc/UTC"
 
 # Max rows allowed per table in the demo DB; tables not listed may hold 1 row.
 ROW_CAPS = {
-    "places": 3, "location_overland": 144, "location_shortcuts": 6, "known_places": 2,
+    "places": 3, "ml_location_segments": 8, "location_overland": 144, "location_shortcuts": 6, "known_places": 2,
     "place_visits": 2, "journal_entries": 4, "daily_summary": 5, "transactions": 4, "spend_notes": 3,
     "fx_rates": 5, "health_quantity": 15, "health_heart_rate": 6, "health_sleep": 15,
     "state_of_mind": 5, "mood_labels": 5, "cron_results": 6, "log_digest": 6,
@@ -591,7 +591,34 @@ def _ml_destination_profiles(days):
     return rows
 
 
+# Invented journeys for the travel log: (trip day, from, to, mode, source, minutes, metres, start, end, bend). ``bend``
+# bows the line so it does not look ruled. The line is kept beside the features, as the demo has no fine-grained GPS.
+def _ml_location_segments(days):
+    near = lambda p, dlat, dlon: (p[0] + dlat, p[1] + dlon)
+    trips = [
+        (2, (8, 5), (10, 40), "train", "label", 155, 91800, START, END, 0.12),
+        (2, (12, 10), (12, 31), "walk", "rule", 21, 1500, END, near(END, 0.008, -0.007), 0.002),
+        (2, (18, 2), (18, 24), "road", "rule", 22, 7400, near(END, 0.008, -0.007), near(END, -0.025, 0.03), 0.009),
+        (3, (9, 0), (9, 34), "walk", "label", 34, 2600, END, near(END, 0.014, 0.009), 0.004),
+        (3, (13, 20), (13, 52), "cycle", "rule", 32, 8100, near(END, 0.014, 0.009), near(END, -0.03, -0.02), 0.012),
+        (4, (10, 15), (10, 33), "walk", "rule", 18, 1300, END, near(END, -0.007, 0.007), 0.002),
+        (4, (15, 40), (16, 25), "unknown", "rule", 45, 12600, near(END, -0.007, 0.007), near(END, 0.06, 0.05), 0.02),
+    ]
+    rows = []
+    for n, (day, start, end, mode, source, mins, metres, a, b, bend) in enumerate(trips, 1):
+        line = []
+        for i in range(21):
+            lat, lon = _lerp(a, b, i / 20)
+            bow = bend * math.sin(math.pi * i / 20)
+            line.append([round(lon - bow, 5), round(lat + bow, 5)])
+        rows.append({"id": n, "start_ts": _ts(days[day], *start), "end_ts": _ts(days[day], *end), "mode": mode,
+                     "distance_m": metres, "duration_mins": mins, "mean_speed_kph": round(metres / mins * 0.06, 1),
+                     "source": source, "features_json": json.dumps({"rule_mode": mode, "demo_line": line})})
+    return rows
+
+
 TRIP_BUILDERS = {
+    "ml_location_segments": _ml_location_segments,
     "ml_destination_profiles": _ml_destination_profiles,
     "ml_day_embeddings": _ml_day_embeddings, "ml_day_groups": _ml_day_groups,
     "ml_settling_curves": _ml_settling_curves,

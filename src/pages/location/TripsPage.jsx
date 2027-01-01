@@ -8,11 +8,12 @@ import { dayLabel } from '../../time'
 import { Button, Card, Pill, Row, Sheet, Skeleton } from '../../ui'
 import { FlightSheet } from './FlightSheet'
 import { LocationScreen } from './LocationScreen'
+import TravelLog from './TravelLog'
 
 // The editor is large and rarely opened, so it loads on its own.
 const TravelFileSheet = lazyPage(() => import('./TravelFileSheet'))
 
-/** How the trip has unfolded: countries, flights and time zones, then the models that describe it. */
+/** How the trip has unfolded: each day's journeys, countries, flights and time zones, then the models that describe it. */
 export default function TripsPage() {
   const page = usePolling('/api/v1/location/trips', 300000)
   const { day } = useTime()
@@ -25,6 +26,7 @@ export default function TripsPage() {
         <Button kind="tinted" onClick={() => setOpen('flight')}>Add flight</Button>
         <Button kind="tinted" onClick={() => setOpen('travel')}>Edit travel file</Button>
       </div>
+      <TravelLog />
       {!data && !page.error && <Card><Skeleton /><Skeleton width="70%" /></Card>}
       {data && (
         <>

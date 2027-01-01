@@ -78,7 +78,7 @@ function labelFont(map) {
 function addLayers(map) {
   const font = labelFont(map)
   const src = (id, extra = {}) => map.addSource(id, { type: 'geojson', data: EMPTY, ...extra })
-  ;['tm-places', 'tm-place-labels', 'tm-subs', 'tm-sub-labels', 'tm-stays', 'tm-track', 'tm-raw', 'tm-points', 'tm-hover', 'tm-edit', 'tm-preview']
+  ;['tm-places', 'tm-place-labels', 'tm-subs', 'tm-sub-labels', 'tm-stays', 'tm-track', 'tm-lines', 'tm-raw', 'tm-points', 'tm-hover', 'tm-edit', 'tm-preview']
     .forEach(id => src(id, id === 'tm-track' ? { lineMetrics: true } : {}))
 
   // Added first: above the basemap, below everything of ours, so our labels win any overlap with these names.
@@ -116,6 +116,9 @@ function addLayers(map) {
     paint: { 'line-width': 7, 'line-color': '#0d0f14', 'line-opacity': 0.55, 'line-blur': 2 } })
   map.addLayer({ id: 'tm-track-line', type: 'line', source: 'tm-track', layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-width': 3.5, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, COLORS.trackOld, 1, COLORS.track] } })
+  // Lines that each carry their own colour, width and opacity (the travel log's journeys, by mode).
+  map.addLayer({ id: 'tm-lines', type: 'line', source: 'tm-lines', layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': ['get', 'opacity'] } })
   map.addLayer({ id: 'tm-raw', type: 'circle', source: 'tm-raw',
     paint: { 'circle-radius': 2.5, 'circle-color': '#e8edf8', 'circle-stroke-width': 1, 'circle-stroke-color': '#0d0f14',
              'circle-stroke-opacity': 0.6 } })
@@ -157,6 +160,8 @@ function trackFeatures(segments, smooth) {
  * @param {object} props
  * @param {Array<Array<{timestamp, latitude, longitude}>>} [props.segments] moving parts of the track
  * @param {Array<{latitude, longitude, radius_m, label?}>} [props.stays]
+ * @param {Array<{id?, coords: Array<[lon, lat]>, color, width, opacity}>} [props.lines] drawn in order, last on top
+ * @param {(id) => void} [props.onLineClick] told the id of a line that was clicked or tapped
  * @param {Array<{id, latitude, longitude, effective_radius_m, label?, selected?}>} [props.places]
  * @param {Array<{id, latitude, longitude, radius_m, name?}>} [props.subPlaces] named from zoom 15
  * @param {Array<'places'|'subs'|'stays'|'stops'>} [props.toggles] layers to offer in a Layers menu (no menu if empty)
@@ -176,7 +181,7 @@ function trackFeatures(segments, smooth) {
  * @param {React.ReactNode} [props.children] overlays (legends), positioned over the map
  */
 export default function TravelMap({
-  segments = [], stays = [], places = [], subPlaces = [], points = [], latest = null, edit = null, preview = null,
+  segments = [], lines = NO_TOGGLES, onLineClick = null, stays = [], places = [], subPlaces = [], points = [], latest = null, edit = null, preview = null,
   contextMenu = null, onPlaceClick = null, placePopup = null, fitTo = null, fitKey = null, timeZone = null,
   smooth = true, scrubber = false, height = 300, theme = 'dark', style = {}, maxFitZoom = 16, children = null, onReady = null,
   toggles = NO_TOGGLES, rawPoints = NO_TOGGLES, onAllGps = null, onStops = null, loadCoverage = null,
@@ -199,7 +204,7 @@ export default function TravelMap({
 
   // Latest props for handlers registered once with the map.
   const live = useRef({})
-  live.current = { contextMenu, onPlaceClick, placePopup, places, edit, fmt, timeZone, loadCoverage }
+  live.current = { contextMenu, onPlaceClick, onLineClick, placePopup, places, edit, fmt, timeZone, loadCoverage }
 
   const flat = useMemo(() => segments.flat().filter(p => p.timestamp), [segments])   // only timed points can show a time
   const flatRef = useRef(flat)
@@ -258,6 +263,10 @@ export default function TravelMap({
           return
         }
         if (i >= 0) return
+        const { x, y } = e.point
+        const line = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['tm-lines'] })
+          .find(f => f.properties.id)
+        if (line && live.current.onLineClick) { live.current.onLineClick(line.properties.id); return }
         const hit = map.queryRenderedFeatures(e.point, { layers: ['tm-places-fill', 'tm-place-labels', 'tm-place-dots'] })[0]
         if (hit) {
           const id = hit.properties.id
@@ -329,6 +338,12 @@ export default function TravelMap({
 
   // ── data → sources ───────────────────────────────────────────────────────
   useEffect(() => { if (ready) mapRef.current?.getSource('tm-track')?.setData(fc(trackFeatures(segments, smooth))) }, [ready, segments, smooth])
+  useEffect(() => {
+    if (!ready) return
+    mapRef.current?.getSource('tm-lines')?.setData(fc(lines.map(l => ({ type: 'Feature',
+      properties: { id: l.id || '', color: l.color, width: l.width, opacity: l.opacity },
+      geometry: { type: 'LineString', coordinates: l.coords } }))))
+  }, [ready, lines])
   useEffect(() => {
     if (!ready || !mapRef.current) return
     mapRef.current.getSource('tm-raw')?.setData(fc(rawPoints.length

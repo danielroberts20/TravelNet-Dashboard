@@ -2320,6 +2320,31 @@ def location_points():
     })
 
 
+@app.route("/api/location/journeys")
+@login_required
+def location_journeys():
+    """The travel log: one local day's journeys, from TravelNet (which holds the rule for local days)."""
+    return _location_upload_proxy("GET", "/journeys", params=request.args)
+
+
+@app.route("/api/location/journeys/label", methods=["POST"])
+@login_required
+def location_journey_label():
+    """Say how a journey was travelled. TravelNet answers its review card, so it can be undone."""
+    body = request.get_json(silent=True) or {}
+    keys = ("start_ts", "end_ts", "mode", "modes")
+    return _location_upload_proxy("POST", "/journeys/label", json_body={k: body[k] for k in keys if k in body})
+
+
+def _location_upload_proxy(method, path, params=None, json_body=None):
+    try:
+        resp = requests.request(method, f"{FASTAPI_URL}/upload/location{path}", headers=fastapi_headers(),
+                                params=params, json=json_body, timeout=30)
+        return (resp.content, resp.status_code, {"Content-Type": resp.headers.get("Content-Type", "application/json")})
+    except Exception as e:
+        return jsonify({"error": plain(e)}), 503
+
+
 @app.route("/api/location/known-places")
 @login_required
 def location_known_places():

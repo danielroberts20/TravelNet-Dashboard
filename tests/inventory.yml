@@ -257,6 +257,11 @@ features:
     routes: [GET /api/v1/location/trips, POST /api/upload/flight, GET /api/travel-yml, POST /api/travel-yml]
     marks: [TripsPage, FlightSheet, TravelFileSheet, restartContainer]
   - page: Location, Trips
+    name: Travel log, a day of journeys on a map by mode, and labelling or correcting one with undo
+    routes: [GET /api/location/journeys, POST /api/location/journeys/label,
+             "POST /api/review-queue/actions/<int:action_id>/undo"]
+    marks: [TravelLog, ModeSheet, mapLines, onLineClick]
+  - page: Location, Trips
     name: Models of the trip (phases, types of day, transport, settling in, destinations, day types)
     routes: [GET /api/v1/location/trips]
     marks: [InsightList, loc_phase_rule, loc_phases, loc_transport, loc_settling, loc_destinations, loc_embeddings,
