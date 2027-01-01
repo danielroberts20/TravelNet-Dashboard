@@ -719,6 +719,14 @@ class FakeRequests:
                 rows = db.execute("SELECT id, arrived_at, departed_at, duration_mins, notes FROM place_visits_cleaned "
                                   "WHERE known_place_id = ? ORDER BY arrived_at DESC", (int(m[1]),)).fetchall()
                 return {"timezone": "Etc/UTC", "visits": [dict(r) for r in rows]}
+            if path == "/upload/transaction/merchants/versions":
+                rows = db.execute("SELECT t.merchant, COUNT(*) AS n, ROUND(-SUM(t.amount_gbp), 2) AS gbp, MAX(tm.group_id) AS g "
+                                  "FROM transactions t LEFT JOIN transaction_merchants tm ON tm.id = t.id AND tm.source = t.source "
+                                  "AND tm.currency = t.currency WHERE t.merchant != '' AND t.amount < 0 AND t.is_internal = 0 "
+                                  "GROUP BY t.merchant ORDER BY n DESC")
+                return {"versions": [{"key": r["merchant"].lower(), "label": r["merchant"], "count": r["n"],
+                                      "spent_gbp": r["gbp"], "group_id": r["g"]} for r in rows],
+                        "groups": [dict(r) for r in db.execute("SELECT id, name FROM merchant_groups ORDER BY name")]}
             if path == "/upload/transaction/aliases/similar":
                 return {"same": 2, "distant": 0, "unique": 0, "names": ["Demo Cafe"]}
             if path == "/upload/review-queue":

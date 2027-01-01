@@ -594,6 +594,18 @@ CREATE TABLE log_digest (
                     message   TEXT NOT NULL
                 );
 
+CREATE TABLE merchant_group_keys (
+        merchant_key  TEXT PRIMARY KEY,
+        group_id      INTEGER NOT NULL,
+        excluded      INTEGER NOT NULL DEFAULT 0
+    );
+
+CREATE TABLE merchant_groups (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        created_at  TEXT NOT NULL
+    );
+
 CREATE TABLE ml_anomalies (
                     id           INTEGER PRIMARY KEY,
                     detected_at  TEXT NOT NULL,
@@ -1151,6 +1163,15 @@ CREATE TABLE transaction_annotations (
         alias_id        INTEGER,
         origin          TEXT NOT NULL CHECK (origin IN ('rule', 'manual')),
         applied_at      TEXT NOT NULL,
+        PRIMARY KEY (id, currency, source)
+    );
+
+CREATE TABLE transaction_merchants (
+        id            TEXT NOT NULL,
+        source        TEXT NOT NULL,
+        currency      TEXT NOT NULL,
+        group_id      INTEGER NOT NULL,
+        merchant_key  TEXT NOT NULL,
         PRIMARY KEY (id, currency, source)
     );
 

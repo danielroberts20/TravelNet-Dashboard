@@ -215,6 +215,11 @@ features:
     routes: [GET /api/v1/finance/merchants, POST /api/finance/aliases, "DELETE /api/finance/aliases/<int:rule_id>",
              POST /api/finance/aliases/apply, POST /api/trevor/propose-names]
     marks: [MerchantsPage]
+  - page: Finance, Merchants
+    name: Combine versions of one merchant under one name, change them, and split them again
+    routes: [GET /api/finance/merchant-versions, POST /api/finance/merchant-groups,
+             "PUT /api/finance/merchant-groups/<int:group_id>", "DELETE /api/finance/merchant-groups/<int:group_id>"]
+    marks: [CombineSheet]
   - page: System, Data health
     name: One row per source, worst first, with a filter per area and what waits in Review
     routes: [GET /api/v1/data-health]

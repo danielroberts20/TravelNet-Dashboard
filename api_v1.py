@@ -117,7 +117,7 @@ show; a ``day`` is a plain date; ``status`` words are those of rule 5.
 - GET /api/v1/finance/spending      {days, spent: {label, value, note, after: text|null},
                                      overall: {since, spent, paid_back, after}|null, tiles: [{key, label, value, note, since}],
                                      daily: [{day, gbp, text}], peak: {day, text}|null,
-                                     categories: [{label, count, value, share}], merchants: [{name, count, value}],
+                                     categories: [{label, count, value, share}], merchants: [{name, count, value, versions}],
                                      story: {week_to, made_ago, summary, reasons: [text], uncertainty}|null}
 - GET /api/v1/finance/transactions?q=&source=&currency=&category=&named=&offset=&limit=
       {filters: [{key, label, options: [{value, label}]}], total, range_text, newer_offset, older_offset,
@@ -125,7 +125,8 @@ show; a ``day`` is a plain date; ``status`` words are those of rule 5.
                 by_rule, note, named, edit: {...the fields the name and note routes take}}],
        notes: [{id, text, merchant, bank, noted_at, amount, status, status_label, why, hint}]}
 - GET /api/v1/finance/merchants     {rules: [{id, merchant, name, usual, place, sub_place, applied, applied_text,
-                                     confirm}], unnamed: [{name, count, total, amount, currency, tx}]}
+                                     confirm}], unnamed: [{name, count, total, amount, currency, tx}],
+                                     groups: [{id, name, total, sub}]}
 - GET /api/v1/finance/sources       {accounts: [{id, title, kind, sandbox, mode, status, status_label, error, synced,
                                      newest_day, shadow_rows, consent, consent_status}],
                                      sources: [{source, rows, rows_text, newest_day, uploaded, covered_to,
@@ -324,7 +325,8 @@ def register(app, *, get_db, table_exists, login_required, travelnet, watchdog, 
     @login_required
     def v1_finance_merchants():
         return finance_page(lambda conn, s, backup, now, _: finance_pages.merchants(
-            s, finance_hub.list_aliases(conn, table_exists), finance_hub.list_unnamed(conn, table_exists), backup, now))
+            s, finance_hub.list_aliases(conn, table_exists), finance_hub.list_unnamed(conn, table_exists),
+            finance_hub.list_groups(conn, table_exists), backup, now))
 
     @app.route("/api/v1/finance/sources")
     @login_required
