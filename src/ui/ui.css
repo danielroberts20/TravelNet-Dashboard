@@ -480,3 +480,12 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-source-name { display: block; font-weight: 600; }
 .tn-source-body { display: flex; flex-direction: column; gap: var(--tn-3); padding-bottom: var(--tn-4); }
 .tn-card > .tn-how:only-child { border-top: 0; margin-top: 0; padding-top: 0; }
+
+/* A row whose main part is itself a button (the travel log: tap to pick, with a second button beside it). */
+.tn-ui .tn-row-pick { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.tn-row-pick[aria-pressed="true"] .tn-row-title { font-weight: 700; }
+.tn-ui .tn-stepper { flex-wrap: nowrap; align-items: flex-end; }
+.tn-stepper .tn-field { flex: 0 1 15rem; min-width: 0; }
+.tn-stepper .tn-field input { width: 100%; min-width: 0; }
+.tn-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--tn-2); }
+.tn-ui .tn-chips.tn-wrap-chips { flex-wrap: wrap; overflow: visible; }

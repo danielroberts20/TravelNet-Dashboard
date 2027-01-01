@@ -357,6 +357,25 @@ def _day_photos(db, day):
           AND pf.deleted_at IS NULL ORDER BY pm.taken_at""", (lo, hi))]
 
 
+def _journeys(db, date):
+    """What TravelNet's GET /upload/location/journeys answers, from the demo's invented journeys (times are UTC)."""
+    days = [r[0] for r in db.execute("SELECT DISTINCT substr(start_ts, 1, 10) FROM ml_location_segments ORDER BY 1")]
+    date = date or (days[-1] if days else None)
+    places = {r[0]: r[1] for r in db.execute("SELECT id, label FROM known_places")}
+    rows = db.execute("SELECT * FROM ml_location_segments WHERE substr(start_ts, 1, 10) = ? ORDER BY start_ts", (date,))
+    journeys = []
+    for r in rows:
+        line = json.loads(r["features_json"] or "{}").get("demo_line", [])
+        journeys.append({"start_ts": r["start_ts"], "end_ts": r["end_ts"], "mode": r["mode"], "source": r["source"],
+                         "modes": None, "rule_mode": r["mode"], "start": r["start_ts"][11:16], "end": r["end_ts"][11:16],
+                         "days_later": 0, "distance_m": r["distance_m"], "duration_mins": r["duration_mins"],
+                         "from": places.get(1) if r["distance_m"] > 50000 else places.get(2),
+                         "to": places.get(2), "track": line, "correctable": True})
+    return {"date": date, "previous": max((d for d in days if date and d < date), default=None),
+            "next": min((d for d in days if date and d > date), default=None), "journeys": journeys,
+            "track": [p for j in journeys for p in j["track"]]}
+
+
 def _journal_days(db, mode):
     days = []
     for s in db.execute(f"SELECT {', '.join(CARD_COLUMNS)} FROM daily_summary ORDER BY date DESC"):
@@ -777,6 +796,8 @@ class FakeRequests:
                 return {"categories": _REVIEW_CATEGORIES}
             if path == "/upload/transaction/review/stats":
                 return {"reviewed": 0, "confirmed": 0, "corrected": 0, "agreement": None, "waiting": 3, "by_category": []}
+            if path == "/upload/location/journeys":
+                return _journeys(db, (qs.get("date") or [None])[0])
             if path == "/upload/journal/days":
                 return _journal_days(db, (qs.get("mode") or ["gaps"])[0])
             if m := re.fullmatch(r"/upload/journal/days/([\d-]+)/brief", path):
