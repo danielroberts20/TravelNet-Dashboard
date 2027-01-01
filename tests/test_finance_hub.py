@@ -419,3 +419,36 @@ def test_a_live_accounts_newest_day_comes_from_the_ledger(client, db):
     db.commit()
     [a] = client.get("/api/hub/finance").get_json()["accounts"]
     assert a["shadow_last_txn"] == ts(3) and "source_label" not in a
+
+
+def test_combined_merchants_count_as_one_everywhere(client, db):
+    tx(db, "1", "Cornershop", -10)
+    tx(db, "2", "Cornershop (Hill Street)", -20)
+    tx(db, "3", "Cornershop (Hill Street)", -20)
+    tx(db, "4", "Bakery", -5)
+    db.execute("INSERT INTO merchant_groups VALUES (1, 'The Cornershop', '2026-12-01T00:00:00Z')")
+    db.executemany("INSERT INTO transaction_merchants VALUES (?, 'revolut', 'AUD', 1, ?)",
+                   [("1", "cornershop"), ("2", "cornershop hill street"), ("3", "cornershop hill street")])
+    db.commit()
+
+    top = client.get("/api/hub/finance").get_json()["top_merchants"]
+    assert top[0] == {"name": "The Cornershop", "gbp": 25.0, "n": 3, "versions": 2}
+    assert client.get("/api/finance/unnamed-merchants").get_json()["merchants"] == []
+
+    page = client.get("/api/v1/finance/merchants").get_json()
+    assert page["groups"] == [{"id": 1, "name": "The Cornershop", "total": "£25.00", "sub": "2 versions · 3 payments"}]
+
+    items = client.get("/api/v1/finance/transactions?q=the+corner").get_json()["items"]
+    assert {(i["title"], i["original"]) for i in items} == {
+        ("The Cornershop", "Cornershop"), ("The Cornershop", "Cornershop (Hill Street)")}
+    assert client.get("/api/v1/finance/transactions?named=no").get_json()["total"] == 1
+
+
+def test_merchant_group_routes_relay_only_the_name_and_versions(client):
+    with patch.object(dashboard.requests, "request", return_value=upstream()) as sent:
+        client.post("/api/finance/merchant-groups", json={"name": "Shop", "keys": ["shop"], "extra": 1}, headers=XHR)
+        assert sent.call_args.kwargs["json"] == {"name": "Shop", "keys": ["shop"]}
+        client.put("/api/finance/merchant-groups/3", json={"name": "Shop", "keys": ["shop"]}, headers=XHR)
+        client.delete("/api/finance/merchant-groups/3", headers=XHR)
+        assert sent.call_args.args[0] == "DELETE"
+        assert sent.call_args.args[1].endswith("/upload/transaction/merchants/groups/3")

@@ -9,6 +9,10 @@ helpers so this file needs nothing from app.py at import time.
     GET  /api/finance/spend-notes           the latest spend notes (Shortcut answers) with their match status
     GET  /api/finance/aliases               the name rules and how many transactions each named
     GET  /api/finance/unnamed-merchants     frequent merchants nobody has named yet (the best rules to make)
+    GET  /api/finance/merchant-versions     every way a merchant has been written, for combining (relay)
+    POST /api/finance/merchant-groups       combine versions into one merchant (relay)
+    PUT  /api/finance/merchant-groups/<id>  change its name or versions (relay)
+    DELETE /api/finance/merchant-groups/<id> split it again (relay)
     GET  /api/finance/places                known places and their sub-places, for the picker
     GET  /api/finance/similar               look-alike counts for one transaction (relay)
     GET  /api/review-queue[/counts]         the shared review queue (relay)
@@ -72,6 +76,14 @@ def _merchant_expr(alias=""):
     return f"COALESCE(NULLIF({p}merchant, ''), NULLIF({p}payee, ''), NULLIF({p}description, ''), '(no description)')"
 
 
+def _combined(conn, table_exists):
+    """(join, id, name) for the merchants the owner combined; a database from before that has no such tables."""
+    if not table_exists(conn, "transaction_merchants"):
+        return "", "NULL", "NULL"
+    return (" LEFT JOIN transaction_merchants tm ON tm.id = t.id AND tm.source = t.source AND tm.currency = t.currency "
+            "LEFT JOIN merchant_groups mg ON mg.id = tm.group_id"), "mg.id", "mg.name"
+
+
 def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
     """Everything the hub's status strip and Overview tab show. Tolerates tables that do not exist yet."""
     now = now or datetime.now(timezone.utc)
@@ -102,10 +114,15 @@ def build_summary(conn, table_exists, now: datetime | None = None) -> dict:
             conn,
             "SELECT substr(timestamp, 1, 10) AS day, ROUND(-SUM(amount_gbp), 2) AS gbp FROM transactions "
             f"WHERE is_internal = 0 AND {NOT_SPENT} AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY 1", (since,))
+        join, group_id, group_name = _combined(conn, table_exists)
+        versions = "COUNT(DISTINCT tm.merchant_key)" if join else "0"
+        raw = _merchant_expr("t")
         out["top_merchants"] = _rows(
             conn,
-            f"SELECT {_merchant_expr()} AS name, ROUND(-SUM(amount_gbp), 2) AS gbp, COUNT(*) AS n FROM transactions "
-            f"WHERE is_internal = 0 AND {NOT_SPENT} AND amount_gbp < 0 AND timestamp >= ? GROUP BY 1 ORDER BY gbp DESC LIMIT 8", (since,))
+            f"SELECT COALESCE({group_name}, {raw}) AS name, ROUND(-SUM(amount_gbp), 2) AS gbp, COUNT(*) AS n, "
+            f"{versions} AS versions FROM transactions t{join} "
+            f"WHERE is_internal = 0 AND {NOT_SPENT} AND amount_gbp < 0 AND timestamp >= ? "
+            f"GROUP BY COALESCE('#' || {group_id}, {raw}) ORDER BY gbp DESC LIMIT 8", (since,))
         row = conn.execute(
             "SELECT ROUND(COALESCE(-SUM(CASE WHEN amount_gbp < 0 THEN amount_gbp END), 0), 2) AS spent, "
             "ROUND(COALESCE(SUM(CASE WHEN amount_gbp > 0 THEN amount_gbp END), 0), 2) AS received "
@@ -176,10 +193,11 @@ def list_transactions(conn, table_exists, args) -> dict:
     """The transaction list for the Transactions tab. ``args`` is the query string (a werkzeug MultiDict)."""
     annotated = table_exists(conn, "transaction_annotations")
     noted = table_exists(conn, "spend_notes")       # the Shortcut's "what did you buy" notes, paired with a transaction
+    combined, _, combined_name = _combined(conn, table_exists)
     where, params = ["1 = 1"], []
     q = (args.get("q") or "").strip()
     if q:
-        cols = ["t.merchant", "t.description", "t.payee"] + (["a.display_name"] if annotated else []) + (["sn.description"] if noted else [])
+        cols = ["t.merchant", "t.description", "t.payee"] + (["a.display_name"] if annotated else []) + (["sn.description"] if noted else []) + (["mg.name"] if combined else [])
         where.append("(" + " OR ".join(f"{c} LIKE ?" for c in cols) + ")")
         params += [f"%{q}%"] * len(cols)
     for col, key in (("t.source", "source"), ("t.currency", "currency")):
@@ -193,7 +211,8 @@ def list_transactions(conn, table_exists, args) -> dict:
         where.append("t.category = ?")
         params.append(cat)
     if annotated and args.get("named") in ("yes", "no"):
-        where.append("a.id IS NOT NULL" if args["named"] == "yes" else "a.id IS NULL")
+        named = "a.id IS NOT NULL" + (" OR tm.group_id IS NOT NULL" if combined else "")
+        where.append(f"({named})" if args["named"] == "yes" else f"NOT ({named})")
     if args.get("internal") != "1":
         where.append("t.is_internal = 0")
     try:
@@ -217,6 +236,8 @@ def list_transactions(conn, table_exists, args) -> dict:
         named_cols += ", sn.id AS note_id, sn.description AS note, sn.noted_at AS note_at"
     else:
         named_cols += ", NULL AS note_id, NULL AS note, NULL AS note_at"
+    joins += combined
+    named_cols += f", {combined_name} AS combined"
     sql_from = f"FROM transactions t {joins} WHERE {' AND '.join(where)}"
     total = conn.execute(f"SELECT COUNT(*) {sql_from}", params).fetchone()[0]
     items = _rows(
@@ -266,6 +287,9 @@ def list_unnamed(conn, table_exists) -> list:
         join = ("LEFT JOIN transaction_annotations a ON a.id = t.id AND a.source = t.source "
                 "AND a.currency = t.currency")
         where = "AND a.id IS NULL"
+    combined = _combined(conn, table_exists)[0]
+    if combined:                    # a combined merchant has its name already
+        join, where = f"{join}{combined}", f"{where} AND tm.group_id IS NULL"
     name = _merchant_expr("t")
     return _rows(
         conn,
@@ -276,6 +300,20 @@ def list_unnamed(conn, table_exists) -> list:
         f"ROW_NUMBER() OVER (PARTITION BY {name} ORDER BY t.timestamp DESC) AS rn "
         f"FROM transactions t {join} WHERE t.is_internal = 0 AND t.amount < 0 AND {NOT_SPENT} {where}) "
         f"WHERE rn = 1 AND n >= 2 ORDER BY n DESC, gbp DESC LIMIT 30")
+
+
+def list_groups(conn, table_exists) -> list:
+    """The combined merchants, biggest first, with what has been spent at each."""
+    if not table_exists(conn, "transaction_merchants"):
+        return []
+    return _rows(
+        conn,
+        "SELECT g.id, g.name, COUNT(t.id) AS n, "
+        "COUNT(DISTINCT CASE WHEN t.id IS NOT NULL THEN tm.merchant_key END) AS versions, "
+        "ROUND(COALESCE(-SUM(t.amount_gbp), 0), 2) AS gbp FROM merchant_groups g "
+        "LEFT JOIN transaction_merchants tm ON tm.group_id = g.id "
+        "LEFT JOIN transactions t ON t.id = tm.id AND t.source = tm.source AND t.currency = tm.currency "
+        f"AND t.amount < 0 AND {NOT_SPENT} GROUP BY g.id ORDER BY gbp DESC, g.name")
 
 
 def filter_values(conn, table_exists) -> dict:
@@ -505,6 +543,28 @@ def register(app, *, get_db, table_exists, login_required, relay):
     @login_required
     def finance_alias_delete(rule_id):
         return relay("DELETE", f"/upload/transaction/aliases/{rule_id}")
+
+    @app.route("/api/finance/merchant-versions")
+    @login_required
+    def finance_merchant_versions():
+        return relay("GET", "/upload/transaction/merchants/versions")
+
+    @app.route("/api/finance/merchant-groups", methods=["POST"])
+    @login_required
+    def finance_merchant_group_create():
+        body = request.get_json(silent=True) or {}
+        return relay("POST", "/upload/transaction/merchants/groups", json_body=_pick(body, ("name", "keys")))
+
+    @app.route("/api/finance/merchant-groups/<int:group_id>", methods=["PUT"])
+    @login_required
+    def finance_merchant_group_update(group_id):
+        body = request.get_json(silent=True) or {}
+        return relay("PUT", f"/upload/transaction/merchants/groups/{group_id}", json_body=_pick(body, ("name", "keys")))
+
+    @app.route("/api/finance/merchant-groups/<int:group_id>", methods=["DELETE"])
+    @login_required
+    def finance_merchant_group_delete(group_id):
+        return relay("DELETE", f"/upload/transaction/merchants/groups/{group_id}")
 
     @app.route("/api/finance/category-sample", methods=["POST"])
     @login_required

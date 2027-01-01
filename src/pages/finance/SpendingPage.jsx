@@ -72,8 +72,9 @@ export default function SpendingPage() {
             <Card title="Top merchants">
               <div className="tn-rows tn-wrap">
                 {data.merchants.length === 0 && <p className="tn-foot">No spending in this period.</p>}
-                {data.merchants.map((m) => (
-                  <Row key={m.name} title={m.name} sub={`${m.count} payment${m.count === 1 ? '' : 's'}`} value={m.value} />
+                {data.merchants.map((m, i) => (
+                  <Row key={`${i}-${m.name}`} title={m.name} value={m.value}
+                    sub={`${m.count} payment${m.count === 1 ? '' : 's'}${m.versions > 1 ? ` · ${m.versions} versions` : ''}`} />
                 ))}
               </div>
             </Card>

@@ -650,6 +650,9 @@ OVERRIDES = {
     "category_feedback": {"verdict": "confirmed"},
     "review_queue": {"domain": "finance", "status": "open", "kind": "unique_amount", "title": "Unusual amount"},
     "transaction_aliases": {"merchant_key": "demo cafe", "friendly_name": "Demo Cafe"},
+    "merchant_groups": {"name": "Demo Cafe"},
+    "merchant_group_keys": {"merchant_key": "demo cafe", "group_id": 1, "excluded": 0},
+    "transaction_merchants": {"id": "demo-tx-1", "source": "demo", "currency": "GBP", "group_id": 1, "merchant_key": "demo cafe"},
     "transaction_annotations": {"origin": "manual", "display_name": "Demo Cafe"},
     "bank_accounts": {"mode": "off"},    # CHECK (off, shadow, live): a demo account is never synced
     "periods": {"name": "Demo trip", "kind": "travel", "journal_cadence": "daily"},   # CHECK (travel, home, other) / (daily, weekly, off)

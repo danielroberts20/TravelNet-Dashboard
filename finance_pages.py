@@ -142,7 +142,7 @@ def spending(s, trevor_story, backups, now):
         "peak": {"day": peak["day"], "text": peak["text"]} if peak and peak["gbp"] > 0 else None,
         "categories": [{"label": c["category"], "count": c["n"], "value": money(c["gbp"] or 0),
                         "share": round(max(0, c["gbp"] or 0) / largest, 4)} for c in categories],
-        "merchants": [{"name": m["name"], "count": m["n"], "value": money(m["gbp"] or 0)}
+        "merchants": [{"name": m["name"], "count": m["n"], "value": money(m["gbp"] or 0), "versions": m.get("versions") or 0}
                       for m in s.get("top_merchants") or []],
         "story": story(trevor_story, now),
     }
@@ -153,11 +153,12 @@ def spending(s, trevor_story, backups, now):
 def _transaction(t):
     raw = t.get("merchant") or t.get("description")
     currency = t["currency"]
+    name = t.get("display_name") or t.get("combined")      # a name for this payment beats the merchant's
     return {
         "key": f"{t['source']}|{currency}|{t['id']}",
         "day": _day(t.get("timestamp")),
-        "title": t.get("display_name") or raw or "No description",
-        "original": raw if t.get("display_name") and raw else None,
+        "title": name or raw or "No description",
+        "original": raw if name and raw and raw != name else None,
         "amount": money(t.get("amount"), currency),
         "sterling": money(t.get("amount_gbp")) if currency != "GBP" else None,
         "incoming": (t.get("amount") or 0) > 0,
@@ -167,7 +168,7 @@ def _transaction(t):
         "sub_place": t.get("sub_place"),
         "by_rule": t.get("origin") == "rule",
         "note": t.get("note"),
-        "named": bool(t.get("display_name") or t.get("known_place_id") or t.get("note")),
+        "named": bool(name or t.get("known_place_id") or t.get("note")),
         # What the naming sheet and the name routes need, under the names those routes use.
         "edit": {"id": t["id"], "source": t["source"], "currency": currency, "amount": t.get("amount"),
                  "merchant": t.get("merchant"), "description": t.get("description"),
@@ -236,9 +237,13 @@ def transactions(s, data, found, notes, backups, now):
 
 # ── Merchants ────────────────────────────────────────────────────────────────
 
-def merchants(s, rules, unnamed, backups, now):
+def merchants(s, rules, unnamed, groups, backups, now):
     return {
         **_head(s, backups, now),
+        "groups": [{
+            "id": g["id"], "name": g["name"], "total": money(g.get("gbp") or 0),
+            "sub": f"{_plural(g.get('versions') or 0, 'version')} · {_plural(g.get('n') or 0, 'payment')}",
+        } for g in groups],
         "rules": [{
             "id": r["id"], "merchant": r["merchant_key"], "name": r.get("friendly_name"),
             "usual": money(r.get("amount_centre"), r.get("currency") or "GBP"),

@@ -176,7 +176,7 @@ ALLOWED_GET = {
     "codex_tree", "codex_file", "trevor_health", "journal_days", "journal_day_brief", "journal_day",
     "journal_entries", "journal_export",
     "category_review_sample", "category_review_categories", "category_review_stats", "categoriser_report",
-    "hub_finance_summary", "hub_location_summary", "hub_health_summary", "health_trends", "health_body", "health_sources", "health_gaps_list", "location_quality", "finance_transactions", "finance_spend_notes", "finance_aliases_list", "finance_unnamed_merchants", "finance_places",
+    "hub_finance_summary", "hub_location_summary", "hub_health_summary", "health_trends", "health_body", "health_sources", "health_gaps_list", "location_quality", "finance_transactions", "finance_spend_notes", "finance_aliases_list", "finance_unnamed_merchants", "finance_merchant_versions", "finance_places",
     "review_queue_list", "review_queue_detail", "review_queue_groups", "review_queue_rules", "review_queue_auto_handled", "review_queue_counts", "review_queue_recent", "finance_similar", "photo_file", "db_download", "openai_budget", "compute_state", "compute_logs", "timezones", "devices_list",
     "v1_overview_cards", "v1_finance_spending", "v1_finance_transactions", "v1_finance_merchants", "v1_finance_sources", "v1_today", "v1_today_brief", "v1_finance_cards", "v1_location_cards", "v1_health_cards", "v1_health_today", "v1_health_trends", "v1_health_body", "v1_health_sources", "v1_health_gaps", "v1_health_recover", "v1_location_now", "v1_location_places", "v1_location_trips", "v1_location_patterns", "v1_insights_findings", "v1_insights_connections", "v1_insights_models",
     "v1_system_watchdog", "v1_system_watchdog_log", "v1_data_health", "v1_data_health_location",

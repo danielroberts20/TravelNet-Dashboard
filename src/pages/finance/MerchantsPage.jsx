@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { usePolling } from '../../hooks/usePolling'
 import { Button, Card, Row, Sheet } from '../../ui'
+import CombineSheet from './CombineSheet'
 import { FinanceScreen, send, useNotice, usePlaces } from './FinanceScreen'
 import NameSheet from './NameSheet'
 
 /**
- * Name rules and the merchants that most need one. Removing a rule undoes the names it applied (names set by hand on a
+ * Combined merchants, name rules and the merchants that most need a name. Removing a rule undoes the names it applied (names set by hand on a
  * single transaction stay). "Run rules now" names any new matching transactions; it also runs after every categorise.
  */
 export default function MerchantsPage() {
@@ -14,6 +15,7 @@ export default function MerchantsPage() {
   const [notice, say] = useNotice()
   const [tx, setTx] = useState(null)             // the transaction being named
   const [rule, setRule] = useState(null)         // the rule that is open
+  const [group, setGroup] = useState(null)       // the combined merchant that is open, {} for a new one
   const [removing, setRemoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -54,6 +56,20 @@ export default function MerchantsPage() {
     <FinanceScreen data={data} error={page.error}>
       {data && (
         <>
+          <Card title="Combined merchants">
+            <p className="tn-foot">One shop written in different ways, counted as one.</p>
+            <div className="tn-actions">
+              <Button kind="tinted" onClick={() => setGroup({})}>Combine merchants</Button>
+            </div>
+            {data.groups?.length > 0 && (
+              <div className="tn-rows tn-wrap">
+                {data.groups.map((g) => (
+                  <Row key={g.id} title={g.name} sub={g.sub} value={g.total} onClick={() => setGroup(g)} />
+                ))}
+              </div>
+            )}
+          </Card>
+
           <Card title="Merchants worth naming">
             <p className="tn-foot">Seen at least twice, with no name yet. Most frequent first.</p>
             {unnamed.length > 0 && (
@@ -110,6 +126,8 @@ export default function MerchantsPage() {
 
       {tx && <NameSheet tx={tx} places={places} onClose={() => setTx(null)}
         onSaved={(message) => { setTx(null); say(message); page.reload() }} />}
+      {group && <CombineSheet group={group.id ? group : null} onClose={() => setGroup(null)}
+        onSaved={(message) => { setGroup(null); say(message); page.reload() }} />}
       {rule && (
         <Sheet title="Name rule" onClose={() => setRule(null)}>
           <dl className="tn-facts">

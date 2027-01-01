@@ -574,7 +574,7 @@ def _check_shape(route, answer):
         own = {
             "finance_spending": {"days", "spent", "overall", "tiles", "daily", "peak", "categories", "merchants", "story"},
             "finance_transactions": {"filters", "items", "total", "range_text", "newer_offset", "older_offset", "notes"},
-            "finance_merchants": {"rules", "unnamed"},
+            "finance_merchants": {"rules", "unnamed", "groups"},
             "finance_sources": {"accounts", "sources"},
         }[route]
         assert set(answer) == {"generated_at", "unavailable", "line", "review_count"} | own

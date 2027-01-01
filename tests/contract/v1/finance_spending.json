@@ -181,7 +181,8 @@
     {
       "count": 2,
       "name": "Invented Bakery",
-      "value": "£52.50"
+      "value": "£52.50",
+      "versions": 0
     }
   ],
   "overall": {
