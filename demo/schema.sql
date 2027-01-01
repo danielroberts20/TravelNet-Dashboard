@@ -1106,7 +1106,7 @@ CREATE TABLE spend_notes (
     matched_tx_id    TEXT,
     matched_tx_source   TEXT,
     matched_tx_currency TEXT
-, match_method TEXT, matched_at TEXT, matched_table TEXT, edited_at TEXT, deleted_at TEXT, original_description TEXT);
+, match_method TEXT, matched_at TEXT, matched_table TEXT, edited_at TEXT, deleted_at TEXT, original_description TEXT, direction TEXT NOT NULL DEFAULT 'spend');
 
 CREATE TABLE state_of_mind (
                     id              TEXT PRIMARY KEY,

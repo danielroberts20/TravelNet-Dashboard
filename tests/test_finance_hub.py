@@ -452,3 +452,16 @@ def test_merchant_group_routes_relay_only_the_name_and_versions(client):
         client.delete("/api/finance/merchant-groups/3", headers=XHR)
         assert sent.call_args.args[0] == "DELETE"
         assert sent.call_args.args[1].endswith("/upload/transaction/merchants/groups/3")
+
+
+def test_spend_notes_list_reports_the_direction(client, db):
+    db.execute("DROP TABLE IF EXISTS spend_notes")
+    db.execute(SPEND_NOTES)
+    db.execute("INSERT INTO spend_notes (id, bank, noted_at, description, amount, currency, status, parse_status) "
+               "VALUES ('n1','commbank','2026-12-21T01:00:00Z','x',45.0,'AUD','pending','parsed')")
+    db.commit()
+    assert client.get("/api/finance/spend-notes").get_json()["items"][0]["direction"] == "spend"
+    db.execute("ALTER TABLE spend_notes ADD COLUMN direction TEXT NOT NULL DEFAULT 'spend'")
+    db.execute("UPDATE spend_notes SET direction = 'credit'")
+    db.commit()
+    assert client.get("/api/finance/spend-notes").get_json()["items"][0]["direction"] == "credit"

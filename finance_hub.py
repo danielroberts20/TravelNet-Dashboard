@@ -259,10 +259,11 @@ def list_spend_notes(conn, table_exists, args) -> dict:
         limit = 10
     cols = {r[1] for r in conn.execute("PRAGMA table_info(spend_notes)")}
     table_col = "matched_table" if "matched_table" in cols else "NULL AS matched_table"
+    direction_col = "direction" if "direction" in cols else "'spend' AS direction"
     items = _rows(
         conn,
         f"SELECT id, bank, noted_at, description, amount, currency, merchant, status, parse_status, matched_tx_id, "
-        f"{table_col} FROM spend_notes WHERE parse_status != 'not_a_spend'{_live_notes(conn)} ORDER BY noted_at DESC, id LIMIT ?", [limit])
+        f"{table_col}, {direction_col} FROM spend_notes WHERE parse_status != 'not_a_spend'{_live_notes(conn)} ORDER BY noted_at DESC, id LIMIT ?", [limit])
     return {"items": items}
 
 
