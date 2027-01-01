@@ -212,9 +212,9 @@ export function deviceNote(transitions, nowMs = Date.now(), device = deviceZone(
 }
 
 // "start → end" (or "start → Ongoing"); the end drops its date when it is the same local day as the start.
-export function formatRange(start, end, mode, transitions, { ongoing = false, tz = null } = {}) {
+export function formatRange(start, end, mode, transitions, { ongoing = false, tz = null, thisYear } = {}) {
   if (!start) return '—'
-  const a = formatTime(start, mode, transitions, { tz })
+  const a = formatTime(start, mode, transitions, { tz, thisYear })
   if (ongoing) return `${a} → Ongoing`
   if (!end) return a
   const sMs = parseStored(start), eMs = parseStored(end)
@@ -224,5 +224,5 @@ export function formatRange(start, end, mode, transitions, { ongoing = false, tz
     const endZone = validMode(mode) === 'utc' ? 'UTC' : (tz && validZone(tz) ? tz : zoneAt(transitions, eMs))
     sameDay = zone === endZone && wallClock(sMs, zone).date === wallClock(eMs, zone).date
   }
-  return `${a} → ${formatTime(end, mode, transitions, { tz, dateless: sameDay })}`
+  return `${a} → ${formatTime(end, mode, transitions, { tz, dateless: sameDay, thisYear })}`
 }
