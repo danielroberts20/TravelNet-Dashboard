@@ -441,7 +441,7 @@ def _ml_day_groups(days):
                                                "higher": higher}
     return [{"group_id": g, "n_days": sum(_day_group(i) == g for i in range(NOVELTY_DAYS)), "missing_share": 0.05,
              "stands_out_json": json.dumps([out("steps", 14000 if g else 5000, 8000, bool(g))]), "active": 1,
-             "run_id": 3} for g in (0, 1)]
+             "run_id": 3, "name": "Out and about" if g else None} for g in (0, 1)]
 
 
 def _ml_day_facts(days):

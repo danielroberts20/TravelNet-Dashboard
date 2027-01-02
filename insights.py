@@ -224,7 +224,9 @@ def embeddings_sentence(d, now):
         extra = f" (the closest was only {share} sure)" if share else ""
         return f"{day(last['date'], now)} has no clear group{extra}."
     extra = f" ({share} sure)" if share else " (placed from its nearest days)"
-    return f"{day(last['date'], now)} sits in group {last['group'] + 1}{extra}."
+    name = next((g.get("name") for g in d.get("groups") or [] if g["group"] == last["group"]), None)
+    called = f"“{name}”" if name else f"group {last['group'] + 1}"
+    return f"{day(last['date'], now)} sits in {called}{extra}."
 
 
 def destinations_data(conn, table_exists):

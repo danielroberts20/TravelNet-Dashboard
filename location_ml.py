@@ -340,10 +340,12 @@ def build_embeddings(conn, table_exists) -> dict:
         date_, x, y, label, country, similar, sure = tuple(r)
         out["days"].append({"date": date_, "x": x, "y": y, "group": None if label is None else int(label),
                             "country": country, "similar": json.loads(similar) if similar else None, "sure": sure})
-    for group, n_days, missing, stands_out in conn.execute(
-            "SELECT group_id, n_days, missing_share, stands_out_json FROM ml_day_groups WHERE active = 1 "
+    # The owner's names (TravelNet writes them on the groups). An older database has no column for them.
+    name = "name" if any(r[1] == "name" for r in conn.execute("PRAGMA table_info(ml_day_groups)")) else "NULL"
+    for group, n_days, missing, stands_out, called in conn.execute(
+            f"SELECT group_id, n_days, missing_share, stands_out_json, {name} FROM ml_day_groups WHERE active = 1 "
             "ORDER BY group_id"):
-        out["groups"].append({"group": group, "days": n_days, "missing_share": missing,
+        out["groups"].append({"group": group, "name": called, "days": n_days, "missing_share": missing,
                               "stands_out": json.loads(stands_out)})
     run = conn.execute("SELECT started_at, params_json, scores_json FROM ml_runs WHERE model = 'loc_embeddings' "
                        "AND status = 'success' AND scores_json IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
