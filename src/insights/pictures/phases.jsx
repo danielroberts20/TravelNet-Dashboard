@@ -1,6 +1,6 @@
 // Trip phases (L06): where the trip was settled, moving or in transit. A rule, not a model.
 import { useState } from 'react'
-import { PHASES, SHOWN, bar, runDates, runTitle, where } from '../../phasesCard'
+import { PHASES, SHOWN, bar, purposeWords, runDates, runTitle, where } from '../../phasesCard'
 import { dayLabel } from '../../time'
 import { Button, Fold, Pill } from '../../ui'
 import { Dot, Legend, Stacked } from '../common'
@@ -24,6 +24,7 @@ export default function Phases({ data }) {
             <p className="tn-foot">
               {dates(r)}
               {r.name && ` · ${where(r)}`}
+              {r.purpose && ` · ${purposeWords(r)}`}
               {r.phase === 'settled' && r.place && ` · based at ${r.place}`}
               {r.away_nights > 0 && ` · ${r.away_nights} night${r.away_nights === 1 ? '' : 's'} away`}
             </p>

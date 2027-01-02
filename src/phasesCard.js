@@ -14,6 +14,9 @@ export function runTitle(run) {
   return run.name || `${PHASES[run.phase]?.label || run.phase} in ${where(run)}`
 }
 
+/** "working", or "looks like working" until the owner has answered. */
+export const purposeWords = (run) => (run.purpose_confirmed ? run.purpose : `looks like ${run.purpose}`)
+
 /** "17 Jun to now · 8 days", from already formatted dates. */
 export function runDates(run, first, last) {
   const days = `${run.days} day${run.days === 1 ? '' : 's'}`

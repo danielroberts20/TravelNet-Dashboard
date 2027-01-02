@@ -113,6 +113,7 @@ def build_phases(conn, table_exists) -> dict:
         out["runs"].append({"phase": label, "first": d.get("first"), "last": d.get("last"), "days": d.get("days"),
                             "open": bool(d.get("open")), "away_nights": d.get("away_nights"), "name": d.get("name"),
                             "confirmed": confirmed_at is not None, "country_code": code,
+                            "purpose": d.get("purpose"), "purpose_confirmed": bool(d.get("purpose_confirmed")),
                             "country": countries.get(code), "place": places.get(place_id)})
     if table_exists(conn, "ml_baselines"):
         for key, days in conn.execute("SELECT scope_key, MAX(n) FROM ml_baselines WHERE scope = 'phase' "
