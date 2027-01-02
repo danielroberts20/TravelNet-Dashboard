@@ -19,7 +19,7 @@ KIND_LABELS = {
     "duplicate_spot": "Duplicate spot", "new_spot": "New spot", "place_overlap": "Overlapping places",
     "place_pin": "Place pin", "place_radius": "Place size", "spot_fit": "Spot fit",
     "ml_cluster_suggestion": "Place suggestion", "ml_journey_mode": "Journey mode", "ml_phase_change": "Trip phase",
-    "ml_place_type": "Place type", "ml_surprise_day": "Unusual day",
+    "ml_place_type": "Place type", "ml_surprise_day": "Unusual day", "ml_stretch_purpose": "Work or explore",
 }
 
 # Most important first: money at stake, then what makes totals wrong, then what fades from memory, then tidying.
@@ -43,6 +43,7 @@ PRIORITY = {
     "place_radius": (_PLACES, _PLACE_SIZE), "spot_fit": (_PLACES, _PLACE_SIZE),
     "unnamed_place": (_PLACES, _NAME_PLACE), "new_spot": (_PLACES, _NAME_PLACE), "ml_cluster_suggestion": (_PLACES, _NAME_PLACE),
     "ml_journey_mode": (_MODEL, _LEARN), "ml_place_type": (_MODEL, _LEARN), "ml_phase_change": (_MODEL, _LEARN),
+    "ml_stretch_purpose": (_MEMORY, "Records what a stretch was for"),
     "category_check": (_MODEL, "Helps the categoriser learn"),
     "txn_mismatch": (_TIDY, "Nothing at stake, just tidying"),
 }
@@ -315,6 +316,7 @@ _UNEXPLAINED = {
     "low_sleep": "Say whether the watch recorded the whole night.",
     "ml_surprise_day": "Say what was different, or that nothing was.",
     "ml_phase_change": "A stretch or type of day to confirm or name.",
+    "ml_stretch_purpose": "Say whether you were working or exploring.",
 }
 
 

@@ -130,7 +130,7 @@ def test_routine_serves_the_model_unless_it_has_fallen_back(db, client):
 def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
     assert built("phases") == {"runs": [], "baselines": []}
     for start, label, detail, confirmed in ((day(0), "moving", '{"first": "a", "days": 2}', None),
-                                            (day(2), "settled", '{"first": "b", "days": 9, "name": "Invented farm"}', day(11))):
+                                            (day(2), "settled", '{"first": "b", "days": 9, "name": "Invented farm", "purpose": "working"}', day(11))):
         db.execute("INSERT INTO ml_segments (start_ts, end_ts, label, source, country_code, confirmed_at, detail_json) "
                    "VALUES (?, ?, ?, 'rule', 'AA', ?, ?)", (start, start, label, confirmed, detail))
     db.execute("INSERT INTO ml_baselines (scope, scope_key, feature, window_days, n, computed_at) "
@@ -139,6 +139,7 @@ def test_phases_lists_runs_newest_first_with_their_baselines(db, client):
     out = built("phases")
     assert [(r["phase"], r["name"], r["confirmed"]) for r in out["runs"]] == [
         ("settled", "Invented farm", True), ("moving", None, False)]
+    assert [(r["purpose"], r["purpose_confirmed"]) for r in out["runs"]] == [("working", False), (None, False)]
     assert out["baselines"] == [{"country_code": "AA", "country": None, "phase": "settled", "days": 9}]
 
 

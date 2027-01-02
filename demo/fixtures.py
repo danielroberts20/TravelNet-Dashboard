@@ -527,7 +527,7 @@ def _ml_segments(days):
     dates = _novelty_dates(days)
     rows = []
     for label, first, last, extra in (("moving", 0, 11, {}),
-                                      ("settled", 12, 47, {"open": False, "away_nights": 2, "name": "Demo stay"}),
+                                      ("settled", 12, 47, {"open": False, "away_nights": 2, "name": "Demo stay", "purpose": "working"}),
                                       ("moving", 48, NOVELTY_DAYS - 1, {})):
         detail = {"first": dates[first], "last": dates[last], "days": last - first + 1, **extra}
         rows.append({"start_ts": f"{dates[first]}T00:00:00Z", "end_ts": f"{dates[last]}T23:59:59Z", "label": label,
