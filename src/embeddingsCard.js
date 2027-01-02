@@ -13,7 +13,10 @@ export function valueText(key, value, single = false) {
   return Math.abs(value) >= 100 ? Math.round(value).toLocaleString('en-GB') : String(Math.round(value * 10) / 10)
 }
 
-export const groupName = (group) => (group == null ? 'No clear group' : `Group ${group + 1}`)
+/** A group's name: the owner's own where they have given one. ``names`` is from ``namesOf``. */
+export const groupName = (group, names) => (group == null ? 'No clear group' : names?.get(group) || `Group ${group + 1}`)
+
+export const namesOf = (groups) => new Map(groups.filter((g) => g.name).map((g) => [g.group, g.name]))
 
 /** How often the day landed with its group. A day newer than the last training has none. */
 export function sureness(day) {

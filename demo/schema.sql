@@ -705,7 +705,8 @@ CREATE TABLE ml_day_groups (
                     stands_out_json TEXT NOT NULL,
                     active          INTEGER NOT NULL,
                     run_id          INTEGER,
-                    updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+                    updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                    name            TEXT
                 );
 
 CREATE TABLE ml_destination_profiles (
