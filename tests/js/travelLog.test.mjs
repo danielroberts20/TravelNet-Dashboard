@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHOICES, MIXABLE, answerProblem, keepable, duration, fitPoints, keyOf, km, mapLines, modeText, sourceText, timeText,
+import { CHOICES, MIXABLE, answerProblem, confirmed, keepable, duration, fitPoints, keyOf, km, mapLines, modeText, sourceText, timeText,
          totals } from '../../src/travelLog.js'
 
 const journey = (over = {}) => ({ start_ts: 'a', end_ts: 'b', mode: 'car', source: 'rule', modes: null, start: '09:00',
@@ -62,4 +62,11 @@ test("only an unanswered guess that is one of the choices can be kept", () => {
   assert.ok(keepable({ ...j, source: "model" }))
   for (const no of [{ source: "label" }, { mode: "road" }, { mode: "unknown" }, { mode: "mixed" }, { correctable: false }])
     assert.ok(!keepable({ ...j, ...no }))
+})
+
+test('counts a journey as confirmed once answered, or when it is a recorded flight', () => {
+  assert.ok(confirmed(journey({ source: 'label' })))
+  assert.ok(confirmed(journey({ correctable: false })))
+  assert.ok(!confirmed(journey()))
+  assert.ok(!confirmed(journey({ source: 'model' })))
 })
