@@ -29,6 +29,10 @@ export const modeText = (j) => (j.mode === 'mixed' && j.modes?.length
   ? j.modes.map((m) => modeOf(m).label).join(' + ') : modeOf(j.mode).label)
 export const sourceText = (j) => (j.correctable ? SOURCES[j.source] || '' : 'from your flight records')
 
+/** A guess that can be kept as it is: one of the choices. "More than one" needs the ways ticked, and "road" or
+ *  "not sure" say nothing to confirm. */
+export const keepable = (j) => j.correctable && j.source !== 'label' && j.mode !== 'mixed' && CHOICES.includes(j.mode)
+
 export const keyOf = (j) => `${j.start_ts}|${j.end_ts}`
 
 export const km = (metres) => (metres == null ? '—' : `${(metres / 1000).toLocaleString('en-GB', {

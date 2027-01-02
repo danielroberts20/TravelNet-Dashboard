@@ -4,7 +4,7 @@ import { apiFetch } from '../../api'
 import TravelMap from '../../components/map/TravelMap'
 import { usePolling } from '../../hooks/usePolling'
 import { dayLabel } from '../../time'
-import { CHOICES, MIXABLE, answerProblem, duration, fitPoints, keyOf, km, mapLines, modeOf, modeText, sourceText,
+import { CHOICES, MIXABLE, answerProblem, duration, fitPoints, keepable, keyOf, km, mapLines, modeOf, modeText, sourceText,
          timeText, totals } from '../../travelLog'
 import { Button, Card, Check, Field, Pill, Sheet, Skeleton } from '../../ui'
 
@@ -18,6 +18,8 @@ export default function TravelLog() {
   const [picked, setPicked] = useState(null)
   const [editing, setEditing] = useState(null)
   const [notice, setNotice] = useState(null)        // { text, warn, undo }
+
+  const [keeping, setKeeping] = useState(null)      // the key of the guess being saved
 
   const lines = useMemo(() => (day ? mapLines(day, picked) : []), [day, picked])
   const fitTo = useMemo(() => (day ? fitPoints(day, picked) : []), [day, picked])
@@ -37,6 +39,17 @@ export default function TravelLog() {
     } catch (e) {
       setNotice({ text: `Could not undo: ${e.message}`, warn: true })
     }
+  }
+
+  async function keep(journey) {
+    setKeeping(keyOf(journey))
+    setNotice(null)
+    try {
+      saved(await sendLabel(journey, journey.mode))
+    } catch (e) {
+      setNotice({ text: `Could not save: ${e.message}`, warn: true })
+    }
+    setKeeping(null)
   }
 
   function saved(actionId) {
@@ -92,6 +105,12 @@ export default function TravelLog() {
                         <Pill tone={modeOf(j.mode).tone}>{modeText(j)}</Pill> {sourceText(j)}
                       </span>
                     </button>
+                    {keepable(j) && (
+                      <Button kind="plain" disabled={!!keeping} onClick={() => keep(j)}
+                        aria-label={`Keep ${modeText(j)} at ${j.start}`}>
+                        {keeping === keyOf(j) ? 'Saving…' : 'Keep'}
+                      </Button>
+                    )}
                     {j.correctable && (
                       <Button kind="plain" onClick={() => setEditing(j)}
                         aria-label={`Change how you travelled at ${j.start}`}>
@@ -115,6 +134,18 @@ export default function TravelLog() {
   )
 }
 
+/** Saves the owner's answer for a journey and returns the action to undo it by. */
+async function sendLabel(journey, mode, modes) {
+  const resp = await apiFetch('/api/location/journeys/label', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start_ts: journey.start_ts, end_ts: journey.end_ts, mode,
+                           ...(mode === 'mixed' ? { modes } : {}) }),
+  })
+  const d = await resp.json()
+  if (!resp.ok) throw new Error(d.detail || d.error || 'it did not save')
+  return d.action_id
+}
+
 function ModeSheet({ journey, onClose, onSaved }) {
   const [mode, setMode] = useState(journey.source === 'label' ? journey.mode : null)
   const [modes, setModes] = useState(journey.modes || [])
@@ -126,14 +157,7 @@ function ModeSheet({ journey, onClose, onSaved }) {
     setSaving(true)
     setError(null)
     try {
-      const resp = await apiFetch('/api/location/journeys/label', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ start_ts: journey.start_ts, end_ts: journey.end_ts, mode,
-                               ...(mode === 'mixed' ? { modes } : {}) }),
-      })
-      const d = await resp.json()
-      if (!resp.ok) throw new Error(d.detail || d.error || 'it did not save')
-      onSaved(d.action_id)
+      onSaved(await sendLabel(journey, mode, modes))
     } catch (e) {
       setError(e.message)
       setSaving(false)
