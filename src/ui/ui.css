@@ -489,3 +489,17 @@ a.tn-row { color: inherit; text-decoration: none; }
 .tn-stepper .tn-field input { width: 100%; min-width: 0; }
 .tn-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--tn-2); }
 .tn-ui .tn-chips.tn-wrap-chips { flex-wrap: wrap; overflow: visible; }
+
+/* A list with its map: side by side on a wide screen, stacked on a narrow one. The page scrolls and the map stays. */
+.tn-mapsplit { --tn-mapsplit-map-h: max(220px, 38dvh); }
+.tn-mapsplit-map { position: sticky; top: var(--demo-h, 0px); z-index: 2; padding: var(--tn-2) 0; background: var(--tn-surface); }
+.tn-mapsplit .tn-row { scroll-margin-top: calc(var(--tn-mapsplit-map-h) + var(--demo-h, 0px) + var(--tn-5)); scroll-margin-bottom: var(--bar-h, 0px); }
+@media (min-width: 960px) {
+  .tn-mapsplit {
+    --tn-mapsplit-map-h: clamp(360px, calc(100dvh - var(--demo-h, 0px) - 2 * var(--tn-4)), 640px);
+    display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--tn-4); align-items: start;
+  }
+  .tn-mapsplit-list { grid-column: 1; grid-row: 1; min-width: 0; }
+  .tn-mapsplit-map { grid-column: 2; grid-row: 1; top: calc(var(--demo-h, 0px) + var(--tn-4)); padding: 0; }
+  .tn-mapsplit .tn-row { scroll-margin-top: var(--tn-4); }
+}

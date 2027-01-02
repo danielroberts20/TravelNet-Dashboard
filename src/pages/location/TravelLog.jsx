@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../../api'
 import TravelMap from '../../components/map/TravelMap'
 import { usePolling } from '../../hooks/usePolling'
 import { dayLabel } from '../../time'
-import { CHOICES, MIXABLE, answerProblem, duration, fitPoints, keepable, keyOf, km, mapLines, modeOf, modeText, sourceText,
+import { CHOICES, MIXABLE, answerProblem, confirmed, duration, fitPoints, keepable, keyOf, km, mapLines, modeOf, modeText, sourceText,
          timeText, totals } from '../../travelLog'
 import { Button, Card, Check, Field, Pill, Sheet, Skeleton } from '../../ui'
 
@@ -21,8 +21,19 @@ export default function TravelLog() {
 
   const [keeping, setKeeping] = useState(null)      // the key of the guess being saved
 
+  const rows = useRef({})                          // each journey's row, by key
+
   const lines = useMemo(() => (day ? mapLines(day, picked) : []), [day, picked])
   const fitTo = useMemo(() => (day ? fitPoints(day, picked) : []), [day, picked])
+
+  // A line picked on the map brings its journey into view beside or under the map.
+  const pickFromMap = (key) => {
+    setPicked(key)
+    rows.current[key]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+
+  const answered = day?.journeys?.filter(confirmed).length
+  const unfinished = day?.unfinished
 
   const go = (to) => {
     setPicked(null)
@@ -73,52 +84,71 @@ export default function TravelLog() {
             <Field label="Day" type="date" value={date || day.date} onChange={(e) => e.target.value && go(e.target.value)} />
             <Button kind="tinted" disabled={!day.next} onClick={() => go(day.next)}>Later</Button>
           </div>
+          {unfinished?.length > 0 && (
+            <Field label="Days left to confirm" as="select" value={unfinished.some((d) => d.date === day.date) ? day.date : ''}
+              onChange={(e) => e.target.value && go(e.target.value)}>
+              <option value="">{unfinished.length} day{unfinished.length === 1 ? '' : 's'} left</option>
+              {unfinished.map((d) => <option key={d.date} value={d.date}>{dayLabel(d.date)} · {d.left} left</option>)}
+            </Field>
+          )}
+          {unfinished?.length === 0 && <p className="tn-foot">Every day is complete.</p>}
           {stale && !page.error && <Skeleton />}
           {!stale && (
             <>
-              <h3 className="tn-headline">{dayLabel(day.date)}</h3>
-              {fitTo.length > 1 && (
-                <TravelMap lines={lines} fitTo={fitTo} fitKey={`${day.date}|${picked}`} maxFitZoom={15} height={320}
-                  onLineClick={setPicked} />
-              )}
-              {day.journeys.length === 0 && <p className="tn-foot">No journeys found on this day.</p>}
-              {day.journeys.length > 0 && (
-                <p className="tn-foot">
-                  {totals(day.journeys).map((t) => `${modeOf(t.mode).label} ${km(t.distance_m)}`).join(' · ')}
-                </p>
-              )}
-              <div className="tn-rows tn-wrap">
-                {day.journeys.map((j) => (
-                  <div className="tn-row" key={keyOf(j)}>
-                    <button type="button" className="tn-row-pick" aria-pressed={picked === keyOf(j)}
-                      onClick={() => setPicked(picked === keyOf(j) ? null : keyOf(j))}>
-                      <span className="tn-row-title">
-                        <i className="tn-swatch" style={{ background: modeOf(j.mode).color }} aria-hidden="true" />
-                        {timeText(j)}
-                      </span>
-                      <span className="tn-row-sub">
-                        {[km(j.distance_m), duration(j.duration_mins),
-                          j.from && j.to ? (j.from === j.to ? `around ${j.from}` : `${j.from} to ${j.to}`) : j.from || j.to]
-                          .filter(Boolean).join(' · ')}
-                      </span>
-                      <span className="tn-row-sub">
-                        <Pill tone={modeOf(j.mode).tone}>{modeText(j)}</Pill> {sourceText(j)}
-                      </span>
-                    </button>
-                    {keepable(j) && (
-                      <Button kind="plain" disabled={!!keeping} onClick={() => keep(j)}
-                        aria-label={`Keep ${modeText(j)} at ${j.start}`}>
-                        {keeping === keyOf(j) ? 'Saving…' : 'Keep'}
-                      </Button>
-                    )}
-                    {j.correctable && (
-                      <Button kind="plain" onClick={() => setEditing(j)}
-                        aria-label={`Change how you travelled at ${j.start}`}>
-                        {j.source === 'label' ? 'Change' : 'Label'}
-                      </Button>
-                    )}
+              <h3 className="tn-headline">
+                {dayLabel(day.date)}{' '}
+                {day.journeys.length > 0 && (answered === day.journeys.length
+                  ? <Pill tone="green">Complete</Pill>
+                  : <Pill tone="gray">{answered} of {day.journeys.length} confirmed</Pill>)}
+              </h3>
+              <div className={fitTo.length > 1 ? 'tn-mapsplit' : undefined}>
+                {fitTo.length > 1 && (
+                  <div className="tn-mapsplit-map">
+                    <TravelMap lines={lines} fitTo={fitTo} fitKey={`${day.date}|${picked}`} maxFitZoom={15}
+                      height="var(--tn-mapsplit-map-h)" onLineClick={pickFromMap} />
                   </div>
-                ))}
+                )}
+                <div className="tn-mapsplit-list">
+                {day.journeys.length === 0 && <p className="tn-foot">No journeys found on this day.</p>}
+                {day.journeys.length > 0 && (
+                  <p className="tn-foot">
+                    {totals(day.journeys).map((t) => `${modeOf(t.mode).label} ${km(t.distance_m)}`).join(' · ')}
+                  </p>
+                )}
+                <div className="tn-rows tn-wrap">
+                  {day.journeys.map((j) => (
+                    <div className="tn-row" key={keyOf(j)} ref={(el) => { rows.current[keyOf(j)] = el }}>
+                      <button type="button" className="tn-row-pick" aria-pressed={picked === keyOf(j)}
+                        onClick={() => setPicked(picked === keyOf(j) ? null : keyOf(j))}>
+                        <span className="tn-row-title">
+                          <i className="tn-swatch" style={{ background: modeOf(j.mode).color }} aria-hidden="true" />
+                          {timeText(j)}
+                        </span>
+                        <span className="tn-row-sub">
+                          {[km(j.distance_m), duration(j.duration_mins),
+                            j.from && j.to ? (j.from === j.to ? `around ${j.from}` : `${j.from} to ${j.to}`) : j.from || j.to]
+                            .filter(Boolean).join(' · ')}
+                        </span>
+                        <span className="tn-row-sub">
+                          <Pill tone={modeOf(j.mode).tone}>{modeText(j)}</Pill> {sourceText(j)}
+                        </span>
+                      </button>
+                      {keepable(j) && (
+                        <Button kind="plain" disabled={!!keeping} onClick={() => keep(j)}
+                          aria-label={`Keep ${modeText(j)} at ${j.start}`}>
+                          {keeping === keyOf(j) ? 'Saving…' : 'Keep'}
+                        </Button>
+                      )}
+                      {j.correctable && (
+                        <Button kind="plain" onClick={() => setEditing(j)}
+                          aria-label={`Change how you travelled at ${j.start}`}>
+                          {j.source === 'label' ? 'Change' : 'Label'}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                </div>
               </div>
             </>
           )}

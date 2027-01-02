@@ -33,6 +33,9 @@ export const sourceText = (j) => (j.correctable ? SOURCES[j.source] || '' : 'fro
  *  "not sure" say nothing to confirm. */
 export const keepable = (j) => j.correctable && j.source !== 'label' && j.mode !== 'mixed' && CHOICES.includes(j.mode)
 
+/** The owner has answered for it. A flight comes from his records, so there is nothing left to say. */
+export const confirmed = (j) => !j.correctable || j.source === 'label'
+
 export const keyOf = (j) => `${j.start_ts}|${j.end_ts}`
 
 export const km = (metres) => (metres == null ? '—' : `${(metres / 1000).toLocaleString('en-GB', {

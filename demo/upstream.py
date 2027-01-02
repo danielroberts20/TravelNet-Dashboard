@@ -373,7 +373,10 @@ def _journeys(db, date):
                          "to": places.get(2), "track": line, "correctable": True})
     return {"date": date, "previous": max((d for d in days if date and d < date), default=None),
             "next": min((d for d in days if date and d > date), default=None), "journeys": journeys,
-            "track": [p for j in journeys for p in j["track"]]}
+            "track": [p for j in journeys for p in j["track"]],
+            "unfinished": [{"date": r[0], "left": r[1]} for r in db.execute(
+                "SELECT substr(start_ts, 1, 10), COUNT(*) FROM ml_location_segments WHERE source != 'label' "
+                "GROUP BY 1 ORDER BY 1 DESC")]}
 
 
 def _journal_days(db, mode):
