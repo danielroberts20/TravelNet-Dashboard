@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHOICES, MIXABLE, answerProblem, duration, fitPoints, keyOf, km, mapLines, modeText, sourceText, timeText,
+import { CHOICES, MIXABLE, answerProblem, keepable, duration, fitPoints, keyOf, km, mapLines, modeText, sourceText, timeText,
          totals } from '../../src/travelLog.js'
 
 const journey = (over = {}) => ({ start_ts: 'a', end_ts: 'b', mode: 'car', source: 'rule', modes: null, start: '09:00',
@@ -54,4 +54,12 @@ test('offers every answer and asks for two parts of a mixed one', () => {
   assert.equal(answerProblem('mixed', ['walk']), 'Tick at least two.')
   assert.equal(answerProblem('mixed', ['walk', 'bus']), null)
   assert.equal(answerProblem('bus', []), null)
+})
+
+test("only an unanswered guess that is one of the choices can be kept", () => {
+  const j = { correctable: true, source: "rule", mode: "cycle" }
+  assert.ok(keepable(j))
+  assert.ok(keepable({ ...j, source: "model" }))
+  for (const no of [{ source: "label" }, { mode: "road" }, { mode: "unknown" }, { mode: "mixed" }, { correctable: false }])
+    assert.ok(!keepable({ ...j, ...no }))
 })
